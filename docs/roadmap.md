@@ -4,6 +4,12 @@
 
 Start with the [local setup guide](local-development.md). For the next shared-board demo, two teammates should be able to open the same board, edit offline, reconnect and see the same cards, order and ticket IDs. That work belongs to [#18](https://github.com/Priyadharshan0903/Foglio/issues/18). Sign-in and membership controls are prerequisites for testing with real users.
 
+## What to pick up next
+
+- **Backend** — Confirm BizAuth discovery, client registration and token verification with the provider (#15). In parallel, design the first shared board write and catch-up endpoint (#18) around stable task IDs, per-team sequences, idempotent retries and version conflicts.
+- **Desktop handoff** — The [member API](../server/README.md#organization-member-api) is available for the organization settings work. Account settings [#27](https://github.com/Priyadharshan0903/Foglio/issues/27) depends on #15. Signing out must preserve unsynced work on the Mac.
+- **Next collaboration test** — Check membership revocation with two signed-in accounts, then exercise offline edits and reconnection before adding live updates (#19).
+
 ## How we track progress
 
 [GitHub Issues](https://github.com/Priyadharshan0903/Foglio/issues) holds the acceptance criteria. This table describes what contributors can test on this branch. Link changes and test evidence to the relevant issue, update the corresponding row when behavior changes, and close the issue after checking its acceptance criteria. A local check leaves hosted and multi-device checks open.
@@ -13,7 +19,7 @@ Start with the [local setup guide](local-development.md). For the next shared-bo
 | [#13 · M0 · App navigation](https://github.com/Priyadharshan0903/Foglio/issues/13) | Notes, Tasks, Calendar and Settings. Recently deleted lives in Notes. The Mac minimizes to the Dock. | Review the simplified navigation with an existing library and archive. The product decision to remove the floating bar and its pop-ups supersedes the original issue text. |
 | [#14 · M1 · Backend](https://github.com/Priyadharshan0903/Foglio/issues/14) | Go API, PostgreSQL, local Compose stack, readiness check and backend CI. | Revisit the [paused AWS configuration](../infra/README.md) when hosting is planned. Verify readiness over HTTPS. |
 | [#15 · M2 · BizAuth](https://github.com/Priyadharshan0903/Foglio/issues/15) | Loopback development identity in Keychain. | Confirm BizAuth client configuration and supported flows. Verify sign-in, token validation, silent refresh and sign-out. |
-| [#16 · M3 · Organizations](https://github.com/Priyadharshan0903/Foglio/issues/16) | Create organizations and teams, switch between memberships and enforce owner, admin and member permissions on local routes. | Add a member directory, role changes, removal and audit history. Test membership revocation with two accounts. |
+| [#16 · M3 · Organizations](https://github.com/Priyadharshan0903/Foglio/issues/16) | Create organizations and teams, switch workspaces, list members, change roles and remove members. The API records organization membership changes. | Connect the desktop controls and verify revocation with two signed-in accounts. |
 | [#17 · M4 · Invitations](https://github.com/Priyadharshan0903/Foglio/issues/17) | A single-use team code expires after seven days. | Implement email, deep links, revocation, resend and rate limits. Test expired and reused invitations. |
 | [#18 · M5 · Task sync](https://github.com/Priyadharshan0903/Foglio/issues/18) | Local boards and free-text assignees. | Store tasks, statuses, relationships, ranks, versions, member IDs and ticket numbers on the server. Add a SQLite cache, offline write queue and conflict handling. Verify convergence on two Macs. |
 | [#19 · M6 · Live updates](https://github.com/Priyadharshan0903/Foglio/issues/19) | Pending | Deliver ordered team changes and presence over WebSockets. Test reconnection and missing changes after sleep. |
