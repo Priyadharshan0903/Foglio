@@ -63,8 +63,8 @@ struct CalendarView: View {
             EventDetailSheet(
                 state: state,
                 event: event,
-                onTakeNotes: { takeNotes(on: event); selected = nil },
-                onAddFollowUp: { addFollowUp(for: event); selected = nil },
+                onTakeNotes: { state.takeNotes(on: event, in: store); selected = nil },
+                onAddFollowUp: { state.addFollowUp(for: event, in: store); selected = nil },
                 onClose: { selected = nil }
             )
         }
@@ -517,31 +517,5 @@ struct CalendarView: View {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .strokeBorder(filled ? .clear : theme.line, lineWidth: 1)
             )
-    }
-
-    // MARK: - Actions
-
-    /// `selNoteAction` (:988) — a note titled after the meeting, ready to type into.
-    private func takeNotes(on event: DayEvent) {
-        let note = Note(
-            title: event.title,
-            body: Markdown.serialize([
-                .h2("\(Clock.hhmm(event.start)) · \(event.location)"),
-                .paragraph(""),
-            ]),
-            folder: .scratch
-        )
-        store.upsert(note)
-        state.openNote(note, startWriting: true)
-    }
-
-    /// `selTaskAction` (:937).
-    private func addFollowUp(for event: DayEvent) {
-        store.addTask(TaskItem(
-            label: "Follow up: \(event.title)",
-            lane: .delegate,
-            meta: "From calendar"
-        ))
-        state.section = .tasks
     }
 }

@@ -21,6 +21,9 @@ func renderPagePreviewsIfRequested() {
     let calendar = CalendarSource(defaults: defaults, cacheRoot: root.appendingPathComponent("calendar"))
     let state = AppState(defaults: defaults)
     PageFixture.fill(store)
+    let feed = root.appendingPathComponent("meetings.ics")
+    try! PageFixture.meetings.write(to: feed, atomically: true, encoding: .utf8)
+    calendar.backend = .file; calendar.chooseImport(at: feed)
 
     func render<Content: View>(_ name: String, width: CGFloat = 1240, height: CGFloat = 780, _ content: Content) {
         if let only, !name.hasPrefix(only) { return }
@@ -43,6 +46,7 @@ func renderPagePreviewsIfRequested() {
         render("\(name)-compact", width: 900, height: 700, MainWindowView(state: state, store: store, calendar: calendar))
     }
 
+    page("today", .today)
     page("notes", .notes)
     page("board", .tasks) { state.taskLayout = .board }
     page("list", .tasks) { state.taskLayout = .list }
@@ -52,6 +56,20 @@ func renderPagePreviewsIfRequested() {
 
 @MainActor
 enum PageFixture {
+    /// Five meetings around the current time, so a next one always exists.
+    static var meetings: String {
+        let stamp = DateFormatter()
+        stamp.dateFormat = "yyyyMMdd'T'HHmmss"
+        let start = Calendar.current.startOfDay(for: Clock.now())
+        let rows: [(Double, Double, String)] = [(9.5, 0.5, "Stand-up"), (11, 1.5, "Design review"), (14, 1, "Supplier call"),
+                                                (22, 1, "Planning"), (23, 0.75, "Launch check")]
+        let events = rows.map { hour, length, title in
+            let begin = start.addingTimeInterval(hour * 3600)
+            return "BEGIN:VEVENT\r\nUID:\(title)\r\nDTSTART:\(stamp.string(from: begin))\r\nDTEND:\(stamp.string(from: begin.addingTimeInterval(length * 3600)))\r\nSUMMARY:\(title)\r\nLOCATION:https://meet.google.com/abc-defg-hij\r\nEND:VEVENT\r\n"
+        }
+        return "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" + events.joined() + "END:VCALENDAR\r\n"
+    }
+
     static func fill(_ store: Store) {
         let today = Calendar.current.startOfDay(for: Clock.now())
         func day(_ offset: Int) -> Date { Calendar.current.date(byAdding: .day, value: offset, to: today)! }

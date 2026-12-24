@@ -36,6 +36,7 @@ MainActor.assumeIsolated { noteTypingSaveTests() }
 MainActor.assumeIsolated { tasksTests() }
 MainActor.assumeIsolated { laneTests() }
 MainActor.assumeIsolated { trashTests() }
+MainActor.assumeIsolated { todayTests() }
 MainActor.assumeIsolated { exportTests() }
 
 MainActor.assumeIsolated { renderPreviewsIfRequested() }

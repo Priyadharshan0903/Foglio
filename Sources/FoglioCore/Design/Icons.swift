@@ -8,7 +8,7 @@ import SwiftUI
 // arc-to-bezier conversion.
 
 enum Icon: String, CaseIterable {
-    case capture, notes, tasks, settings, week, folder, all, pin, trash
+    case capture, today, notes, tasks, settings, week, folder, all, pin, trash
 
     /// Builds the icon in a 24x24 coordinate space.
     private func build(into p: inout Path) {
@@ -22,6 +22,12 @@ enum Icon: String, CaseIterable {
         case .capture: // M12 5v14 M5 12h14
             move(12, 5); line(12, 19)
             move(5, 12); line(19, 12)
+
+        case .today: // M12 3v2 M12 19v2 M3 12h2 M19 12h2 and a full sun disc
+            circle(12, 12, 4)
+            for (x, y) in [(0, 1), (1, 0), (0, -1), (-1, 0), (0.71, 0.71), (0.71, -0.71), (-0.71, 0.71), (-0.71, -0.71)] as [(CGFloat, CGFloat)] {
+                move(12 + x * 7, 12 + y * 7); line(12 + x * 9, 12 + y * 9)
+            }
 
         case .notes: // M6 3h9l4 4v14H6z M15 3v5h4
             move(6, 3); line(15, 3); line(19, 7); line(19, 21); line(6, 21); p.closeSubpath()
