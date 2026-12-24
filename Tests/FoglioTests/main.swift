@@ -9,6 +9,7 @@ markdownTests()
 notesTests()
 MainActor.assumeIsolated { continuousEditorTests() }
 MainActor.assumeIsolated { richEditorTests() }
+MainActor.assumeIsolated { editorUndoTests() }
 MainActor.assumeIsolated { taskWorkflowTests() }
 MainActor.assumeIsolated { taskWorkspaceTests() }
 MainActor.assumeIsolated { taskOrderingTests() }

@@ -24,8 +24,8 @@ final class NoteEditorController {
     func toggle(_ format: InlineFormat) { textView?.toggleInline(format) }
     func insert(_ command: EditorCommand) { textView?.execute(command) }
     func link(label: String, url: String) { textView?.insertLink(label: label, target: url) }
-    func undo() { textView?.undoManager?.undo() }
-    func redo() { textView?.undoManager?.redo() }
+    func undo() { textView?.undo(nil) }
+    func redo() { textView?.redo(nil) }
 }
 
 /// One native text view provides selection across paragraphs, click-to-place,
@@ -211,6 +211,7 @@ final class NoteTextView: NSTextView {
     var pendingSlash: NSRange?
     var onSlashRequest: ((CGPoint) -> Void)?
     private let noteUndoManager = UndoManager()
+    private var lastTyped: TimeInterval = 0
 
     override func layout() {
         super.layout()
@@ -244,6 +245,36 @@ final class NoteTextView: NSTextView {
     // own history so switching notes cannot undo text in a different document.
     override var undoManager: UndoManager? { noteUndoManager }
 
+    // The menu commands would otherwise reach the window, which only knows its
+    // own history.
+    @objc func undo(_ sender: Any?) { step(noteUndoManager.canUndo) { noteUndoManager.undo() } }
+    @objc func redo(_ sender: Any?) { step(noteUndoManager.canRedo) { noteUndoManager.redo() } }
+    private func step(_ possible: Bool, _ change: () -> Void) {
+        breakUndoCoalescing()
+        guard possible else { return }
+        change()
+        matchTypingToCaret()
+        scrollRangeToVisible(selectedRange())
+    }
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        switch item.action {
+        case #selector(undo(_:)): noteUndoManager.canUndo
+        case #selector(redo(_:)): noteUndoManager.canRedo
+        default: super.validateUserInterfaceItem(item)
+        }
+    }
+
+    /// The next typed character continues the paragraph the caret is in.
+    private func matchTypingToCaret() {
+        guard let storage = textStorage, storage.length > 0 else { return }
+        let caret = selectedRange().location
+        let paragraph = (string as NSString).paragraphRange(for: NSRange(location: caret, length: 0))
+        guard paragraph.length > 0 else { return typingAttributes = NoteDocument.attributes(for: .body, color: ink) }
+        var attrs = storage.attributes(at: max(paragraph.location, min(caret, storage.length) - 1), effectiveRange: nil)
+        for key in [NSAttributedString.Key.notePrefix, .noteInlineSource, .noteInlineCanonical] { attrs.removeValue(forKey: key) }
+        typingAttributes = attrs
+    }
+
     var currentStyle: NoteStyle {
         guard let storage = textStorage, storage.length > 0 else { return .body }
         if selectedRange().location == storage.length, string.hasSuffix("\n"),
@@ -258,7 +289,11 @@ final class NoteTextView: NSTextView {
         guard currentStyle != .table else { return }
         window?.makeFirstResponder(self)
         let ns = string as NSString
-        let range = ns.paragraphRange(for: selectedRange())
+        let selection = selectedRange()
+        let range = ns.paragraphRange(for: selection)
+        // Counted from the end, because markers are added and removed at the start.
+        let tail = max(0, range.upperBound - selection.upperBound)
+        let multiline = ns.substring(with: selection).contains("\n")
         let existing = attributedSubstring(forProposedRange: range, actualRange: nil)
             ?? NSAttributedString(string: "")
         let replacement = NSMutableAttributedString(string: "")
@@ -291,6 +326,9 @@ final class NoteTextView: NSTextView {
         replace(range, with: replacement)
         refreshInlineAppearance()
         renumberLists()
+        let end = range.location + replacement.length
+        setSelectedRange(multiline ? NSRange(location: range.location, length: max(0, replacement.length - (replacement.string.hasSuffix("\n") ? 1 : 0)))
+                         : NSRange(location: max(range.location, min(end - tail, string.utf16.count)), length: 0))
         typingAttributes = NoteDocument.attributes(for: style, color: ink)
     }
 
@@ -444,6 +482,10 @@ final class NoteTextView: NSTextView {
     override func insertText(_ insertString: Any, replacementRange: NSRange) {
         let value = (insertString as? String) ?? (insertString as? NSAttributedString)?.string ?? ""
         if handleMarkdownPrefix(value) { return }
+        // A pause starts a new step, so Undo does not remove a whole paragraph.
+        let now = ProcessInfo.processInfo.systemUptime
+        if now - lastTyped > 1 { breakUndoCoalescing() }
+        lastTyped = now
         super.insertText(insertString, replacementRange: replacementRange)
         didInsertEditorText(value)
     }
@@ -458,6 +500,8 @@ final class NoteTextView: NSTextView {
     }
 
     func replace(_ range: NSRange, with text: NSAttributedString) {
+        // A command is its own step, separate from the typing around it.
+        breakUndoCoalescing()
         guard shouldChangeText(in: range, replacementString: text.string) else { return }
         textStorage?.replaceCharacters(in: range, with: text)
         setSelectedRange(NSRange(location: range.location + text.length, length: 0))
