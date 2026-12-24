@@ -101,6 +101,10 @@ func TestWorkspaces(t *testing.T) {
 	if len(joined.Organizations) != 1 || len(joined.Organizations[0].Teams) != 2 {
 		t.Fatal("existing org member could not join a second team")
 	}
+	var grants int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM org_member_events WHERE org_id=$1 AND new_role='member'", o.ID).Scan(&grants); err != nil || grants != 1 {
+		t.Fatalf("joining two teams must create one organization grant, got %d: %v", grants, err)
+	}
 	if _, err := pool.Exec(ctx, "DELETE FROM org_members WHERE role='member'"); err != nil {
 		t.Fatal(err)
 	}

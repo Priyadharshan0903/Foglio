@@ -12,7 +12,12 @@ import (
 )
 
 const addOrganizationOwner = `-- name: AddOrganizationOwner :exec
-INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'owner')
+WITH added AS (
+    INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'owner')
+    RETURNING org_id, user_id, role
+)
+INSERT INTO org_member_events (org_id, actor_id, user_id, new_role)
+SELECT org_id, user_id, user_id, role FROM added
 `
 
 type AddOrganizationOwnerParams struct {
@@ -26,8 +31,8 @@ func (q *Queries) AddOrganizationOwner(ctx context.Context, arg AddOrganizationO
 }
 
 const checkSchema = `-- name: CheckSchema :exec
-SELECT u.id, o.id, om.role, t.ticket_key, tm.team_id
-FROM users u, organizations o, org_members om, teams t, team_members tm, team_invites ti
+SELECT u.id, o.id, om.role, t.ticket_key, tm.team_id, ev.id
+FROM users u, organizations o, org_members om, teams t, team_members tm, team_invites ti, org_member_events ev
 LIMIT 0
 `
 
@@ -109,8 +114,13 @@ func (q *Queries) FindDevice(ctx context.Context, subject string) (pgtype.UUID, 
 }
 
 const joinOrganization = `-- name: JoinOrganization :exec
-INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'member')
-ON CONFLICT (org_id, user_id) DO NOTHING
+WITH added AS (
+    INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'member')
+    ON CONFLICT (org_id, user_id) DO NOTHING
+    RETURNING org_id, user_id, role
+)
+INSERT INTO org_member_events (org_id, actor_id, user_id, new_role)
+SELECT org_id, user_id, user_id, role FROM added
 `
 
 type JoinOrganizationParams struct {
