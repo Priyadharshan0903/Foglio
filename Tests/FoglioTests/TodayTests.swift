@@ -25,6 +25,26 @@ func todayTests() {
                     "0 due today · 0 in progress", "teams leave meetings out")
     }
 
+    Check.suite("Timeline — dated tasks run from creation to their due date") {
+        @MainActor func task(_ label: String, _ project: String?, from: Int, to: Int?) -> TaskItem {
+            TaskItem(label: label, createdAt: due(from), project: project, dueDate: to.map(due))
+        }
+        let model = TimelineModel(tasks: [
+            task("No project", nil, from: -1, to: 2), task("Later", "Studio", from: -4, to: 9),
+            task("Sooner", "Studio", from: -2, to: 1), task("Old", "Archive", from: -300, to: 3),
+            task("Backdated", "Archive", from: 0, to: -1), task("Undated", "Studio", from: -1, to: nil)
+        ], now: now)
+        Check.equal(model.groups.map(\.project), ["Archive", "Studio", ""], "projects are in order and unassigned work is last")
+        Check.equal(model.groups[1].rows.map(\.task.label), ["Sooner", "Later"], "earlier due dates come first")
+        Check.equal(model.undated, 1, "tasks without a due date are counted")
+        let later = model.groups[1].rows[1]
+        Check.expect(later.start == model.today - 4 && later.days == 14, "a bar covers both its first and last day")
+        Check.expect(model.today <= 66, "very old tasks don't stretch the chart")
+        Check.equal(model.groups[0].rows.first { $0.task.label == "Backdated" }?.days, 1, "a due date before creation still shows one day")
+        Check.expect(model.groups.flatMap(\.rows).allSatisfy { $0.start >= 0 && $0.start + $0.days <= model.days }, "every bar fits")
+        Check.expect(TimelineModel(tasks: [], now: now).groups.isEmpty, "no tasks makes an empty timeline")
+    }
+
     Check.suite("Title bar — double-click follows the system setting") {
         Check.equal(TitleBarArea.DoubleClick(preference: nil), .zoom, "zoom is the default")
         Check.equal(TitleBarArea.DoubleClick(preference: "Maximize"), .zoom, "maximize zooms")
