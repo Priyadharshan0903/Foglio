@@ -58,10 +58,28 @@ struct Appearance: Codable, Equatable {
     var textScale = 1.0
     var noteSize = 14.0
     var noteLineSpacing = 5.0
+    /// 0xRRGGBB, in place of the nine accents.
+    var customAccent: UInt32?
+    /// Theme name, then color role. Each theme keeps its own changes.
+    var colors: [String: [String: UInt32]] = [:]
+    /// The corner of a button, in points. Other corners keep their proportion.
+    var cornerRadius = 7.0
+    /// Heights and padding, apart from the text itself.
+    var spacing = 1.0
+    var lineStrength = 1.0
+    /// The wash of the status color behind each board lane.
+    var laneTint = 0.06
+    var transparency = true
+    var shadows = true
+    var animations = true
 
     static let textScales = 0.9...1.3
     static let noteSizes = 12.0...22.0
     static let lineSpacings = 0.0...14.0
+    static let cornerRadii = 0.0...14.0
+    static let spacings = 0.85...1.25
+    static let lineStrengths = 0.0...3.0
+    static let laneTints = 0.0...0.2
 
     init() {}
 
@@ -79,6 +97,32 @@ struct Appearance: Codable, Equatable {
         textScale = number(.textScale, Self.textScales, textScale)
         noteSize = number(.noteSize, Self.noteSizes, noteSize)
         noteLineSpacing = number(.noteLineSpacing, Self.lineSpacings, noteLineSpacing)
+        customAccent = value(.customAccent, customAccent).map { $0 & 0xFFFFFF }
+        colors = value(.colors, colors).mapValues { $0.mapValues { $0 & 0xFFFFFF } }
+        cornerRadius = number(.cornerRadius, Self.cornerRadii, cornerRadius)
+        spacing = number(.spacing, Self.spacings, spacing)
+        lineStrength = number(.lineStrength, Self.lineStrengths, lineStrength)
+        laneTint = number(.laneTint, Self.laneTints, laneTint)
+        transparency = value(.transparency, transparency)
+        shadows = value(.shadows, shadows)
+        animations = value(.animations, animations)
+    }
+
+    /// This look with the default fonts and text sizes.
+    var withStandardText: Appearance {
+        var look = self
+        let standard = Appearance()
+        look.interfaceFont = standard.interfaceFont; look.noteFont = standard.noteFont; look.codeFont = standard.codeFont
+        look.textScale = standard.textScale; look.noteSize = standard.noteSize; look.noteLineSpacing = standard.noteLineSpacing
+        return look
+    }
+
+    /// This look with everything except the fonts and text sizes at its default.
+    var withStandardStyle: Appearance {
+        var look = Appearance()
+        look.interfaceFont = interfaceFont; look.noteFont = noteFont; look.codeFont = codeFont
+        look.textScale = textScale; look.noteSize = noteSize; look.noteLineSpacing = noteLineSpacing
+        return look
     }
 
     /// The choices in use. `Theme` reads them for every font and size, and views

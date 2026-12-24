@@ -124,7 +124,7 @@ struct TaskTimeline: View {
             dates(model).frame(width: width, height: header)
                 .overlay(alignment: .leading) {
                     Text("Today").font(Theme.font(.micro, .semibold)).foregroundStyle(theme.isDark ? theme.bg : .white)
-                        .padding(.horizontal, 6).frame(height: Theme.scaled(18)).background(Mark.coral.color(theme), in: RoundedRectangle(cornerRadius: Theme.Radius.small))
+                        .padding(.horizontal, 6).frame(height: Theme.scaled(18)).background(theme.attention, in: RoundedRectangle(cornerRadius: Theme.Radius.small))
                         .fixedSize().frame(width: 1).id("today").padding(.leading, today)
                 }
                 .accessibilityHidden(true).modifier(StaysAtTop())
@@ -137,7 +137,7 @@ struct TaskTimeline: View {
         .frame(minHeight: minHeight, alignment: .top)
         .background(alignment: .topLeading) { grid(model).accessibilityHidden(true) }
         .overlay(alignment: .topLeading) {
-            Rectangle().fill(Mark.coral.color(theme)).frame(width: 1.5).padding(.leading, today - 0.25).padding(.top, header)
+            Rectangle().fill(theme.attention).frame(width: 1.5).padding(.leading, today - 0.25).padding(.top, header)
                 .allowsHitTesting(false).accessibilityHidden(true)
         }
     }

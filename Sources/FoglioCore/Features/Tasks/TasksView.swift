@@ -12,7 +12,8 @@ struct TasksView: View {
     @State private var draggedTaskSize = CGSize(width: 300, height: 120)
     @State private var boardDragHover: TaskBoardDragHover?
     @State private var completingTaskIDs: Set<UUID> = []
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    private var reduceMotion: Bool { Motion.isReduced(systemReduceMotion) }
     @State private var managingStatuses = false
     @State private var renamingStatus: TaskBoardStatus?
     @State private var columnMoveError: String?
@@ -271,7 +272,7 @@ struct TasksView: View {
         }
         .padding(8).frame(width: width, height: max(180, height), alignment: .topLeading)
         // A light wash of the status colour tells the lanes apart at a glance.
-        .background(workflow.category.color(theme).opacity(0.06), in: RoundedRectangle(cornerRadius: Theme.Radius.card))
+        .background(workflow.category.color(theme).opacity(state.appearance.laneTint), in: RoundedRectangle(cornerRadius: Theme.Radius.card))
         .modifier(TaskColumnDropTarget(taskIDs: ids, draggedID: draggedTaskID, theme: theme, onDrop: { id, placement in
             if store.placeTask(taskId: id, statusID: workflow.id, relativeTo: placement?.anchorID,
                                after: placement?.after ?? false) { sort = .manual }
@@ -290,7 +291,7 @@ struct TasksView: View {
         Button { state.openTask(task) } label: {
             let blocked = store.tasks.contains { (task.blockedBy ?? []).contains($0.id) && !$0.done }
             let due = !task.done && task.dueDate.map { Calendar.current.startOfDay(for: $0) <= Calendar.current.startOfDay(for: Clock.now()) } == true
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Theme.spaced(12)) {
                 TaskTitle(task: task, theme: theme, font: Theme.font(.document), lineLimit: 3,
                           animateCompletion: completingTaskIDs.contains(task.id))
                 // Inside a project, its name is already in the page title.
@@ -301,7 +302,7 @@ struct TasksView: View {
                     Spacer(minLength: 0)
                     // Only what needs attention; the rest is in the task itself.
                     if blocked {
-                        LucideIcon(.ban).foregroundStyle(Mark.coral.color(theme)).help("Blocked")
+                        LucideIcon(.ban).foregroundStyle(theme.attention).help("Blocked")
                             .accessibilityElement(children: .ignore).accessibilityLabel("Blocked")
                     }
                     if due { DueLabel(task: task).fixedSize() }
@@ -309,10 +310,10 @@ struct TasksView: View {
                     if let name = task.assignee, !name.isEmpty { AssigneeMark(name: name, size: 24) }
                 }.frame(height: Theme.scaled(24))
             }
-            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Theme.spaced(12)).frame(maxWidth: .infinity, alignment: .leading)
             .background(theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
             .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(theme.line) }
-            .shadow(color: .black.opacity(0.07), radius: 1, y: 1)
+            .shadow(color: .black.opacity(state.appearance.shadows ? 0.07 : 0), radius: 1, y: 1)
             .hoverHighlight(theme, cornerRadius: Theme.Radius.control)
         }.buttonStyle(.flat)
             .tracksTaskFrame(task.id, in: state)
@@ -387,7 +388,7 @@ struct TasksView: View {
                 statusIcon(store.status(for: task))
                 TaskTitle(task: task, theme: theme, font: Theme.font(.body, .medium), lineLimit: 1,
                           animateCompletion: completingTaskIDs.contains(task.id)).layoutPriority(1)
-                if blocked { chip("Blocked", symbol: .ban, color: Mark.coral.color(theme)).fixedSize() }
+                if blocked { chip("Blocked", symbol: .ban, color: theme.attention).fixedSize() }
                 if !children.isEmpty { chip("\(children.filter(\.done).count) of \(children.count)", symbol: .listChecks).fixedSize() }
                 Spacer(minLength: 8)
                 if wide {

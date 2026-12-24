@@ -66,7 +66,7 @@ struct TodayView: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(event.title).font(Theme.font(.heading, .semibold)).foregroundStyle(theme.text).lineLimit(2)
                     Spacer(minLength: 12)
-                    Text(event.relative).font(Theme.font(.label, .medium)).foregroundStyle(Mark.coral.color(theme)).fixedSize()
+                    Text(event.relative).font(Theme.font(.label, .medium)).foregroundStyle(theme.attention).fixedSize()
                 }
                 Text(event.attendees.isEmpty ? event.location : event.attendees.prefix(4).joined(separator: ", "))
                     .font(Theme.font(.body)).foregroundStyle(theme.muted).lineLimit(1)
@@ -220,7 +220,7 @@ struct TodayView: View {
             HStack(alignment: .top, spacing: 10) {
                 Text(Clock.hhmm(event.start)).font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted)
                     .frame(width: Theme.scaled(36), alignment: .leading)
-                RoundedRectangle(cornerRadius: 1).fill(current ? Mark.coral.color(theme) : theme.line).frame(width: 2)
+                RoundedRectangle(cornerRadius: 1).fill(current ? theme.attention : theme.line).frame(width: 2)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(event.title).font(Theme.font(.body, .medium)).foregroundStyle(theme.text).lineLimit(2).multilineTextAlignment(.leading)
                     Text(DayEvent.span(Int(event.end.timeIntervalSince(event.start) / 60)))

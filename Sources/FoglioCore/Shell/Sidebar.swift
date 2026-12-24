@@ -8,7 +8,7 @@ struct Sidebar: View {
     @Environment(WorkspaceSession.self) private var workspaces: WorkspaceSession?
     #endif
     @Namespace private var selection
-    private var theme: Theme { state.theme }
+    private var theme: Theme { state.theme.onSidebar }
     private var openTasks: [TaskItem] { store.tasks.filter { !$0.done } }
 
     private var teamActive: Bool {
@@ -68,10 +68,11 @@ struct Sidebar: View {
                 LucideIcon(Section.settings.icon)
             }
         }
+        .environment(\.theme, theme)
         .padding(.horizontal, 10).padding(.bottom, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // Tints the system's glass with the palette, or replaces older materials.
-        .background { theme.chrome.opacity(Glass.available ? 0.7 : 1).ignoresSafeArea() }
+        .background { theme.chrome.opacity(Glass.available && theme.sidebar == nil ? 0.7 : 1).ignoresSafeArea() }
         .motion(value: state.section).motion(value: state.taskProject)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
             // Widths outside the range are the sidebar sliding in or out.

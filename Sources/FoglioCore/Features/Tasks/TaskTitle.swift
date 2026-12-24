@@ -8,7 +8,8 @@ struct TaskTitle: View {
     let font: Font
     let lineLimit: Int
     let animateCompletion: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    private var reduceMotion: Bool { Motion.isReduced(systemReduceMotion) }
     @State private var strikeProgress: CGFloat
 
     init(task: TaskItem, theme: Theme, font: Font, lineLimit: Int, animateCompletion: Bool = false) {

@@ -5,7 +5,7 @@ import SwiftUI
 extension Theme {
     /// The window frame and sidebar, one step behind the page.
     var chrome: Color {
-        Color(nsColor: NSColor(isDark ? desk : bg).blended(withFraction: isDark ? 0.38 : 0.28, of: NSColor(isDark ? bg : desk)) ?? NSColor(bg))
+        sidebar ?? Color(nsColor: NSColor(isDark ? desk : bg).blended(withFraction: isDark ? 0.38 : 0.28, of: NSColor(isDark ? bg : desk)) ?? NSColor(bg))
     }
     /// The page content sits on.
     var page: Color { isDark ? bg : surface }

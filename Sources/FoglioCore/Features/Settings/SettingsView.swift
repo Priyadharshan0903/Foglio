@@ -107,18 +107,23 @@ struct SettingsView: View {
             SettingsCard("Accent color", hint: "Used for main actions, links and the current date.", theme: theme) {
                 HStack(spacing: 10) {
                     ForEach(AccentColor.allCases) { accentSwatch($0) }
+                    ColorPicker("Custom accent", selection: Binding { theme.accent } set: {
+                        if Shade.hex($0) != Shade.hex(theme.accent) { state.appearance.customAccent = Shade.hex($0) }
+                    },
+                                supportsOpacity: false).labelsHidden().help("Choose any color")
                     Spacer(minLength: 12)
-                    Text(state.accent.label).font(Theme.font(.label)).foregroundStyle(theme.muted)
+                    Text(state.appearance.customAccent == nil ? state.accent.label : "Custom").font(Theme.font(.label)).foregroundStyle(theme.muted)
                 }.accessibilityElement(children: .contain).accessibilityLabel("Accent color")
             }
+            StyleSettings(state: state)
         }
         .motion(Motion.fade, value: state.accent)
     }
 
     private func accentSwatch(_ accent: AccentColor) -> some View {
-        let selected = state.accent == accent
+        let selected = state.accent == accent && state.appearance.customAccent == nil
         let palette = state.themeMode.theme(accent: accent)
-        return Button { state.accent = accent } label: {
+        return Button { state.accent = accent; state.appearance.customAccent = nil } label: {
             Circle().fill(palette.accent).frame(width: 24, height: 24)
                 .overlay {
                     if selected { LucideIcon(.check, .small).foregroundStyle(palette.onAccent) }
@@ -130,7 +135,7 @@ struct SettingsView: View {
     }
 
     private func themeSwatch(_ mode: ThemeMode) -> some View {
-        let palette = mode.theme(accent: state.accent)
+        let palette = state.theme(for: mode)
         let selected = state.themeMode == mode
         return Button { state.themeMode = mode } label: {
             VStack(alignment: .leading, spacing: 10) {

@@ -238,7 +238,20 @@ final class AppState {
         }
     }
 
-    var theme: Theme { themeMode.theme(accent: accent) }
+    var theme: Theme { theme(for: themeMode) }
+
+    /// Views read the theme for every color, so each customized one is built once.
+    func theme(for mode: ThemeMode, accent other: AccentColor? = nil) -> Theme {
+        let look = appearance, key = ThemeKey(mode: mode, accent: other ?? accent)
+        if themesLook != look { themes = [:]; themesLook = look }
+        if let theme = themes[key] { return theme }
+        let theme = look.applied(to: mode, accent: key.accent)
+        themes[key] = theme
+        return theme
+    }
+    private struct ThemeKey: Hashable { let mode: ThemeMode, accent: AccentColor }
+    @ObservationIgnored private var themes: [ThemeKey: Theme] = [:]
+    @ObservationIgnored private var themesLook = Appearance()
 
     private let defaults: UserDefaults
 

@@ -86,6 +86,17 @@ func renderPagePreviewsIfRequested() {
         if let task = store.tasks.first(where: { !($0.blockedBy ?? []).isEmpty }) { state.openTask(task) }
     }
     state.closeTask()
+    render("style-settings", width: 1000, height: 1360, SettingsView(state: state, store: store).environment(\.theme, state.theme))
+    render("style-settings-compact", width: 648, height: 900, SettingsView(state: state, store: store).environment(\.theme, state.theme))
+    state.themeMode = .light
+    state.appearance.customAccent = 0x9A3B2E; state.appearance.cornerRadius = 2; state.appearance.spacing = 0.9
+    state.appearance.lineStrength = 2; state.appearance.laneTint = 0.12; state.appearance.interfaceFont = .serif
+    for (role, hex) in [(ColorRole.background, UInt32(0xFBF6EC)), (.sidebar, 0x24312B), (.text, 0x2A2118), (.inProgress, 0x9A5B00)] {
+        state.appearance.setColor(hex, for: role, in: .light)
+    }
+    render("custom-board", MainWindowView(state: state, store: store, calendar: calendar))
+    render("custom-settings", width: 1000, height: 1360, SettingsView(state: state, store: store).environment(\.theme, state.theme))
+    state.appearance = Appearance()
     render("text-settings", width: 1000, height: 860, SettingsView(state: state, store: store, initialPane: .text).environment(\.theme, state.theme))
     state.appearance.textScale = 1.3; state.appearance.interfaceFont = .system; state.appearance.noteFont = .serif; state.appearance.noteSize = 18
     render("text-settings-large", width: 1000, height: 1000, SettingsView(state: state, store: store, initialPane: .text).environment(\.theme, state.theme))

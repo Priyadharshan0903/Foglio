@@ -36,12 +36,8 @@ struct TextSettings: View {
             }
             HStack {
                 Spacer()
-                Button("Restore default fonts and sizes") {
-                    let standard = Appearance()
-                    state.appearance.interfaceFont = standard.interfaceFont; state.appearance.noteFont = standard.noteFont
-                    state.appearance.codeFont = standard.codeFont; state.appearance.textScale = standard.textScale
-                    state.appearance.noteSize = standard.noteSize; state.appearance.noteLineSpacing = standard.noteLineSpacing
-                }.buttonStyle(.secondaryAction).disabled(look == Appearance())
+                Button("Restore default fonts and sizes") { state.appearance = look.withStandardText }
+                    .buttonStyle(.secondaryAction).disabled(look == look.withStandardText)
             }
         }
     }

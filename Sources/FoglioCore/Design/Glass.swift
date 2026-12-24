@@ -4,6 +4,7 @@ import SwiftUI
 /// Glass is for controls and panels that float over content, never for content.
 enum Glass {
     static var available: Bool {
+        guard Appearance.current.transparency else { return false }
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) { return true }
         #endif
@@ -16,7 +17,7 @@ extension View {
     @ViewBuilder func glassPanel(_ theme: Theme, cornerRadius: CGFloat) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
+        if #available(macOS 26.0, *), Glass.available {
             // The palette sits above the glass, because the system greys a
             // glass tint when the window is inactive.
             background(theme.raised.opacity(0.74)).clipShape(shape).glassEffect(.regular, in: shape)
@@ -79,7 +80,8 @@ struct MorphPanel<Content: View>: View {
     let onClosed: () -> Void
     @ViewBuilder let content: Content
     @Environment(\.theme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    private var reduceMotion: Bool { Motion.isReduced(systemReduceMotion) }
     @State private var open = false
 
     var body: some View {
