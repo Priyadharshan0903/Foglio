@@ -7,8 +7,7 @@ enum Clock {
     /// frontmatter — are second-precision, so a raw `Date()` would silently lose
     /// its fraction the first time it was written and an export/import cycle
     /// would never be byte-identical. Truncating at the source keeps the
-    /// in-memory value, the file on disk and a re-imported archive all equal,
-    /// and nothing in a day log needs finer resolution than a second.
+    /// in-memory value, the file on disk and a re-imported archive all equal.
     static func now() -> Date {
         Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
     }

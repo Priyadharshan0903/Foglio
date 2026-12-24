@@ -21,10 +21,16 @@ Write in a familiar editor, organize tasks on a board or list, and turn meetings
 - **Notes:** rich text, headings, numbered and unordered lists, circular checklists, quotes, code, tables, links, and attachments. Markdown files remain readable outside Foglio.
 - **Tasks:** board and list views, drag between or within status columns with saved manual ordering, custom statuses, stable `FOG-42` ticket IDs, priorities, projects, assignees, labels, due dates, estimates, subtasks, and blocking relationships.
 - **Calendar:** read from macOS Calendar, a calendar URL, or an `.ics` file. Create a meeting note or a follow-up task without leaving the workspace.
-- **Make it yours:** fourteen palettes, a themed date picker, a floating bar, quick capture, a customizable global New Note shortcut, and focused Settings pages.
+- **Make it yours:** fourteen palettes, a themed date picker, quick capture, a customizable global New Note shortcut, and focused Settings pages.
 - **Take your work with you:** export readable Markdown and a restorable archive with attachments. Import asks before replacing your library.
 
+Open **Notes → Recently deleted** at the bottom of the note list to find or restore a note for 10 days. Older libraries and archives still load. Foglio ignores retired activity logs and goals and leaves their original files untouched. New exports omit those sections.
+
 ## Get started
+
+For a local test on a Mac with Swift, Go 1.26+ and Docker Desktop running, run `make dev` from the repo root. It starts PostgreSQL and the Go API, checks [readiness](http://127.0.0.1:8788/healthz), then opens **Foglio Dev**. Use `make dev-app` to try notes and tasks without Docker. The development build keeps its own preferences, local agent socket and library in `~/Library/Application Support/Foglio Dev/`. Your test notes and tasks stay there across restarts. They do not sync to the team API.
+
+Use `make dev-backend` to start just the backend and `make dev-stop` to stop its containers while keeping the database. Quit Foglio Dev with **⌘Q**. The installed app is untouched.
 
 The current preview targets **Apple silicon Macs with macOS 14 or later**. Build locally with Swift 6 and the macOS SDK:
 
@@ -48,7 +54,13 @@ npm --prefix website run dev
 
 Open **http://127.0.0.1:4173** and keep the server running. The site has no npm dependencies.
 
+## Team backend development
+
+The [Go service](server/README.md) uses PostgreSQL for users, organizations, teams and membership. Run `docker compose up --build` here to start the local stack and check [its health](http://127.0.0.1:8788/healthz). The [HTTP contract](contracts/openapi.yaml) and [AWS development scaffold](infra/README.md) live alongside the service. Personal mode works without an account or server. The Mac app does not sync team data yet.
+
 ## Themes and shortcuts
+
+**⌘M** minimizes Foglio to the Dock. Click Foglio in the Dock to restore a minimized or closed window. **⇧⌘Space** opens Quick notes in the main window and **⇧⌘T** opens Tasks.
 
 Choose **Settings → Appearance** for seven light and seven dark palettes. Meadow and Porcelain add bright green and cobalt choices; Aubergine and Deep Sea add plum and sea-glass dark choices. White Monochrome and Dark Monochrome use only black, white, and grey, including accents and status colors. Existing theme selections are preserved.
 

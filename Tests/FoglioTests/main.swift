@@ -5,7 +5,6 @@ designTokenTests()
 MainActor.assumeIsolated { themeTests() }
 MainActor.assumeIsolated { themeSurfaceTests() }
 MainActor.assumeIsolated { shortcutTests() }
-dockingTests()
 iconAlignmentTests()
 markdownTests()
 notesTests()
@@ -20,13 +19,12 @@ MainActor.assumeIsolated { taskEditorTests() }
 MainActor.assumeIsolated { taskCompletionTests() }
 MainActor.assumeIsolated { attachmentTests() }
 sourceModeTests()
-weekTests()
+calendarLabelTests()
 datePickerTests()
 icsTests()
 importerTests()
 MainActor.assumeIsolated { snapshotAgeTests() }
 MainActor.assumeIsolated { calendarURLTests() }
-MainActor.assumeIsolated { meetingNudgeTests() }
 MainActor.assumeIsolated { weekRangeTests() }
 MainActor.assumeIsolated { storeTests() }
 MainActor.assumeIsolated { renameTests() }
@@ -46,6 +44,9 @@ MainActor.assumeIsolated { renderSettingsPreviewsIfRequested() }
 MainActor.assumeIsolated { renderLandingAssetsIfRequested() }
 connectorProtocolTests()
 Task { @MainActor in
+    #if FOGLIO_DEV
+    await workspaceTests()
+    #endif
     await connectorIntegrationTests()
     Check.finish()
 }

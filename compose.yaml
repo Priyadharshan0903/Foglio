@@ -1,0 +1,45 @@
+name: foglio-team
+
+# Development only. Postgres is reachable inside this Compose network.
+x-backend: &backend
+  image: foglio-team:local
+  environment:
+    DATABASE_URL: postgres://foglio:foglio-local@postgres:5432/foglio?sslmode=disable
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: foglio
+      POSTGRES_PASSWORD: foglio-local
+      POSTGRES_DB: foglio
+    volumes:
+      - team-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U foglio -d foglio"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    <<: *backend
+    build: ./server
+    command: ["migrate"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    # Both services use the same binary. Build the image only once.
+    pull_policy: never
+    ports:
+      - "127.0.0.1:8788:8788"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+
+volumes:
+  team-db:

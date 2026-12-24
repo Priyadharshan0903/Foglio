@@ -14,6 +14,14 @@ struct DayEvent: Identifiable, Equatable {
     var attendees: [String]
     var calendar: String
 
+    /// Meeting links can appear alongside other text in the location.
+    var joinURL: URL? {
+        guard let range = location.range(of: #"https?://[^\s,;]+"#, options: .regularExpression),
+              let url = URL(string: String(location[range])), let host = url.host?.lowercased() else { return nil }
+        let services = ["meet.google.com", "zoom.us", "teams.microsoft.com", "webex.com"]
+        return services.contains { host == $0 || host.hasSuffix("." + $0) } ? url : nil
+    }
+
     var isPast: Bool { end < Date() }
 
     /// "in 25 min" / "now" / "started 10 min ago" (`relLabel`, :865).
@@ -332,8 +340,6 @@ final class CalendarSource {
         events.filter { Calendar.current.isDate($0.start, inSameDayAs: day) }
     }
 
-    var todaysEvents: [DayEvent] { events(on: Date()) }
-
     // MARK: - EventKit
 
     func refreshAccess() {
@@ -506,29 +512,6 @@ final class CalendarSource {
     }
 
     // MARK: - Derived
-
-    /// The next meeting that hasn't finished — drives the bar badge (:857).
-    var upNext: DayEvent? {
-        todaysEvents.first { $0.end >= Date() }
-    }
-
-    /// Whole minutes until the next meeting starts; negative once under way.
-    var minutesUntilNext: Int? {
-        upNext.map { Int(($0.start.timeIntervalSinceNow / 60).rounded()) }
-    }
-
-    /// The bar badge: "now", "8m", "2h" (`badgeText`, :860).
-    var badgeText: String? {
-        guard let minutes = minutesUntilNext else { return nil }
-        if minutes <= 0 { return "now" }
-        return minutes < 60 ? "\(minutes)m" : "\(Int((Double(minutes) / 60).rounded()))h"
-    }
-
-    /// Whether the next meeting is close enough to interrupt for.
-    func isMeetingSoon(within lead: Int) -> Bool {
-        guard let minutes = minutesUntilNext, let event = upNext else { return false }
-        return minutes <= lead && event.end >= Date()
-    }
 
     /// Distinct calendars in today's events, with counts (:943).
     var calendarCounts: [(name: String, count: Int)] {

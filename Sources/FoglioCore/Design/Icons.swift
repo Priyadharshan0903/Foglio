@@ -6,13 +6,9 @@ import SwiftUI
 // `settings`'s source path uses an arc command that's a full circle once
 // decoded, so it becomes `addEllipse` rather than needing a general
 // arc-to-bezier conversion.
-//
-// `chart` has no counterpart in the design: `Day Log.dc.html:882` references
-// `ICONS.chart` for the Weekly review rail item but the ICONS table never
-// defines it, so that icon renders empty upstream. This is our replacement.
 
 enum Icon: String, CaseIterable {
-    case capture, notes, tasks, settings, roadmap, week, folder, all, chart, pin, trash
+    case capture, notes, tasks, settings, week, folder, all, pin, trash
 
     /// Builds the icon in a 24x24 coordinate space.
     private func build(into p: inout Path) {
@@ -48,9 +44,6 @@ enum Icon: String, CaseIterable {
             move(5.2, 18.8); line(7.3, 16.7)
             move(16.7, 7.3); line(18.8, 5.2)
 
-        case .roadmap: // M6 21V4h12l-3 4 3 4H6
-            move(6, 21); line(6, 4); line(18, 4); line(15, 8); line(18, 12); line(6, 12)
-
         case .week: // M4 6h16v15H4z M4 10h16 M9 3v4 M15 3v4
             move(4, 6); line(20, 6); line(20, 21); line(4, 21); p.closeSubpath()
             move(4, 10); line(20, 10)
@@ -65,12 +58,6 @@ enum Icon: String, CaseIterable {
             move(4, 6); line(20, 6)
             move(4, 12); line(20, 12)
             move(4, 18); line(14, 18)
-
-        case .chart: // replacement for the undefined ICONS.chart
-            move(4, 20); line(20, 20)
-            move(7, 20); line(7, 12)
-            move(12, 20); line(12, 6)
-            move(17, 20); line(17, 15)
 
         case .pin: // M9 4h6l-1 6 4 3H6l4-3-1-6 M12 13v7  (:156)
             move(9, 4); line(15, 4); line(14, 10); line(18, 13)
@@ -93,7 +80,7 @@ enum Icon: String, CaseIterable {
         // Centre each glyph's bounding box in the 24x24 box before scaling.
         // Several of the design's paths sit up to a point off-centre — `notes`
         // leans right, `folder` and `chart` sit low — which is invisible on its
-        // own but reads as a wobbly column once they're stacked in the bar.
+        // own but reads as a wobbly column once they're stacked in the sidebar.
         // Only the position is normalised; the shapes and their relative sizes
         // are left exactly as drawn.
         let box = p.boundingRect

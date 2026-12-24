@@ -2,10 +2,6 @@ import SwiftUI
 
 /// Notes on their way out: what was deleted, how long each has left, and the
 /// two ways back — put it back, or finish the job now.
-///
-/// Deliberately its own section rather than a folder in Notes. The trash is
-/// somewhere you go to undo something, and a note in it should not turn up
-/// while you are looking for a note you still have.
 struct TrashView: View {
     @Bindable var state: AppState
     let store: Store
@@ -32,6 +28,15 @@ struct TrashView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                Button { state.showingDeletedNotes = false } label: {
+                    Label("Back to Notes", systemImage: "chevron.left")
+                        .font(Typo.sans(12, .medium))
+                        .foregroundStyle(theme.accentDeep)
+                        .padding(6)
+                        .hoverHighlight(theme)
+                }
+                .buttonStyle(.flat)
+                .padding(.bottom, 14)
                 header
                 if visible.isEmpty {
                     emptyState
@@ -44,11 +49,11 @@ struct TrashView: View {
         }
         .background(theme.bg)
         .confirmationDialog(
-            "Empty the trash?",
+            "Permanently delete all notes in Recently deleted?",
             isPresented: $confirmingEmpty,
             titleVisibility: .visible
         ) {
-            Button("Delete \(visible.count) Notes", role: .destructive) { store.emptyTrash() }
+            Button("Delete All", role: .destructive) { store.emptyTrash() }
             Button("Cancel", role: .cancel) { confirmingEmpty = false }
         } message: {
             Text("Their markdown files are removed from disk. This can't be undone.")
@@ -75,19 +80,19 @@ struct TrashView: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Text("Trash")
+            Text("Recently deleted")
                 .font(Typo.sans(19, .semibold))
                 .kerning(-0.3)
                 .foregroundStyle(theme.text)
-            Text("deleted notes are kept for \(Store.trashRetentionDays) days")
+            Text("Kept for \(Store.trashRetentionDays) days")
                 .font(Typo.sans(12))
                 .foregroundStyle(theme.muted)
             Spacer()
-            if !visible.isEmpty {
+            if query.isEmpty && !visible.isEmpty {
                 Button { confirmingEmpty = true } label: {
                     HStack(spacing: 5) {
                         IconView(icon: .trash, size: 12, lineWidth: 1.6)
-                        Text("Empty Trash").font(Typo.sans(11.5))
+                        Text("Delete All…").font(Typo.sans(11.5))
                     }
                     .foregroundStyle(theme.clay)
                     .padding(.horizontal, 7).padding(.vertical, 3)
@@ -105,7 +110,7 @@ struct TrashView: View {
     private var emptyState: some View {
         // Says which of the two empties this is, since a search that matches
         // nothing looks exactly like a trash with nothing in it.
-        Text(query.isEmpty ? "Nothing in the trash." : "No deleted notes match “\(query)”.")
+        Text(query.isEmpty ? "No recently deleted notes." : "No deleted notes match “\(query)”.")
             .font(Typo.sans(13))
             .foregroundStyle(theme.muted)
             .padding(.top, 40)

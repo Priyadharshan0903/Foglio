@@ -1,12 +1,18 @@
 import SwiftUI
 
 enum SettingsPane: String, CaseIterable, Identifiable {
+    #if FOGLIO_DEV
+    case organizations
+    #endif
     case appearance, workflow, agents, storage, shortcuts
     var id: String { rawValue }
     var title: String {
         switch self {
+        #if FOGLIO_DEV
+        case .organizations: "Organizations"
+        #endif
         case .appearance: "Appearance"
-        case .workflow: "Tasks & calendar"
+        case .workflow: "Tasks"
         case .agents: "Agent connections"
         case .storage: "Data & storage"
         case .shortcuts: "Shortcuts"
@@ -14,8 +20,11 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     }
     var subtitle: String {
         switch self {
-        case .appearance: "Choose your colors and where the floating bar lives."
-        case .workflow: "A few preferences for your day-to-day work."
+        #if FOGLIO_DEV
+        case .organizations: "Each team has its own library. Notes and tasks stay on this Mac."
+        #endif
+        case .appearance: "Choose the colors for your workspace."
+        case .workflow: "Choose how the task editor behaves."
         case .agents: "Connect your assistants to the workspace on this Mac."
         case .storage: "Find your files, export a backup, or restore your library."
         case .shortcuts: "Keep the things you do most close at hand."
@@ -23,6 +32,9 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     }
     var symbol: String {
         switch self {
+        #if FOGLIO_DEV
+        case .organizations: "building.2"
+        #endif
         case .appearance: "paintpalette"
         case .workflow: "checklist"
         case .agents: "point.3.connected.trianglepath.dotted"

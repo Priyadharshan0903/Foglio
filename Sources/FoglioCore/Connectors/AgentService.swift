@@ -62,11 +62,10 @@ final class AgentService {
     private let calendar: AgentCalendarProviding
     private let enabled: () -> Bool
     private let allowEdits: () -> Bool
-    private let autoLog: () -> Bool
     init(store: Store, calendar: AgentCalendarProviding, enabled: @escaping () -> Bool,
-         allowEdits: @escaping () -> Bool, autoLog: @escaping () -> Bool = { true }) {
+         allowEdits: @escaping () -> Bool) {
         self.store = store; self.calendar = calendar; self.enabled = enabled
-        self.allowEdits = allowEdits; self.autoLog = autoLog
+        self.allowEdits = allowEdits
     }
 
     func call(_ name: String, arguments: JSON) async throws -> JSON {
@@ -126,7 +125,7 @@ final class AgentService {
             let status = try a["status"].map { try workflow($0.string!) } ?? workflow("todo")
             var task = TaskItem(label: title, lane: lane, meta: a["description"]?.string ?? "")
             try applyProperties(a, to: &task)
-            try beginWrite(); store.addTask(task); store.setStatus(taskId: task.id, statusID: status.id, autoLog: autoLog())
+            try beginWrite(); store.addTask(task); store.setStatus(taskId: task.id, statusID: status.id)
             try finishWrite(); return taskJSON(store.tasks.first { $0.id == task.id }!)
         case "task_update", "task_move":
             let current = try task(a)
@@ -157,12 +156,12 @@ final class AgentService {
             if name == "task_update" { store.update(updated) }
             if let anchor {
                 guard store.placeTask(taskId: current.id, statusID: (status ?? store.status(for: current)).id,
-                                      relativeTo: anchor.id, after: after != nil, autoLog: autoLog()) else {
+                                      relativeTo: anchor.id, after: after != nil) else {
                     try finishWrite()
                     throw ConnectorError("invalid_arguments", "The task or anchor is no longer available.")
                 }
             } else if let status {
-                store.setStatus(taskId: current.id, statusID: status.id, autoLog: autoLog())
+                store.setStatus(taskId: current.id, statusID: status.id)
             }
             if let lane { store.move(taskId: current.id, to: lane) }
             try finishWrite(); return taskJSON(store.tasks.first { $0.id == current.id }!)

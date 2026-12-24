@@ -1,4 +1,6 @@
-.PHONY: build run test mcp bundle app dmg install prepare-update install-built update-app clean
+.PHONY: build run test mcp bundle app dev dev-app dev-backend dev-stop dmg install prepare-update install-built update-app clean
+
+DEV_COMPOSE = docker compose -f compose.yaml -f compose.dev.yaml
 
 build:
 	swift build
@@ -22,6 +24,25 @@ bundle:
 
 app: bundle
 	@open build/Foglio.app
+
+# The app can also run on its own with make dev-app.
+dev: dev-backend
+	@$(MAKE) dev-app
+
+dev-app:
+	@./scripts/bundle.sh dev
+	@open "build/Foglio Dev.app"
+
+dev-backend:
+	@docker info >/dev/null 2>&1 || { echo "Start Docker Desktop, or use make dev-app for just the Mac app."; exit 1; }
+	@mkdir -p .build/dev-api
+	@CGO_ENABLED=0 GOOS=linux GOCACHE="$(CURDIR)/.build/dev-go-cache" go build -C server -mod=readonly -trimpath -o ../.build/dev-api/foglio ./cmd/foglio
+	@BUILDX_CONFIG="$${BUILDX_CONFIG:-$(CURDIR)/.build/dev-buildx}" $(DEV_COMPOSE) up --build --detach
+	@curl --noproxy '*' --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 1 --max-time 4 http://127.0.0.1:8788/healthz
+	@echo "  Foglio API ready at http://127.0.0.1:8788"
+
+dev-stop:
+	@$(DEV_COMPOSE) down
 
 # A release build wrapped in a drag-to-install disk image.
 dmg:

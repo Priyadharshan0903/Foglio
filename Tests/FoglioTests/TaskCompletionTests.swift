@@ -42,7 +42,7 @@ func taskCompletionTests() {
             settle(live)
             let open = pixels(live)
             Check.expect(open != nil, "\(layout.rawValue) mounts the open task")
-            store.setStatus(taskId: task.id, statusID: done.id, autoLog: false)
+            store.setStatus(taskId: task.id, statusID: done.id)
             settle(live)
             let completed = pixels(live)
             let (reference, referenceWindow) = mount()
@@ -57,7 +57,7 @@ func taskCompletionTests() {
             Check.expect(completed != nil && expected != nil && completed == expected,
                          "\(layout.rawValue) moved task matches a freshly mounted completed task")
             Check.expect(completed != open, "\(layout.rawValue) completion visibly changes the task")
-            store.setStatus(taskId: task.id, statusID: "todo", autoLog: false)
+            store.setStatus(taskId: task.id, statusID: "todo")
             settle(live)
             Check.expect(pixels(live) == open, "\(layout.rawValue) reopening restores the original task appearance")
         }

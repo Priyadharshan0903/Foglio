@@ -1,6 +1,4 @@
-# Builds Foglio from main, packages the DMG, builds the website around that
-# exact DMG, and publishes it to GitHub Pages. Runs once per push to main (and
-# on demand); nothing runs again until main changes.
+# Build the macOS app and site together. Backend-only pushes do not publish.
 #
 # The app is ad-hoc signed, not Developer ID signed or notarized. That is
 # enough to test the pipeline end to end; macOS will warn on first open.
@@ -9,6 +7,14 @@ name: Deploy website
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'server/**'
+      - 'contracts/**'
+      - 'infra/**'
+      - 'compose.yaml'
+      - 'compose.dev.yaml'
+      - '.github/workflows/server.yml'
+      - '.github/workflows/infra.yml'
   workflow_dispatch:
 
 permissions:

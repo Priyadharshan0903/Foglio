@@ -18,8 +18,6 @@ struct Archive: Codable, Equatable {
     var tasks: [TaskItem] = []
     var taskWorkspace: TaskWorkspace?
     var attachments: [String: Data]?
-    var log: [LogEntry] = []
-    var milestones: [Milestone] = []
 }
 
 /// Writes a self-contained folder you can hand to anything.
@@ -31,7 +29,6 @@ struct Archive: Codable, Equatable {
 ///
 ///     Foglio Export 2026-08-31/
 ///       notes/<slug>-<id8>.md
-///       log/2026-08-31.md
 ///       tasks.md
 ///       foglio-archive.json
 enum Exporter {
@@ -44,9 +41,7 @@ enum Exporter {
             lanes: store.lanes,
             tasks: store.manuallyOrderedTasks,
             taskWorkspace: store.taskWorkspace,
-            attachments: LibraryAttachments.snapshot(at: store.root),
-            log: store.log,
-            milestones: store.milestones
+            attachments: LibraryAttachments.snapshot(at: store.root)
         )
     }
 
@@ -58,7 +53,6 @@ enum Exporter {
 
         let fm = FileManager.default
         try fm.createDirectory(at: root.appendingPathComponent("notes"), withIntermediateDirectories: true)
-        try fm.createDirectory(at: root.appendingPathComponent("log"), withIntermediateDirectories: true)
         if let attachments = archive.attachments { try LibraryAttachments.restore(attachments, at: root) }
 
         for note in archive.notes {
@@ -66,14 +60,6 @@ enum Exporter {
             readable.body = readable.body.replacingOccurrences(of: "(attachments/", with: "(../attachments/")
             try NoteFile.encode(readable).write(
                 to: root.appendingPathComponent("notes/\(NoteFile.filename(for: note))"),
-                atomically: true,
-                encoding: .utf8
-            )
-        }
-
-        for (day, entries) in groupByDay(archive.log) {
-            try logMarkdown(day: day, entries: entries).write(
-                to: root.appendingPathComponent("log/\(day).md"),
                 atomically: true,
                 encoding: .utf8
             )
@@ -105,21 +91,6 @@ enum Exporter {
     }
 
     // MARK: - Markdown renderings
-
-    static func groupByDay(_ entries: [LogEntry]) -> [(String, [LogEntry])] {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        let grouped = Dictionary(grouping: entries) { f.string(from: $0.at) }
-        return grouped.sorted { $0.key < $1.key }.map { ($0.key, $0.value.sorted { $0.at < $1.at }) }
-    }
-
-    static func logMarkdown(day: String, entries: [LogEntry]) -> String {
-        var out = ["# \(day)", ""]
-        for entry in entries {
-            out.append("- `\(Clock.hhmm(entry.at))` \(entry.text) _(\(entry.kind.rawValue))_")
-        }
-        return out.joined(separator: "\n") + "\n"
-    }
 
     /// The lanes named by `tasks`, each once, in the order they first appear.
     private static func laneOrder(in tasks: [TaskItem]) -> [Lane] {

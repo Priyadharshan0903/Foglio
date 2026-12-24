@@ -131,17 +131,13 @@ struct Lane: RawRepresentable, Codable, Hashable, Identifiable {
     }
 }
 
-enum LogKind: String, Codable {
-    case task, focus, manual
-}
-
 struct Note: Identifiable, Equatable, Codable {
     var id: UUID = UUID()
     var title: String = ""
     /// Markdown is the source of truth — see `Markdown`.
     var body: String = ""
     var folder: Folder = .scratch
-    /// A task label or milestone title this note is pinned to (:1034).
+    /// A task label or a preserved link from an older library.
     var pin: String?
     /// Optional agent-created meeting association; displayed through the
     /// human-readable pin, while this stable source ID stays in metadata.
@@ -238,6 +234,7 @@ struct TaskItem: Identifiable, Equatable, Codable {
     var sourceEventID: String?
     /// Separate from the title and UUID. Allocated once by Store, never reused.
     var ticketNumber: Int?
+    var ticketKey: String?
     var statusID: String?
     var priority: TaskPriority?
     var project: String?
@@ -247,7 +244,7 @@ struct TaskItem: Identifiable, Equatable, Codable {
     var estimate: Int?
     var parentID: UUID?
     var blockedBy: [UUID]?
-    var ticketID: String { ticketNumber.map { "FOG-\($0)" } ?? "" }
+    var ticketID: String { ticketNumber.map { "\(ticketKey ?? "FOG")-\($0)" } ?? "" }
     var taskPriority: TaskPriority { priority ?? .none }
     var summary: String { Note(body: meta).snippet }
     func matches(_ query: String) -> Bool {
@@ -262,32 +259,4 @@ enum TaskPriority: Int, Codable, CaseIterable, Identifiable {
     var id: Int { rawValue }
     var label: String { ["No priority", "Urgent", "High", "Normal", "Low"][rawValue] }
     var symbol: String { self == .urgent ? "exclamationmark.circle" : self == .none ? "minus" : "chart.bar" }
-}
-
-struct LogEntry: Identifiable, Equatable, Codable {
-    var id: UUID = UUID()
-    var at: Date = Clock.now()
-    var text: String = ""
-    var kind: LogKind = .manual
-
-    init(text: String, kind: LogKind, at: Date = Clock.now(), id: UUID = UUID()) {
-        self.id = id
-        self.at = at
-        self.text = text
-        self.kind = kind
-    }
-}
-
-struct MilestoneStep: Identifiable, Equatable, Codable {
-    var id: UUID = UUID()
-    var label: String = ""
-    var done: Bool = false
-}
-
-struct Milestone: Identifiable, Equatable, Codable {
-    var id: UUID = UUID()
-    var title: String = ""
-    var when: String = ""
-    var goal: String = ""
-    var steps: [MilestoneStep] = []
 }

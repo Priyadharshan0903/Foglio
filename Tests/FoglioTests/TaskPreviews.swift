@@ -28,8 +28,8 @@ func renderTaskPreviewsIfRequested() {
         ("Refine the launch checklist", .done, .normal)
     ] {
         let task = TaskItem(label: title, lane: list, meta: "Keep the next step clear. Make room for the details that matter.", priority: priority, project: "Studio launch", labels: ["Release"], estimate: 3, parentID: parent.id)
-        store.addTask(task); store.setWorkflow(taskId: task.id, status: status, autoLog: false)
-        if title.hasPrefix("Review") { store.setStatus(taskId: task.id, statusID: review.id, autoLog: false) }
+        store.addTask(task); store.setWorkflow(taskId: task.id, status: status)
+        if title.hasPrefix("Review") { store.setStatus(taskId: task.id, statusID: review.id) }
     }
     var updated = store.tasks.first { $0.id == parent.id }!
     updated.blockedBy = [store.tasks.first { $0.label.hasPrefix("Review") }!.id]; store.update(updated)
@@ -54,7 +54,7 @@ func renderTaskPreviewsIfRequested() {
         state.taskLayout = .list
         render("list-" + mode.rawValue, width: 880, height: 720, content: TasksView(state: state, store: store))
         state.taskLayout = .board
-        render("editor-" + mode.rawValue, width: 1080, height: 800, content: TaskDetailEditor(task: updated, isNew: false, store: store, theme: mode.theme, autoLog: false, onClose: {}, onDelete: {}))
+        render("editor-" + mode.rawValue, width: 1080, height: 800, content: TaskDetailEditor(task: updated, isNew: false, store: store, theme: mode.theme, onClose: {}, onDelete: {}))
     }
     render("statuses", width: 600, height: 620, content: TaskStatusManager(store: store, theme: .ember))
     let previewToday = Calendar.current.date(from: DateComponents(year: 2026, month: 10, day: 11))!
@@ -80,10 +80,10 @@ func renderTaskPreviewsIfRequested() {
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.contentView = host
         capture(host, name: "completion-\(layout.rawValue)-open", after: 0.3)
-        store.setStatus(taskId: moving.id, statusID: "done", autoLog: false)
+        store.setStatus(taskId: moving.id, statusID: "done")
         capture(host, name: "completion-\(layout.rawValue)-moving", after: 0.14)
         capture(host, name: "completion-\(layout.rawValue)-done", after: 0.5)
-        store.setStatus(taskId: moving.id, statusID: "todo", autoLog: false)
+        store.setStatus(taskId: moving.id, statusID: "todo")
         capture(host, name: "completion-\(layout.rawValue)-reopened", after: 0.3)
         window.close()
     }

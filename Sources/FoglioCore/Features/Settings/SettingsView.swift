@@ -6,6 +6,9 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @Bindable var state: AppState
     let store: Store
+    #if FOGLIO_DEV
+    @Environment(WorkspaceSession.self) private var workspaces: WorkspaceSession?
+    #endif
     @State private var pane: SettingsPane
     @State private var exportStatus: String?
     @State private var copiedSetup: String?
@@ -37,6 +40,9 @@ struct SettingsView: View {
             }.id(pane).frame(maxWidth: .infinity, maxHeight: .infinity)
         }.background(theme.bg).tint(theme.accentDeep)
             .preferredColorScheme(theme.isDark ? .dark : .light)
+            #if FOGLIO_DEV
+            .onChange(of: workspaces?.settingsRequest) { _, _ in pane = .organizations }
+            #endif
             .onChange(of: pane) { _, _ in recordingShortcut = false }
             .onDisappear { copiedReset?.cancel(); recordingShortcut = false }
             .alert("Replace your library?", isPresented: $confirmingImport) {
@@ -78,6 +84,10 @@ struct SettingsView: View {
 
     @ViewBuilder private var page: some View {
         switch pane {
+        #if FOGLIO_DEV
+        case .organizations:
+            if let workspaces { OrganizationsPage(session: workspaces) }
+        #endif
         case .appearance: appearancePage
         case .workflow: workflowPage
         case .agents: agentsPage
@@ -96,11 +106,6 @@ struct SettingsView: View {
                 }
                 themeShelf("Light", ThemeMode.lightModes)
                 themeShelf("Dark", ThemeMode.darkModes)
-            }
-            SettingsCard("Floating bar", theme: theme) {
-                SettingsRow("Position", hint: "Dock the bar to an edge, or drag it there whenever you like.", theme: theme) {
-                    segmented(options: BarEdge.allCases.map { ($0.label, $0) }, selection: state.barEdge) { state.barEdge = $0 }
-                }
             }
         }
     }
@@ -154,25 +159,24 @@ struct SettingsView: View {
     private var workflowPage: some View {
         VStack(spacing: 20) {
             SettingsCard("Tasks", theme: theme) {
-                SettingsRow("Log completed tasks", hint: "Add completed tasks to today's activity log.", theme: theme) {
-                    Toggle("Log completed tasks", isOn: $state.autoLog).labelsHidden().toggleStyle(SettingsSwitch(theme: theme))
-                }
-                separator
                 SettingsRow("Close on outside click", hint: "Close the task editor when clicking outside. Unsaved changes always ask for confirmation.", theme: theme) {
                     Toggle("Close task on outside click", isOn: $state.closeTaskOnOutsideClick).labelsHidden().toggleStyle(SettingsSwitch(theme: theme))
-                }
-            }
-            SettingsCard("Calendar", theme: theme) {
-                SettingsRow("Meeting reminder", hint: "Start the floating bar's countdown before your next meeting.", theme: theme) {
-                    segmented(options: [("5 min", 5), ("10 min", 10), ("15 min", 15)], selection: state.meetingLeadMinutes) { state.meetingLeadMinutes = $0 }
                 }
             }
         }
     }
 
+    private var agentScope: String {
+        #if FOGLIO_DEV
+        "Agents can only access Personal, even when a team is active."
+        #else
+        "Agents use your workspace while Foglio is open."
+        #endif
+    }
+
     private var agentsPage: some View {
         VStack(spacing: 20) {
-            SettingsCard("Access", hint: "Agents use your workspace while Foglio is open.", theme: theme) {
+            SettingsCard("Access", hint: agentScope, theme: theme) {
                 HStack(spacing: 8) {
                     Circle().fill(state.agentConnectorEnabled ? theme.accent : theme.muted).frame(width: 7, height: 7)
                     Text(state.agentConnectorStatus).font(Typo.sans(11.5)).foregroundStyle(theme.muted)
@@ -288,7 +292,7 @@ struct SettingsView: View {
             }
             shortcutCard("From anywhere", rows: [
                 ("New note", state.newNoteShortcut.display),
-                ("Quick capture", "⌘⇧Space"),
+                ("Open Quick notes", "⌘⇧Space"),
                 ("Open tasks", "⌘⇧T")
             ])
             shortcutCard("In Foglio", rows: [
@@ -297,7 +301,8 @@ struct SettingsView: View {
                 ("Insert link in the editor", "⌘K"),
                 ("Open settings", "⌘,"),
                 ("Save task changes", "⌘⇧Return"),
-                ("Close a popup or hide the window", "Esc")
+                ("Minimize window", "⌘M"),
+                ("Cancel or close the window", "Esc")
             ])
         }
     }
@@ -326,21 +331,6 @@ struct SettingsView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 6))
         }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme))
     }
-    private func segmented<Value: Equatable>(options: [(String, Value)], selection: Value, onPick: @escaping (Value) -> Void) -> some View {
-        HStack(spacing: 3) {
-            ForEach(Array(options.enumerated()), id: \.offset) { _, option in
-                let selected = option.1 == selection
-                Button { onPick(option.1) } label: {
-                    Text(option.0).font(Typo.sans(11.5, .medium)).foregroundStyle(selected ? theme.onAccent : theme.muted)
-                        .frame(width: 55).padding(.vertical, 7).background(selected ? theme.accent : .clear)
-                        .clipShape(RoundedRectangle(cornerRadius: 5))
-                }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme))
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-        }.padding(3).background(theme.field).clipShape(RoundedRectangle(cornerRadius: 7))
-            .overlay { RoundedRectangle(cornerRadius: 7).stroke(theme.line, lineWidth: 1) }
-    }
-
     private func copyAgentSetup(_ title: String, _ value: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(value, forType: .string)

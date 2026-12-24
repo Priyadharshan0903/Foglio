@@ -155,7 +155,7 @@ struct EventDetailSheet: View {
 
     private var actions: some View {
         HStack(spacing: 8) {
-            if let url = MeetingAlertView.joinURL(for: event) {
+            if let url = event.joinURL {
                 Button { NSWorkspace.shared.open(url) } label: {
                     pill("Join", filled: true)
                 }

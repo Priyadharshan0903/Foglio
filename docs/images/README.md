@@ -16,15 +16,17 @@ These are native SwiftUI snapshots from the opt-in test preview renderers. They 
 From the repository root, regenerate the source previews:
 
 ```sh
-FOGLIO_LANDING_ASSETS=website/assets/originals/app \
+FOGLIO_LANDING_ASSETS=/tmp/foglio-documentation-landing \
 FOGLIO_TASK_PREVIEWS=/tmp/foglio-documentation-tasks \
 FOGLIO_SETTINGS_PREVIEWS=/tmp/foglio-documentation-settings \
 swift run --disable-sandbox FoglioTests
 ```
 
-Copy the curated renders into their README and website locations:
+Inspect `deleted-light.png` and `deleted-dark.png` in the landing output for the minimum window size. Copy the curated renders into their README and website locations.
 
 ```sh
+cp /tmp/foglio-documentation-landing/notes-*.png website/assets/originals/app/
+cp /tmp/foglio-documentation-landing/editor-ember.png website/assets/originals/app/
 cp /tmp/foglio-documentation-tasks/board-ember.png website/assets/originals/app/tasks-ember.png
 cp /tmp/foglio-documentation-settings/agents-ember.png website/assets/originals/app/connectors-ember.png
 cp website/assets/originals/app/tasks-ember.png docs/images/tasks-board.png

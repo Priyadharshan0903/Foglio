@@ -1,12 +1,23 @@
 import Foundation
 import Darwin
 
+/// Both the bundled helper and the app must use the same library.
+public enum FoglioPaths {
+    public static var library: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        #if FOGLIO_DEV
+        return base.appendingPathComponent("Foglio Dev", isDirectory: true)
+        #else
+        return base.appendingPathComponent("Foglio", isDirectory: true)
+        #endif
+    }
+}
+
 /// IPC only: no TCP listener, browser endpoint, or independent library writer.
 public enum ConnectorSocket {
     public static let maximumMessageBytes = 4 * 1024 * 1024
     public static var defaultURL: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Foglio/agent.sock")
+        FoglioPaths.library.appendingPathComponent("agent.sock")
     }
     private static func address(_ url: URL) throws -> sockaddr_un {
         var address = sockaddr_un()

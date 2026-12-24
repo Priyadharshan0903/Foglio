@@ -1,0 +1,21 @@
+# Local Mac builds reuse the host's Go module cache. Only the Linux binary
+# enters the Docker build context. CI builds from source with server/Dockerfile.
+services:
+  postgres:
+    image: public.ecr.aws/docker/library/postgres:17-alpine
+
+  migrate:
+    image: foglio-team:dev
+    build:
+      context: ./.build/dev-api
+      dockerfile_inline: |
+        FROM scratch
+        COPY foglio /foglio
+        USER 65532:65532
+        ENV HTTP_ADDR=:8788
+        ENTRYPOINT ["/foglio"]
+
+  api:
+    image: foglio-team:dev
+    environment:
+      FOGLIO_LOCAL_DEV: "1"

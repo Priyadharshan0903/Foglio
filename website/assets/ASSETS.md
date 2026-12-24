@@ -1,5 +1,7 @@
 # Landing-page assets
 
+The Notes previews in all fourteen palettes, the Ember task board and Agent connections were refreshed with the native test fixtures in [the screenshot guide](../../docs/images/README.md). The Notes list includes Recently deleted. The task board shows the simplified sidebar, and Settings shows the Tasks pane. All sample data is fictional.
+
 Visual direction: tactile ivory paper, warm amber light, and deep charcoal. Copy stays in semantic HTML so it remains readable, selectable, responsive, and available to assistive technology.
 
 | Asset | Source | Use and animation |

@@ -25,13 +25,12 @@ func tasksTests() {
         let task = TaskItem(label: "Ship it", lane: .priority)
         store.addTask(task)
 
-        store.setDone(taskId: task.id, done: true, autoLog: true)
+        store.setDone(taskId: task.id, done: true)
         let completed = store.tasks.first { $0.id == task.id }
         Check.expect(completed?.done == true, "task is marked done")
         Check.expect(completed?.completedAt != nil, "completedAt is stamped")
-        Check.equal(store.log.last?.text, "Ship it", "the log entry carries the task's label")
 
-        store.setDone(taskId: task.id, done: false, autoLog: false)
+        store.setDone(taskId: task.id, done: false)
         let reopened = store.tasks.first { $0.id == task.id }
         Check.expect(reopened?.done == false, "task can be un-completed")
         Check.expect(
@@ -73,23 +72,6 @@ func tasksTests() {
         )
     }
 
-    Check.suite("Today's log") {
-        let (store, root) = freshStore()
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let todayCount = store.todaysLog.count
-        store.addLog(LogEntry(text: "Pairing with Arun", kind: .manual))
-        Check.equal(store.todaysLog.count, todayCount + 1, "a new entry lands in today")
-
-        // An entry from last week must not show up under Today.
-        let old = Calendar.current.date(byAdding: .day, value: -8, to: Date())!
-        store.addLog(LogEntry(text: "Ancient history", kind: .manual, at: old))
-        Check.equal(store.todaysLog.count, todayCount + 1, "older entries are excluded from today")
-        Check.expect(
-            store.log.contains { $0.text == "Ancient history" },
-            "but they are still kept in the full log"
-        )
-    }
 }
 
 @MainActor
@@ -347,9 +329,7 @@ func laneTests() {
             notes: [],
             folders: nil,
             lanes: nil,
-            tasks: [TaskItem(label: "Old one", lane: Lane("waiting"))],
-            log: [],
-            milestones: []
+            tasks: [TaskItem(label: "Old one", lane: Lane("waiting"))]
         )
         destination.replaceAll(with: old)
         Check.expect(destination.lanes.contains(Lane("waiting")), "an old archive's lane is recovered from its tasks")

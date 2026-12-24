@@ -1,0 +1,30 @@
+openapi: 3.1.0
+info:
+  title: Foglio team API
+  version: 0.1.0
+paths:
+  /healthz:
+    get:
+      operationId: checkHealth
+      summary: Check PostgreSQL connectivity and team schema access
+      responses:
+        '200':
+          description: The team database is ready.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    const: ok
+        '503':
+          description: The database is unavailable, uninitialized or inaccessible.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    const: unavailable

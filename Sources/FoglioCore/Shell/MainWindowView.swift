@@ -1,13 +1,15 @@
 import AppKit
 import SwiftUI
 
-/// The detachable main window: header, 52pt icon rail, section content
-/// (Day Log.dc.html:96-126).
+/// The main window contains a title bar, sidebar and the selected section.
 struct MainWindowView: View {
     @Bindable var state: AppState
     let store: Store
     let calendar: CalendarSource
 
+    #if FOGLIO_DEV
+    @Environment(WorkspaceSession.self) private var workspaces: WorkspaceSession?
+    #endif
     @FocusState private var searchFocused: Bool
     /// Whether this view currently owns an `NSCursor` push — see `searchField`.
     @State private var cursorPushed = false
@@ -22,6 +24,15 @@ struct MainWindowView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            #if FOGLIO_DEV
+            if let workspaces, let message = workspaces.message, state.section != .settings {
+                HStack {
+                    WorkspaceNotice(message: message)
+                    Spacer()
+                    Button("Dismiss") { workspaces.message = nil }.buttonStyle(.flat).foregroundStyle(theme.accentDeep)
+                }.padding(10).background(theme.accentSoft)
+            }
+            #endif
             Divider().overlay(theme.line)
             HStack(spacing: 0) {
                 rail
@@ -58,7 +69,13 @@ struct MainWindowView: View {
 
             Spacer(minLength: 12)
 
-            if [.notes, .tasks, .capture, .trash].contains(state.section) {
+            #if FOGLIO_DEV
+            if let workspaces, workspaces.activeTeam != nil {
+                WorkspaceConnection(session: workspaces)
+                Text("Notes & tasks on this Mac").font(Typo.sans(11.5)).foregroundStyle(theme.muted)
+            }
+            #endif
+            if [.notes, .tasks].contains(state.section) {
                 searchField
             } else {
                 Button {
@@ -132,10 +149,8 @@ struct MainWindowView: View {
 
     private var searchPlaceholder: String {
         switch state.section {
-        case .notes: "Search notes…"
+        case .notes: state.showingDeletedNotes ? "Search deleted notes…" : "Search notes…"
         case .tasks: "Search tasks…"
-        case .capture: "Search today's activity…"
-        case .trash: "Search deleted notes…"
         default: "Search notes…"
         }
     }
@@ -161,20 +176,30 @@ struct MainWindowView: View {
 
     // MARK: - Rail
 
+    private var teamActive: Bool {
+        #if FOGLIO_DEV
+        workspaces?.activeTeam != nil
+        #else
+        false
+        #endif
+    }
+
     private var rail: some View {
         VStack(spacing: 6) {
-            ForEach(Section.primaryItems) { item in navigationRow(item) }
-            Divider().overlay(theme.line).padding(.vertical, 10)
-            DisclosureGroup("More") {
-                ForEach(Section.moreItems) { item in navigationRow(item) }
+            #if FOGLIO_DEV
+            if let workspaces {
+                WorkspaceSwitcher(session: workspaces)
+                Divider().overlay(theme.line).padding(.vertical, 6)
             }
-            .disclosureGroupStyle(SidebarDisclosureStyle(theme: theme))
-            .font(Typo.sans(11.5)).foregroundStyle(theme.muted)
+            #endif
+            ForEach(Section.primaryItems) { item in
+                if item != .calendar || !teamActive { navigationRow(item) }
+            }
             Spacer()
-            ForEach(Section.utilityItems) { item in navigationRow(item) }
+            navigationRow(.settings)
         }
         .padding(.horizontal, 10).padding(.vertical, 16)
-        .frame(width: 140)
+        .frame(width: teamActive ? 164 : 140)
         .frame(maxHeight: .infinity)
         .background(theme.surface)
     }
@@ -213,51 +238,17 @@ struct MainWindowView: View {
         case .tasks:
             TasksView(state: state, store: store)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .capture:
-            CaptureView(state: state, store: store)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .settings:
+            #if FOGLIO_DEV
+            SettingsView(state: state, store: store, initialPane: workspaces == nil ? .appearance : .organizations)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            #else
             SettingsView(state: state, store: store)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .roadmap:
-            RoadmapView(state: state, store: store)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .week:
-            WeekView(state: state, store: store)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            #endif
         case .calendar:
             CalendarView(state: state, store: store, calendar: calendar)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .trash:
-            TrashView(state: state, store: store)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-}
-
-/// The arrow, text, and empty space form one keyboard-accessible control.
-struct SidebarDisclosureStyle: DisclosureGroupStyle {
-    let theme: Theme
-
-    func makeBody(configuration: Configuration) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Button { configuration.isExpanded.toggle() } label: {
-                HStack(spacing: 9) {
-                    Image(systemName: configuration.isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 10, weight: .semibold))
-                        .frame(width: 16)
-                    configuration.label
-                    Spacer(minLength: 0)
-                }
-                .foregroundStyle(theme.muted)
-                .padding(.horizontal, 9).padding(.vertical, 10)
-                .contentShape(Rectangle())
-                .hoverHighlight(theme)
-            }
-            .buttonStyle(.flat)
-            .accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")
-            .help(configuration.isExpanded ? "Hide more sections" : "Show more sections")
-            if configuration.isExpanded { configuration.content }
         }
     }
 }

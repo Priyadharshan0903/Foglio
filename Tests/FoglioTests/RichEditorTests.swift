@@ -150,15 +150,13 @@ func taskWorkflowTests() {
         let task = TaskItem(label: "Build the board", lane: store.defaultLane, meta: "**Keep** the details")
         store.addTask(task)
         for status in [TaskWorkflow.backlog, .inProgress, .done] {
-            store.setWorkflow(taskId: task.id, status: status, autoLog: true)
+            store.setWorkflow(taskId: task.id, status: status)
             Check.equal(store.tasks.first?.workflowStatus, status, "moving a card updates its workflow")
         }
         let completion = store.tasks.first?.completedAt
-        let logs = store.log.count
-        store.setWorkflow(taskId: task.id, status: .done, autoLog: true)
-        Check.equal(store.log.count, logs, "dropping into Done again does not duplicate the activity log")
+        store.setWorkflow(taskId: task.id, status: .done)
         Check.equal(store.tasks.first?.completedAt, completion, "a repeated Done action keeps its completion date")
-        store.setWorkflow(taskId: task.id, status: .inProgress, autoLog: false)
+        store.setWorkflow(taskId: task.id, status: .inProgress)
         Check.expect(store.tasks.first?.done == false && store.tasks.first?.completedAt == nil, "reopening clears the completed state")
         let reopened = Store(root: root); reopened.load()
         Check.equal(reopened.tasks.first?.workflowStatus, .inProgress, "workflow survives a relaunch")

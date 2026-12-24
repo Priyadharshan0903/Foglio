@@ -2,6 +2,8 @@
 
 A local, buildless landing page with cinematic paper artwork, native app previews, scroll-driven feature transitions, fourteen working theme previews, a local MCP connector showcase, and a real DMG download. Publishing is managed by the repository’s Pages workflow; local edits can be reviewed with the commands below.
 
+The site describes the personal Mac app. The team backend is under development and has no role in serving this site. The native previews show Notes, Tasks and Calendar with Settings at the bottom of the sidebar. Recently deleted lives in Notes and keeps deleted notes recoverable for 10 days.
+
 ## Preview
 
 From this folder:
@@ -57,7 +59,7 @@ The current download is **0.5.0**, **Apple silicon**, **macOS 14+**. It is a loc
 
 ## Deploy
 
-Every push to `main` runs [.github/workflows/pages.yml](../.github/workflows/pages.yml): it builds the app and DMG on macOS, builds this site around that exact DMG, and publishes `dist/` to GitHub Pages. It can also be started by hand from the Actions tab. The run fails if the app version and `release.json` disagree, so bump both together. The CI image's Applications shortcut points at `/Applications`. The DMG is ad-hoc signed until a Developer ID is available.
+The [Pages workflow](../.github/workflows/pages.yml) builds the app and DMG on macOS, builds this site around that exact DMG, and publishes `dist/` to GitHub Pages. It runs on pushes to main and skips changes confined to the team backend, contract and infrastructure. It can also be started by hand from the Actions tab. The run fails if the app version and `release.json` disagree, so bump both together. The CI image's Applications shortcut points at `/Applications`. The DMG is ad-hoc signed until a Developer ID is available.
 
 ## Build
 
@@ -70,7 +72,8 @@ The website needs only Node.js; no npm packages need to be installed. The build 
 To regenerate the native screenshots, run from the repository root:
 
 ```sh
-FOGLIO_LANDING_ASSETS=website/assets/originals/app swift run --disable-sandbox FoglioTests
+FOGLIO_LANDING_ASSETS=/tmp/foglio-documentation-landing swift run --disable-sandbox FoglioTests
+cp /tmp/foglio-documentation-landing/notes-*.png website/assets/originals/app/
 ```
 
 Then convert the PNGs with `cwebp -q 92` into the matching filenames in `assets/images/`. The optional renderers are [LandingAssets.swift](../Tests/FoglioTests/LandingAssets.swift), [TaskPreviews.swift](../Tests/FoglioTests/TaskPreviews.swift), and [SettingsPreviews.swift](../Tests/FoglioTests/SettingsPreviews.swift). Follow the [screenshot regeneration guide](../docs/images/README.md) to refresh the task board and connector settings as well. These fixtures do not access personal calendar accounts or modify the real app library.

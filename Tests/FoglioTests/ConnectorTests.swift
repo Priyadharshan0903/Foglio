@@ -4,6 +4,16 @@ import FoglioConnectorKit
 @testable import FoglioCore
 
 func connectorProtocolTests() {
+    Check.suite("App and helper library isolation") {
+        let root = MainActor.assumeIsolated { Store.defaultRoot() }
+        #if FOGLIO_DEV
+        Check.equal(root.lastPathComponent, "Foglio Dev", "development builds use a separate library")
+        #else
+        Check.equal(root.lastPathComponent, "Foglio", "regular builds keep the existing library path")
+        #endif
+        Check.equal(ConnectorSocket.defaultURL, root.appendingPathComponent("agent.sock"),
+                    "the bundled helper connects only to its own library")
+    }
     Check.suite("MCP — lifecycle, schemas, and errors") {
         var called = 0
         let mcp = FoglioMCPServer { _, _ in called += 1; return ["connected": true] }
@@ -123,10 +133,8 @@ func connectorIntegrationTests() async {
         store.editingTaskIds.insert(UUID(uuidString: id.string!)!)
         await fails("task_update", ["id": id, "revision": updated["revision"]!, "title": "Overwrite draft"], code: "resource_busy")
         store.editingTaskIds.removeAll()
-        let beforeLog = store.log.count
         let done = try await call("task_move", ["id": id, "revision": updated["revision"]!, "status": "done"])
         Check.equal(done["status"], "done", "task moves to Done")
-        Check.equal(store.log.count, beforeLog + 1, "completion uses the app's activity log")
         Check.expect(done["completed_at"]?.string != nil, "completion gets a timestamp")
         let reopened = try await call("task_move", ["id": id, "revision": done["revision"]!, "status": "in_progress"])
         Check.equal(reopened["completed_at"], .null, "reopening clears completion metadata")
@@ -197,7 +205,7 @@ func connectorIntegrationTests() async {
         let reorderedList = try await call("tasks_list", ["query": "Order "])
         Check.equal(reorderedList["tasks"]?.array?.map { $0["id"]! }, [orderC["id"]!, orderB["id"]!, orderA["id"]!], "after_id moves down without losing cards")
         let freshOrder = try await call("task_get", ["id": orderA["id"]!])
-        store.setStatus(taskId: UUID(uuidString: orderB["id"]!.string!)!, statusID: "backlog", autoLog: false)
+        store.setStatus(taskId: UUID(uuidString: orderB["id"]!.string!)!, statusID: "backlog")
         await fails("task_move", ["id": orderA["id"]!, "revision": freshOrder["revision"]!, "before_id": orderC["id"]!, "order_revision": freshOrder["order_revision"]!], code: "conflict")
         let crossRead = try await call("task_get", ["id": orderA["id"]!])
         let crossPlaced = try await call("task_move", ["id": orderA["id"]!, "revision": crossRead["revision"]!, "status": "backlog", "before_id": orderB["id"]!, "order_revision": crossRead["order_revision"]!])

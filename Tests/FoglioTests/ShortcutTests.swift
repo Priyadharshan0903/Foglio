@@ -28,6 +28,7 @@ func shortcutTests() {
             Shortcut(keyCode: 999, modifiers: UInt32(cmdKey), keyLabel: "A"),
             Shortcut(keyCode: 0, modifiers: UInt32(cmdKey) | 1, keyLabel: "A"),
             Shortcut(keyCode: 0, modifiers: UInt32(cmdKey), keyLabel: ""),
+            Shortcut(keyCode: UInt32(kVK_ANSI_M), modifiers: UInt32(cmdKey), keyLabel: "M"),
             Shortcut(keyCode: UInt32(kVK_ANSI_Q), modifiers: UInt32(cmdKey), keyLabel: "Q")
         ] {
             Check.expect(invalid.validationError != nil, "rejects unsafe or conflicting binding \(invalid.display)")

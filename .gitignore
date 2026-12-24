@@ -17,3 +17,12 @@ build/
 xcuserdata/
 *.xcuserstate
 DerivedData/
+
+# Local team backend and Terraform state
+.env
+.env.*
+server/foglio
+infra/.terraform/
+infra/*.tfstate*
+infra/*.tfvars
+infra/*.tfplan

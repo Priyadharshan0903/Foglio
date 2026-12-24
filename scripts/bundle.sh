@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Assembles Foglio.app by hand — this is what replaces Xcode.
-# Usage: scripts/bundle.sh [debug|release]
+# Usage: scripts/bundle.sh [debug|release|dev]
 set -euo pipefail
 
 CONFIG="${1:-debug}"
@@ -12,6 +12,19 @@ if [ "${FOGLIO_DISABLE_SWIFT_SANDBOX:-0}" = "1" ]; then
 fi
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+APP="$ROOT/build/Foglio.app"
+if [ "$CONFIG" = "dev" ]; then
+  CONFIG=debug
+  APP="$ROOT/build/Foglio Dev.app"
+  SWIFT_BUILD+=(--scratch-path "$ROOT/.build/dev" -Xswiftc -DFOGLIO_DEV)
+  # The standalone macOS 27 command line tools can omit the SwiftUI macro plugin.
+  CLT=/Library/Developer/CommandLineTools
+  if [ "$(xcode-select -p)" = "$CLT" ] && [ -d "$CLT/SDKs/MacOSX26.sdk" ] &&
+     [[ "$(xcrun --sdk macosx --show-sdk-version)" == 27.* ]] &&
+     [ ! -f "$CLT/usr/lib/swift/host/plugins/libSwiftUIMacros.dylib" ]; then
+    SWIFT_BUILD+=(--build-system native --sdk "$CLT/SDKs/MacOSX26.sdk")
+  fi
+fi
 
 # Just the app product. Building everything drags in the FoglioTests target,
 # whose `@testable import` fails under -c release, where testability is off.
@@ -19,7 +32,6 @@ cd "$ROOT"
 "${SWIFT_BUILD[@]}" -c "$CONFIG" --product FoglioMCP
 
 BIN="$("${SWIFT_BUILD[@]}" -c "$CONFIG" --show-bin-path)"
-APP="$ROOT/build/Foglio.app"
 
 # Refresh the known contents in place. macOS can protect signed application
 # directories from removal even when their files are writable.
@@ -69,6 +81,12 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
+
+if [ "$APP" = "$ROOT/build/Foglio Dev.app" ]; then
+  plutil -replace CFBundleIdentifier -string com.priyadharshan.foglio.dev "$APP/Contents/Info.plist"
+  plutil -replace CFBundleName -string "Foglio Dev" "$APP/Contents/Info.plist"
+  plutil -replace CFBundleDisplayName -string "Foglio Dev" "$APP/Contents/Info.plist"
+fi
 
 # Ad-hoc signature — enough to run locally. A real identity is only needed once
 # we ship or once EventKit's permission prompt comes into play.

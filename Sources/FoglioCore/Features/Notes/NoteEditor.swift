@@ -28,7 +28,7 @@ struct NoteEditor: View {
             } else {
                 RichTextEditor(id: note.id, markdown: bodyBinding, controller: controller,
                                theme: theme, baseURL: store.root,
-                               requestFocus: state.activeBlock != nil && !note.body.isEmpty,
+                               requestFocus: state.activeBlock != nil && (!note.body.isEmpty || !note.title.isEmpty),
                                onBlur: { store.flushPendingSaves() })
             }
         }
@@ -101,7 +101,7 @@ struct NoteEditor: View {
     private var moreMenu: some View {
         Menu {
             Button(state.sourceMode ? "Return to writing" : "Edit as Markdown") { state.sourceMode.toggle() }
-            Menu("Link to a task or goal") {
+            Menu("Link to a task") {
                 Button("None") { setPin(nil) }
                 ForEach(store.pinTargets, id: \.self) { target in
                     Button(target) { setPin(target) }
@@ -113,7 +113,7 @@ struct NoteEditor: View {
                     return false
                 })
             Divider()
-            Button("Move to Trash…", role: .destructive, action: onDelete)
+            Button("Delete Note…", role: .destructive, action: onDelete)
         } label: {
             Image(systemName: "ellipsis.circle").font(.system(size: 16)).foregroundStyle(theme.muted)
         }

@@ -37,6 +37,14 @@ struct NotesView: View {
     }
 
     var body: some View {
+        if state.showingDeletedNotes {
+            TrashView(state: state, store: store)
+        } else {
+            activeNotes
+        }
+    }
+
+    private var activeNotes: some View {
         HStack(spacing: 0) {
             if showFolders {
                 folderPane
@@ -58,18 +66,14 @@ struct NotesView: View {
             titleVisibility: .visible
         ) {
             Button(
-                pendingDeletion.count == 1 ? "Move to Trash" : "Move \(pendingDeletion.count) Notes to Trash",
+                pendingDeletion.count == 1 ? "Delete Note" : "Delete \(pendingDeletion.count) Notes",
                 role: .destructive
             ) {
                 confirmDeletion()
             }
             Button("Cancel", role: .cancel) { pendingDeletion = [] }
         } message: {
-            Text(
-                pendingDeletion.count == 1
-                    ? "It stays in the trash for \(Store.trashRetentionDays) days, and can be put back until then."
-                    : "They stay in the trash for \(Store.trashRetentionDays) days, and can be put back until then."
-            )
+            Text("You can restore deleted notes from Recently deleted for \(Store.trashRetentionDays) days.")
         }
     }
 
@@ -78,9 +82,9 @@ struct NotesView: View {
     private var deletionTitle: String {
         guard let first = pendingDeletion.first else { return "" }
         if pendingDeletion.count == 1 {
-            return "Move “\(title(of: first))” to the trash?"
+            return "Delete “\(title(of: first))”?"
         }
-        return "Move \(pendingDeletion.count) notes to the trash?"
+        return "Delete \(pendingDeletion.count) notes?"
     }
 
     private func title(of note: Note) -> String {
@@ -365,6 +369,23 @@ struct NotesView: View {
 
             if state.selectingNotes {
                 selectionBar
+            } else {
+                Divider().overlay(theme.lineSoft)
+                Button { state.showingDeletedNotes = true } label: {
+                    HStack(spacing: 8) {
+                        IconView(icon: .trash, size: 14)
+                        Text("Recently deleted").font(Typo.sans(12))
+                        Spacer()
+                        Text("\(store.activeTrash().count)").font(Typo.mono(11))
+                    }
+                    .foregroundStyle(theme.muted)
+                    .padding(10)
+                    .contentShape(Rectangle())
+                    .hoverHighlight(theme)
+                }
+                .buttonStyle(.flat)
+                .padding(6)
+                .help("Recover notes deleted in the last \(Store.trashRetentionDays) days")
             }
         }
         .frame(width: 260)
@@ -446,7 +467,7 @@ struct NotesView: View {
             } label: {
                 HStack(spacing: 5) {
                     IconView(icon: .trash, size: 12, lineWidth: 1.6)
-                    Text("Trash").font(Typo.sans(11.5))
+                    Text("Delete").font(Typo.sans(11.5))
                 }
                 .foregroundStyle(chosen.isEmpty ? theme.muted : theme.clay)
                 .padding(.horizontal, 7).padding(.vertical, 3)
@@ -565,7 +586,7 @@ struct NotesView: View {
             }
         }
         Divider()
-        Button(chosen.count == 1 ? "Move to Trash…" : "Move \(chosen.count) Notes to Trash…", role: .destructive) {
+        Button(chosen.count == 1 ? "Delete Note…" : "Delete \(chosen.count) Notes…", role: .destructive) {
             pendingDeletion = chosen
         }
     }

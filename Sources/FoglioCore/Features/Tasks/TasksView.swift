@@ -64,7 +64,7 @@ struct TasksView: View {
         .sheet(isPresented: $managingStatuses) { TaskStatusManager(store: store, theme: theme) }
         .sheet(item: $taskEdit) { presentation in
             TaskDetailEditor(task: presentation.task, isNew: presentation.isNew, store: store,
-                             theme: theme, autoLog: state.autoLog,
+                             theme: theme,
                              closeOnOutsideClick: $state.closeTaskOnOutsideClick,
                              onClose: { taskEdit = nil },
                              onDelete: { delete(presentation.task); taskEdit = nil })
@@ -235,7 +235,7 @@ struct TasksView: View {
         .padding(8).frame(width: width, height: max(180, height), alignment: .topLeading)
         .modifier(TaskColumnDropTarget(taskIDs: ids, draggedID: draggedTaskID, theme: theme, onDrop: { id, placement in
             if store.placeTask(taskId: id, statusID: workflow.id, relativeTo: placement?.anchorID,
-                               after: placement?.after ?? false, autoLog: state.autoLog) { sort = .manual }
+                               after: placement?.after ?? false) { sort = .manual }
         }, onHover: { placement in
             guard let draggedTaskID else { return }
             let index = TaskLaneDragLayout.index(taskIDs: ids, sourceID: draggedTaskID, placement: placement)
@@ -380,7 +380,7 @@ struct TasksView: View {
         }
         Menu("Set status") {
             ForEach(store.statuses) { workflow in
-                Button(workflow.label) { store.setStatus(taskId: task.id, statusID: workflow.id, autoLog: state.autoLog) }
+                Button(workflow.label) { store.setStatus(taskId: task.id, statusID: workflow.id) }
                     .disabled(store.status(for: task).id == workflow.id)
             }
         }
@@ -403,7 +403,7 @@ struct TasksView: View {
     }
     private func place(_ id: UUID, beside task: TaskItem, after: Bool) {
         if store.placeTask(taskId: id, statusID: store.status(for: task).id, relativeTo: task.id,
-                           after: after, autoLog: state.autoLog) { sort = .manual }
+                           after: after) { sort = .manual }
     }
     private func create(in workflow: TaskBoardStatus) {
         taskEdit = TaskPresentation(task: TaskItem(lane: selectedList ?? store.defaultLane,

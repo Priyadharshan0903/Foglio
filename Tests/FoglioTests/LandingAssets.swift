@@ -77,6 +77,15 @@ func renderLandingAssetsIfRequested() {
         state.section = .notes; state.themeMode = mode
         render("notes-" + mode.rawValue, content: MainWindowView(state: state, store: store, calendar: calendar))
     }
+    let deleted = Note(title: "Earlier sketches", body: "A direction to revisit.", folder: .scratch)
+    store.upsert(deleted)
+    store.trashNote(id: deleted.id)
+    state.showingDeletedNotes = true
+    for mode in [ThemeMode.light, .dark] {
+        state.themeMode = mode
+        render("deleted-" + mode.rawValue, width: 900, height: 700,
+               content: MainWindowView(state: state, store: store, calendar: calendar))
+    }
     state.section = .tasks; state.themeMode = .ember
     render("tasks-ember", content: MainWindowView(state: state, store: store, calendar: calendar))
     let editorTask = TaskItem(label: "Design the welcome page", lane: work,
@@ -85,6 +94,6 @@ func renderLandingAssetsIfRequested() {
     store.addTask(editorTask)
     render("editor-ember", width: 1080, height: 800,
            content: TaskDetailEditor(task: store.tasks.first { $0.id == editorTask.id }!,
-                                     isNew: false, store: store, theme: .ember, autoLog: false, onClose: {}, onDelete: {}))
+                                     isNew: false, store: store, theme: .ember, onClose: {}, onDelete: {}))
     print("Landing-page screenshots saved to \(path)")
 }

@@ -7,7 +7,6 @@ struct TaskDetailEditor: View {
     let isNew: Bool
     let store: Store
     let theme: Theme
-    let autoLog: Bool
     let onClose: () -> Void
     let onDelete: () -> Void
     @Binding var closeOnOutsideClick: Bool
@@ -31,11 +30,11 @@ struct TaskDetailEditor: View {
     @FocusState private var nameFocused: Bool
     @FocusState private var cardFocused: Bool
 
-    init(task: TaskItem, isNew: Bool, store: Store, theme: Theme, autoLog: Bool,
+    init(task: TaskItem, isNew: Bool, store: Store, theme: Theme,
          closeOnOutsideClick: Binding<Bool> = .constant(true),
          onClose: @escaping () -> Void, onDelete: @escaping () -> Void) {
         self.task = task; self.isNew = isNew; self.store = store; self.theme = theme
-        self.autoLog = autoLog; self.onClose = onClose; self.onDelete = onDelete
+        self.onClose = onClose; self.onDelete = onDelete
         _closeOnOutsideClick = closeOnOutsideClick
         _name = State(initialValue: task.label); _details = State(initialValue: task.meta)
         _statusID = State(initialValue: store.status(for: task).id); _lane = State(initialValue: task.lane)
@@ -267,7 +266,7 @@ struct TaskDetailEditor: View {
         store.clearPersistenceError()
         if isNew && !store.tasks.contains(where: { $0.id == task.id }) { store.addTask(updated) }
         else { store.update(updated) }
-        store.setStatus(taskId: task.id, statusID: statusID, autoLog: autoLog)
+        store.setStatus(taskId: task.id, statusID: statusID)
         if let error = store.persistenceError { saveError = "Could not save: " + error; return }
         onClose()
     }

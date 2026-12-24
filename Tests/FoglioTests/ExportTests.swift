@@ -28,8 +28,40 @@ func exportTests() {
         let noteFiles = (try? fm.contentsOfDirectory(atPath: root.appendingPathComponent("notes").path)) ?? []
         Check.equal(noteFiles.count, 4, "writes one markdown file per note")
 
-        let logFiles = (try? fm.contentsOfDirectory(atPath: root.appendingPathComponent("log").path)) ?? []
-        Check.expect(!logFiles.isEmpty, "writes a log file per day")
+        Check.expect(!fm.fileExists(atPath: root.appendingPathComponent("log").path), "no daily log folder")
+    }
+
+    Check.suite("Legacy libraries and archives keep active data and ignore retired sections") {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("foglio-old-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try! FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let oldData = Data(#"[{"text":"Legacy content","extra":42}]"#.utf8)
+        let files = ["log.json", "milestones.json"].map { root.appendingPathComponent($0) }
+        for file in files { try! oldData.write(to: file) }
+        let store = Store(root: root)
+        store.load()
+        Check.expect(store.notes.isEmpty, "old libraries without active notes are not seeded again")
+        let note = Note(title: "Draft", body: "**Keep**", pin: "Old goal")
+        store.upsert(note)
+        let task = TaskItem(label: "Task", lane: store.defaultLane)
+        store.addTask(task)
+        store.setStatus(taskId: task.id, statusID: "done")
+        let expected = Exporter.archive(from: store)
+        let folder = try! Exporter.export(expected, to: root)
+        let file = folder.appendingPathComponent("foglio-archive.json")
+        var json = try! JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
+        Check.expect(json["log"] == nil && json["milestones"] == nil, "new archives omit both legacy keys")
+        json["log"] = [["kind": "manual", "text": "Historical log"]]
+        json["milestones"] = [["title": "Old goal", "steps": []]] as [[String: Any]]
+        try! JSONSerialization.data(withJSONObject: json).write(to: file)
+        let archive = try! Exporter.importArchive(from: file)
+        store.replaceAll(with: archive)
+        let reopened = Store(root: root)
+        reopened.load()
+        Check.equal(Exporter.archive(from: reopened), expected, "note links, Markdown, tickets and completion survive")
+        for file in files {
+            Check.equal(try? Data(contentsOf: file), oldData, "retired files are left untouched")
+        }
     }
 
     Check.suite("Export — round-trips losslessly") {
@@ -43,7 +75,6 @@ func exportTests() {
         let source = Store(root: tmp.appendingPathComponent("source"))
         source.load()
         source.addTask(TaskItem(label: "A task with meta", lane: .delegate, meta: "Follow up Thu"))
-        source.addLog(LogEntry(text: "Something happened", kind: .manual))
 
         let original = Exporter.archive(from: source)
         let root = try! Exporter.export(original, to: tmp)
@@ -94,15 +125,5 @@ func exportTests() {
         Check.expect(md.contains("## Priority"), "groups by lane")
         Check.expect(md.contains("- [ ] Open one — _Due today_"), "renders an open task with meta")
         Check.expect(md.contains("- [x] Done one"), "renders a completed task as checked")
-
-        var comps = DateComponents()
-        comps.year = 2026; comps.month = 8; comps.day = 31; comps.hour = 9; comps.minute = 20
-        let at = Calendar.current.date(from: comps)!
-        let log = Exporter.logMarkdown(
-            day: "2026-08-31",
-            entries: [LogEntry(text: "Review platform RFC", kind: .task, at: at)]
-        )
-        Check.expect(log.hasPrefix("# 2026-08-31"), "log file is titled with its day")
-        Check.expect(log.contains("`09:20` Review platform RFC _(task)_"), "log line carries time and kind")
     }
 }

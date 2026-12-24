@@ -16,70 +16,6 @@ func designTokenTests() {
             Check.expect(!icon.path(scaledTo: 17).isEmpty, "\(icon.rawValue) renders a path")
         }
     }
-
-    Check.suite("Navigation") {
-        Check.equal(Section.barItems.count, 5, "bar shows five items")
-        Check.equal(Section.railItems.count, 8, "rail shows eight items")
-        Check.expect(
-            Section.barItems.allSatisfy(Section.railItems.contains),
-            "rail is a superset of the bar"
-        )
-        // Trash is somewhere you go to undo something, not somewhere you work,
-        // so it stays off the floating bar and sits last on the rail.
-        Check.expect(!Section.barItems.contains(.trash), "trash is not on the bar")
-        Check.expect(Section.utilityItems.contains(.trash), "trash sits with the utility sections")
-    }
-}
-
-/// The docking rule, extracted so the geometry can be checked without a screen.
-func dockingTests() {
-    // A typical laptop display's visible area.
-    let visible = CGRect(x: 0, y: 94, width: 1728, height: 990)
-
-    // Calls the shipping rule, not a copy of it.
-    func edge(droppedAt center: CGPoint) -> BarEdge {
-        BarEdge.docking(for: center, in: visible)
-    }
-
-    Check.suite("Bar docking — where a drop lands") {
-        // The reported bug: dropped mid-screen it flew to the top, because a
-        // screen is far wider than tall so "top" wins a naive nearest-edge test.
-        let middle = CGPoint(x: visible.midX - 20, y: visible.midY)
-        Check.equal(edge(droppedAt: middle), .left, "a centre drop picks a side, not the top")
-
-        Check.equal(
-            edge(droppedAt: CGPoint(x: 200, y: visible.midY)), .left,
-            "left half docks left"
-        )
-        Check.equal(
-            edge(droppedAt: CGPoint(x: 1500, y: visible.midY)), .right,
-            "right half docks right"
-        )
-        Check.equal(
-            edge(droppedAt: CGPoint(x: visible.midX + 20, y: visible.midY)), .right,
-            "just right of centre docks right"
-        )
-    }
-
-    Check.suite("Bar docking — the top band") {
-        // Near the top it should still go horizontal, from either side.
-        Check.equal(
-            edge(droppedAt: CGPoint(x: 300, y: visible.maxY - 30)), .top,
-            "dropped near the top docks top"
-        )
-        Check.equal(
-            edge(droppedAt: CGPoint(x: 1400, y: visible.maxY - 30)), .top,
-            "from the right side too"
-        )
-        // But only near the top — the band must not swallow the upper third.
-        Check.equal(
-            edge(droppedAt: CGPoint(x: 300, y: visible.maxY - 300)), .left,
-            "well below the top band stays a side dock"
-        )
-        Check.expect(BarEdge.top.isHorizontal, "the top dock is the horizontal one")
-        Check.expect(!BarEdge.left.isHorizontal && !BarEdge.right.isHorizontal,
-                     "side docks stay vertical")
-    }
 }
 
 func iconAlignmentTests() {
@@ -325,7 +261,7 @@ func themeSurfaceTests() {
         ("muted meta on a card", \.muted, \.surface),
         ("muted text in a field", \.muted, \.field),
         ("muted on a raised card", \.muted, \.raised),
-        // BarView.swift:79, MainWindowView.swift:151
+        // MainWindowView.swift:151
         ("an active rail icon", \.accentDeep, \.bg),
         // NoteEditor.swift:212, CalendarView.swift:178
         ("an accented link or meta", \.accentDeep, \.surface),
@@ -334,10 +270,8 @@ func themeSurfaceTests() {
         ("COMPLETED TODAY", \.ok, \.surface),
         // TasksView.swift:551 — the tick inside a checked box
         ("a task's tick", \.bg, \.ok),
-        // TrashView.swift:92, MeetingAlertView.swift:19
+        // TrashView.swift:92
         ("warning ink", \.clay, \.surface),
-        // BarView.swift:90 — the meeting count on its capsule
-        ("the bar's meeting badge", \.raised, \.clay),
         // NotesView.swift:502
         ("the notes selection tick", \.surface, \.accentDeep),
         // SettingsView.swift:353-367 — the inverted Shortcuts card
