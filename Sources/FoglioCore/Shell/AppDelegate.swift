@@ -78,9 +78,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             onQuickCapture: { [weak self] in self?.openQuickNote() },
             onNewNote: { [weak self] in self?.newScratchNote() },
             onTasks: { [weak self] in self?.go(.tasks) },
-            onSearch: { [weak self] in
-                self?.showMainWindow()
-                self?.state.searchFocusRequests += 1
+            onFind: { [weak self] in
+                guard let self else { return }
+                self.showMainWindow()
+                if [.notes, .tasks].contains(self.state.section) { self.state.searchFocusRequests += 1 }
+                else { self.openSearch() }
+            },
+            onSearch: { [weak self] in self?.openSearch() },
+            onSection: { [weak self] index in
+                guard let self, self.canCapture else { return }
+                let section = Section.primaryItems[index]
+                // Teams have no calendar.
+                if section == .calendar && self.store !== self.personal { return }
+                self.state.taskProject = nil
+                self.go(section)
             },
             onSettings: { [weak self] in self?.go(.settings) },
             onToggleSource: { [weak self] in
@@ -103,6 +114,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         do { try state.installNewNoteShortcut?(state.newNoteShortcut) }
         catch { state.newNoteShortcutError = error.localizedDescription }
+    }
+
+    private func openSearch() {
+        showMainWindow()
+        guard canCapture, window?.attachedSheet == nil else { return }
+        state.searching.toggle()
     }
 
     /// Bring the window forward on a given section.
@@ -227,6 +244,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // to back out of.
         w.onCancel = { [weak self] in
             guard let self else { return false }
+            if self.state.searching {
+                self.state.searching = false
+                return true
+            }
             if self.state.selectingNotes {
                 self.state.endNoteSelection()
                 return true

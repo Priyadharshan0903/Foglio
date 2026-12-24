@@ -34,6 +34,18 @@ struct Sidebar: View {
             #if FOGLIO_DEV
             if let workspaces { WorkspaceSwitcher(session: workspaces).padding(.bottom, 10) }
             #endif
+            Button { state.searching = true } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 12)).frame(width: 15)
+                    Text("Search").font(Typo.sans(12.5))
+                    Spacer(minLength: 4)
+                    Text("⌘K").font(Typo.sans(11))
+                }
+                .foregroundStyle(theme.muted).padding(.horizontal, 9).frame(height: 29)
+                .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(theme.line) }
+                .hoverHighlight(theme, cornerRadius: 6)
+            }
+            .buttonStyle(.flat).padding(.bottom, 10).help("Search tasks, notes and commands")
             ForEach(Section.primaryItems) { item in
                 if item != .calendar || !teamActive {
                     row(item.label, count: item == .tasks ? openTasks.count : 0,

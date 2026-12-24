@@ -37,6 +37,7 @@ MainActor.assumeIsolated { tasksTests() }
 MainActor.assumeIsolated { laneTests() }
 MainActor.assumeIsolated { trashTests() }
 MainActor.assumeIsolated { todayTests() }
+searchTests()
 MainActor.assumeIsolated { exportTests() }
 
 MainActor.assumeIsolated { renderPreviewsIfRequested() }
