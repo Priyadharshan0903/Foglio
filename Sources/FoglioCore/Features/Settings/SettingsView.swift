@@ -300,6 +300,7 @@ struct SettingsView: View {
                 ("Search everything", "⌘K or ⇧⌘F"),
                 ("Filter the current page", "⌘F"),
                 ("Go to a page", "⌘1 to ⌘4"),
+                ("Show or hide the sidebar", "⌃⌘S"),
                 ("Insert link while writing a note", "⌘K"),
                 ("Open settings", "⌘,"),
                 ("Save task changes", "⌘⇧Return"),

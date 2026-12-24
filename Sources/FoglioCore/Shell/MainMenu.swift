@@ -15,6 +15,7 @@ enum MainMenu {
         onFind: @escaping () -> Void,
         onSearch: @escaping () -> Void,
         onSection: @escaping (Int) -> Void,
+        onToggleSidebar: @escaping () -> Void,
         onSettings: @escaping () -> Void,
         onToggleSource: @escaping () -> Void
     ) {
@@ -78,6 +79,7 @@ enum MainMenu {
             viewMenu.addItem(action(title: section.label, key: "\(index + 1)", modifiers: .command) { onSection(index) })
         }
         viewMenu.addItem(.separator())
+        viewMenu.addItem(action(title: "Toggle Sidebar", key: "s", modifiers: [.command, .control], handler: onToggleSidebar))
         viewMenu.addItem(action(title: "Show Tasks", key: "t", modifiers: [.command, .shift], handler: onTasks))
         viewMenu.addItem(
             action(title: "Markdown Source", key: "m", modifiers: [.command, .shift], handler: onToggleSource)

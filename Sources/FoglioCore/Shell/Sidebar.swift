@@ -7,7 +7,7 @@ struct Sidebar: View {
     #if FOGLIO_DEV
     @Environment(WorkspaceSession.self) private var workspaces: WorkspaceSession?
     #endif
-    static let width: CGFloat = 204
+    @Namespace private var selection
     private var theme: Theme { state.theme }
     private var openTasks: [TaskItem] { store.tasks.filter { !$0.done } }
 
@@ -29,27 +29,28 @@ struct Sidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            // The native window controls sit here.
-            Color.clear.frame(height: 30)
+            // The native window controls sit on the left of this row.
+            HStack { Spacer(); SidebarToggle() }.frame(height: 36)
+                .background { TitleBarArea().accessibilityHidden(true) }
             #if FOGLIO_DEV
             if let workspaces { WorkspaceSwitcher(session: workspaces).padding(.bottom, 10) }
             #endif
             Button { state.searching = true } label: {
                 HStack(spacing: 9) {
                     Image(systemName: "magnifyingglass").font(.system(size: 12)).frame(width: 15)
-                    Text("Search").font(Typo.sans(12.5))
+                    Text("Search").font(Typo.sans(13))
                     Spacer(minLength: 4)
                     Text("⌘K").font(Typo.sans(11))
                 }
-                .foregroundStyle(theme.muted).padding(.horizontal, 9).frame(height: 29)
-                .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(theme.line) }
-                .hoverHighlight(theme, cornerRadius: 6)
+                .foregroundStyle(theme.muted).padding(.horizontal, 9).frame(height: 30)
+                .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(theme.line) }
+                .hoverHighlight(theme, cornerRadius: 7)
             }
             .buttonStyle(.flat).padding(.bottom, 10).help("Search tasks, notes and commands")
             ForEach(Section.primaryItems(teamActive: teamActive)) { item in
                 row(item.label, count: item == .tasks ? openTasks.count : 0,
                     active: state.section == item && (item != .tasks || state.taskProject == nil),
-                    action: { open(item) }) { IconView(icon: item.icon, size: 15) }
+                    action: { open(item) }) { IconView(icon: item.icon, size: 16) }
             }
             if projects.isEmpty { Spacer(minLength: 0) } else {
                 Text("Projects").font(Typo.sans(11, .medium)).foregroundStyle(theme.muted)
@@ -75,11 +76,18 @@ struct Sidebar: View {
             }
             #endif
             row(Section.settings.label, active: state.section == .settings, action: { open(.settings) }) {
-                IconView(icon: Section.settings.icon, size: 15)
+                IconView(icon: Section.settings.icon, size: 16)
             }
         }
         .padding(.horizontal, 10).padding(.bottom, 10)
-        .frame(width: Self.width).frame(maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // Tints the system's glass with the palette, or replaces older materials.
+        .background { theme.chrome.opacity(Glass.available ? 0.7 : 1).ignoresSafeArea() }
+        .motion(value: state.section).motion(value: state.taskProject)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            // Widths outside the range are the sidebar sliding in or out.
+            if state.sidebarVisible, width >= AppState.sidebarWidths.min, width <= AppState.sidebarWidths.max { state.sidebarWidth = width }
+        }
     }
 
     private func open(_ section: Section, project: String? = nil) {
@@ -94,14 +102,18 @@ struct Sidebar: View {
         Button(action: action) {
             HStack(spacing: 9) {
                 leading()
-                Text(label).font(Typo.sans(12.5, active ? .medium : .regular)).lineLimit(1)
+                Text(label).font(Typo.sans(13, active ? .medium : .regular)).lineLimit(1)
                 Spacer(minLength: 4)
-                if count > 0 { Text("\(count)").font(Typo.sans(11)).monospacedDigit().foregroundStyle(theme.muted) }
+                if count > 0 { Text("\(count)").font(Typo.sans(11)).monospacedDigit().foregroundStyle(theme.muted)
+                    .contentTransition(.numericText()).motion(value: count) }
             }
             .foregroundStyle(active ? theme.text : theme.muted)
-            .padding(.horizontal, 9).frame(height: 29)
-            .background(active ? theme.selected : .clear, in: RoundedRectangle(cornerRadius: 6))
-            .hoverHighlight(theme, cornerRadius: 6, active: !active)
+            .padding(.horizontal, 9).frame(height: 30)
+            .background {
+                // One highlight that slides between rows.
+                if active { RoundedRectangle(cornerRadius: 7).fill(theme.selected).matchedGeometryEffect(id: "row", in: selection) }
+            }
+            .hoverHighlight(theme, cornerRadius: 7, active: !active)
         }
         .buttonStyle(.flat).help(label)
         .accessibilityLabel(count > 0 ? "\(label), \(count) open" : label)
