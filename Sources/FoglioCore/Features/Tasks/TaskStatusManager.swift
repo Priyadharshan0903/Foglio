@@ -58,7 +58,7 @@ struct TaskStatusManager: View {
                         ThemedDropdown(title: "Category", theme: theme, value: category.label, symbol: category.symbol,
                                        field: true, options: TaskWorkflow.allCases.map { value in
                             DropdownOption(value.label, value.symbol, selected: value == category) { category = value }
-                        }).frame(width: 142)
+                        }).frame(width: Theme.scaled(142))
                     }
                     Button(editingID == nil ? "Add" : "Save", action: save).buttonStyle(.flat)
                         .foregroundStyle(theme.onAccent).padding(.horizontal, 14).padding(.vertical, 10)

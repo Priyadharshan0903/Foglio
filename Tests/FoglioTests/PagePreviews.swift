@@ -86,6 +86,16 @@ func renderPagePreviewsIfRequested() {
         if let task = store.tasks.first(where: { !($0.blockedBy ?? []).isEmpty }) { state.openTask(task) }
     }
     state.closeTask()
+    render("text-settings", width: 1000, height: 860, SettingsView(state: state, store: store, initialPane: .text).environment(\.theme, state.theme))
+    state.appearance.textScale = 1.3; state.appearance.interfaceFont = .system; state.appearance.noteFont = .serif; state.appearance.noteSize = 18
+    render("text-settings-large", width: 1000, height: 1000, SettingsView(state: state, store: store, initialPane: .text).environment(\.theme, state.theme))
+    page("large", .tasks) { state.taskLayout = .board }
+    page("large-notes", .notes)
+    page("large-today", .today)
+    page("large-calendar", .calendar)
+    page("large-timeline", .tasks) { state.taskLayout = .timeline }
+    page("large-list", .tasks) { state.taskLayout = .list }
+    state.appearance = Appearance()
     page("list", .tasks) { state.taskLayout = .list }
     page("project", .tasks) {
         state.taskLayout = .board

@@ -32,17 +32,17 @@ extension NSAttributedString.Key {
 enum NoteDocument {
     static func attributes(for style: NoteStyle, color: NSColor, level: Int = 0) -> [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = 5
+        paragraph.lineSpacing = Appearance.current.noteLineSpacing
         let font: NSFont
         switch style {
-        case .title: font = Typo.sansNSFont(23, .semibold)
-        case .heading: font = Typo.sansNSFont(18, .semibold)
-        case .heading3: font = Typo.sansNSFont(16, .semibold)
-        case .heading4: font = Typo.sansNSFont(14, .semibold)
-        case .literal, .codeBlock: font = Typo.monoNSFont(13)
-        default: font = Typo.sansNSFont(14)
+        case .title: font = Typo.noteNSFont(23, .semibold)
+        case .heading: font = Typo.noteNSFont(18, .semibold)
+        case .heading3: font = Typo.noteNSFont(16, .semibold)
+        case .heading4: font = Typo.noteNSFont(14, .semibold)
+        case .literal, .codeBlock: font = Typo.noteCodeNSFont()
+        default: font = Typo.noteNSFont()
         }
-        if [.bullet, .numbered].contains(style) { paragraph.headIndent = 22 }
+        if [.bullet, .numbered].contains(style) { paragraph.headIndent = Typo.noteSize(22) }
         if style == .checklist {
             paragraph.headIndent = 26
             paragraph.tabStops = [NSTextTab(textAlignment: .left, location: 26)]
@@ -53,7 +53,7 @@ enum NoteDocument {
             paragraph.firstLineHeadIndent = 42
             paragraph.headIndent = 42
             paragraph.tailIndent = -12
-            paragraph.lineSpacing = 6
+            paragraph.lineSpacing = Appearance.current.noteLineSpacing + 1
             paragraph.defaultTabInterval = 32
         }
         var attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .paragraphStyle: paragraph,

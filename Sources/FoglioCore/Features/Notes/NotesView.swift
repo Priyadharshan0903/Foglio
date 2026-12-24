@@ -169,7 +169,7 @@ struct NotesView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 16)
-        .frame(width: 168)
+        .frame(width: Theme.scaled(168))
         .frame(maxHeight: .infinity)
         .background(theme.surface)
     }
@@ -388,7 +388,7 @@ struct NotesView: View {
                 .help("Recover notes deleted in the last \(Store.trashRetentionDays) days")
             }
         }
-        .frame(width: 260)
+        .frame(width: Theme.scaled(260))
         .frame(maxHeight: .infinity)
         .background(theme.bg)
     }
@@ -609,7 +609,7 @@ struct NotesView: View {
                 Text(query.isEmpty ? "Create a note and start writing." : "Try another search or choose All notes.")
                     .font(Theme.font(.body)).foregroundStyle(theme.muted)
                 if query.isEmpty {
-                    newNoteButton.frame(width: 150)
+                    newNoteButton.frame(width: Theme.scaled(150))
                 } else {
                     Button("Clear search") { state.search = "" }
                         .buttonStyle(.flat).foregroundStyle(theme.accentDeep)

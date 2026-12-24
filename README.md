@@ -21,7 +21,7 @@ Write in a familiar editor, organize tasks on a board, list or timeline, and tur
 - **Notes:** rich text, headings, highlights, nested numbered and unordered lists, circular checklists, quotes, code, tables, links, and attachments. Paste from a web page and the formatting stays; paste or drop images and files straight into a note. Markdown files remain readable outside Foglio.
 - **Tasks:** board, list and timeline views, drag between or within status columns with saved manual ordering, custom statuses, stable `FOG-42` ticket IDs, story, task, and bug types, priorities, projects, assignees, labels, due dates, estimates, subtasks, and blocking relationships.
 - **Calendar:** read from macOS Calendar, a calendar URL, or an `.ics` file. Create a meeting note or a follow-up task without leaving the workspace.
-- **Make it yours:** four themes with nine accent colors, a themed date picker, quick capture, a customizable global New Note shortcut, and focused Settings pages.
+- **Make it yours:** four themes with nine accent colors, your own fonts and text sizes, a themed date picker, quick capture, a customizable global New Note shortcut, and focused Settings pages.
 - **Take your work with you:** export readable Markdown and a restorable archive with attachments. Import asks before replacing your library.
 
 Open **Notes → Recently deleted** at the bottom of the note list to find or restore a note for 10 days. Older libraries and archives still load. Foglio ignores retired activity logs and goals and leaves their original files untouched. New exports omit those sections.
@@ -81,6 +81,8 @@ Each project shows an avatar made from its name. To use a logo instead, right-cl
 Drag the edge of the sidebar to resize it, and press **⌃⌘S** to hide or show it. Foglio remembers both. Double-clicking the top of the window follows your macOS setting for title bars.
 
 Choose **Settings → Appearance** to pick a theme (Light, Paper, Dark or Midnight) and, separately, one of nine accent colors. The accent is used for main actions, links and the current date. Themes chosen in earlier versions open as the closest new theme and accent.
+
+Choose **Settings → Fonts & text** to change the app font, the font of notes and the code font to any font installed on your Mac, and to set text sizes and line spacing. Buttons and icons grow with the text. Your Markdown files are not changed.
 
 In **Settings → Shortcuts**, click the New Note shortcut and press a new combination. Letters, numbers, punctuation, function keys, and navigation keys work with Command, Control, or Option, optionally adding Shift. The recorder uses your keyboard's actual key codes and labels. Escape cancels; **Reset to ⇧⌘N** restores the default. Changes apply immediately and survive restarts. Foglio reports unavailable combinations and keeps the previous shortcut if registration fails. macOS may reserve some keys for system actions. The in-app **⌘N** menu command remains available.
 

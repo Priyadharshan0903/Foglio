@@ -96,7 +96,7 @@ struct RichEditorToolbar: View {
                     Button(controller.textView?.currentLink == nil ? "Insert" : "Save", action: applyLink).buttonStyle(.primaryAction).disabled(InlineMarkdown.safeURL(linkURL) == nil)
                 }
             }
-            .font(Theme.font(.label)).foregroundStyle(theme.text).padding(16).frame(width: 320)
+            .font(Theme.font(.label)).foregroundStyle(theme.text).padding(16).frame(width: Theme.scaled(320))
             .preferredColorScheme(theme.isDark ? .dark : .light)
             .onAppear {
                 let link = controller.textView?.currentLink
@@ -172,7 +172,7 @@ struct RichEditorToolbar: View {
             copied = NSPasteboard.general.setString(text, forType: .string)
         } label: {
             Label(copied ? "Copied" : "Copy code", icon: copied ? .check : .copy)
-                .frame(width: 90, height: Theme.Size.control).hoverHighlight(theme, cornerRadius: Theme.Radius.small)
+                .frame(width: Theme.scaled(90), height: Theme.Size.control).hoverHighlight(theme, cornerRadius: Theme.Radius.small)
         }.buttonStyle(.flat).font(Theme.font(.label)).foregroundStyle(theme.text)
             .task(id: copied) {
                 guard copied else { return }

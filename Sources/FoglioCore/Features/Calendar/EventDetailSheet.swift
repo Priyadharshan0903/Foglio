@@ -45,7 +45,7 @@ struct EventDetailSheet: View {
             Divider().overlay(theme.line)
             actions
         }
-        .frame(width: 480)
+        .frame(width: Theme.scaled(480))
         .background(theme.bg)
         .environment(\.theme, theme)
         .preferredColorScheme(state.theme.isDark ? .dark : .light)
@@ -96,7 +96,7 @@ struct EventDetailSheet: View {
             Text(label)
                 .font(Theme.font(.caption))
                 .foregroundStyle(theme.muted)
-                .frame(width: 70, alignment: .leading)
+                .frame(width: Theme.scaled(70), alignment: .leading)
             Text(value)
                 .font(mono ? Theme.code(.body) : Theme.font(.body))
                 .foregroundStyle(theme.text)
@@ -111,7 +111,7 @@ struct EventDetailSheet: View {
             Text("Guests (\(event.attendees.count))")
                 .font(Theme.font(.caption))
                 .foregroundStyle(theme.muted)
-                .frame(width: 70, alignment: .leading)
+                .frame(width: Theme.scaled(70), alignment: .leading)
 
             VStack(alignment: .leading, spacing: 8) {
                 FlowLayout(spacing: 6, lineSpacing: 6) {

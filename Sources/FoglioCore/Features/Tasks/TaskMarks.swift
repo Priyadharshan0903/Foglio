@@ -7,7 +7,7 @@ struct StatusMark: View {
     var body: some View {
         LucideIcon(status.symbol)
             .contentTransition(.opacity).motion(value: status.id)
-            .foregroundStyle(status.category.color(theme)).frame(width: 16, height: 16)
+            .foregroundStyle(status.category.color(theme)).frame(width: Theme.scaled(16), height: Theme.scaled(16))
             .accessibilityElement(children: .ignore).accessibilityLabel(status.label)
     }
 }
@@ -30,7 +30,7 @@ struct StatusPill: View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.small), color = status.category.color(theme)
         Text(status.label).font(Theme.font(.label, .medium)).lineLimit(1)
             .foregroundStyle([.backlog, .todo].contains(status.category) ? theme.text : color)
-            .padding(.horizontal, 7).frame(height: 22)
+            .padding(.horizontal, 7).frame(height: Theme.scaled(22))
             .background(color.opacity(0.13), in: shape).overlay { shape.strokeBorder(color.opacity(0.4)) }
             .help(status.name)
     }
@@ -41,7 +41,7 @@ struct PriorityMark: View {
     @Environment(\.theme) private var theme
     var body: some View {
         Group { if priority == .none { Color.clear } else { LucideIcon(priority.symbol).foregroundStyle(color) } }
-        .frame(width: 16, height: 16).help(priority.label)
+        .frame(width: Theme.scaled(16), height: Theme.scaled(16)).help(priority.label)
         .accessibilityElement(children: .ignore).accessibilityLabel(priority.label)
     }
     private var color: Color {

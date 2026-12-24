@@ -18,8 +18,8 @@ struct CalendarView: View {
     @State private var selected: DayEvent?
     @State private var showSourcePicker = false
 
-    private let hourHeight: CGFloat = 44
-    private let gutter: CGFloat = 52
+    private var hourHeight: CGFloat { Theme.scaled(44) }
+    private var gutter: CGFloat { Theme.scaled(52) }
 
     private var theme: Theme { state.theme }
 
@@ -77,7 +77,7 @@ struct CalendarView: View {
             Text(weekLabel)
                 .font(Theme.font(.heading, .semibold))
                 .kerning(-0.3)
-                .foregroundStyle(theme.text)
+                .foregroundStyle(theme.text).fixedSize()
 
             HStack(spacing: 2) {
                 stepButton(.chevronLeft, help: "Previous week") { shiftWeek(-1) }
@@ -87,7 +87,7 @@ struct CalendarView: View {
             Button { anchor = Date() } label: {
                 Text("Today")
                     .font(Theme.font(.label, .medium))
-                    .foregroundStyle(theme.text)
+                    .foregroundStyle(theme.text).fixedSize()
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .overlay(
                         RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
@@ -98,22 +98,18 @@ struct CalendarView: View {
 
             Spacer()
 
-            if calendar.isLoading {
-                Text("Loading…").font(Theme.font(.label)).foregroundStyle(theme.muted)
-            } else if !calendar.events.isEmpty {
-                Text("\(calendar.events.count) events")
-                    .font(Theme.font(.label)).foregroundStyle(theme.muted)
-            }
-
-            if calendar.backend == .file, let age = calendar.snapshotAge, !calendar.needsSetup {
-                snapshotChip(age: age)
+            // The count gives way first when there is little room.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { eventCount; snapshotStatus }
+                snapshotStatus
+                Color.clear.frame(width: 0, height: 0)
             }
 
             Button { showSourcePicker.toggle() } label: {
                 Text(showSourcePicker ? "Done" : "Source")
                     .font(Theme.font(.label, .medium))
                     .foregroundStyle(theme.muted)
-                    .padding(.horizontal, 9).padding(.vertical, 4)
+                    .fixedSize().padding(.horizontal, 9).padding(.vertical, 4)
                     .hoverHighlight(theme, cornerRadius: Theme.Radius.small)
             }
             .buttonStyle(.flat)
@@ -122,12 +118,24 @@ struct CalendarView: View {
                 Text("Refresh")
                     .font(Theme.font(.label, .medium))
                     .foregroundStyle(theme.muted)
-                    .padding(.horizontal, 9).padding(.vertical, 4)
+                    .fixedSize().padding(.horizontal, 9).padding(.vertical, 4)
                     .hoverHighlight(theme, cornerRadius: Theme.Radius.small)
             }
             .buttonStyle(.flat)
         }
         .padding(.horizontal, 24).padding(.vertical, 9)
+    }
+
+    @ViewBuilder private var eventCount: some View {
+        if calendar.isLoading {
+            Text("Loading…").font(Theme.font(.label)).foregroundStyle(theme.muted).fixedSize()
+        } else if !calendar.events.isEmpty {
+            Text("\(calendar.events.count) events").font(Theme.font(.label)).foregroundStyle(theme.muted).fixedSize()
+        }
+    }
+
+    @ViewBuilder private var snapshotStatus: some View {
+        if calendar.backend == .file, let age = calendar.snapshotAge, !calendar.needsSetup { snapshotChip(age: age) }
     }
 
     private func stepButton(_ icon: Lucide, help: String, action: @escaping () -> Void) -> some View {
@@ -231,7 +239,7 @@ struct CalendarView: View {
                     Text("\(cal.component(.day, from: day))")
                         .font(Theme.font(.body, isToday ? .semibold : .regular))
                         .foregroundStyle(isToday ? theme.onAccent : theme.text)
-                        .frame(width: 20, height: 20)
+                        .frame(width: Theme.scaled(20), height: Theme.scaled(20))
                         .background(Circle().fill(isToday ? theme.accent : .clear))
                 }
                 .frame(maxWidth: .infinity)

@@ -189,14 +189,14 @@ enum InlineMarkdown {
         let color = attrs[.foregroundColor] as? NSColor ?? .labelColor
         var font = NoteDocument.attributes(for: style, color: color)[.font] as! NSFont
         if attrs[InlineFormat.code.key] != nil {
-            font = Typo.monoNSFont(13)
+            font = Typo.noteCodeNSFont()
             attrs[.backgroundColor] = color.withAlphaComponent(0.09)
         } else if attrs[InlineFormat.highlight.key] != nil {
             attrs[.backgroundColor] = NSColor(srgbRed: 1, green: 0.78, blue: 0.16, alpha: 0.38)
         } else { attrs.removeValue(forKey: .backgroundColor) }
         let bold = attrs[InlineFormat.bold.key] != nil || attrs[.noteTableHeader] as? Bool == true
         if bold {
-            font = attrs[InlineFormat.code.key] != nil ? Typo.monoNSFont(font.pointSize, .semibold) : Typo.sansNSFont(font.pointSize, .semibold)
+            font = attrs[InlineFormat.code.key] != nil ? Typo.monoNSFont(font.pointSize, .semibold) : Typo.font(Appearance.current.noteFont ?? Appearance.current.interfaceFont, font.pointSize, .semibold)
         }
         if attrs[InlineFormat.italic.key] != nil {
             let converted = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)

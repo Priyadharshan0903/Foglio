@@ -60,7 +60,7 @@ struct TaskTimeline: View {
     let store: Store
     let onOpen: (TaskItem) -> Void
     @Environment(\.theme) private var theme
-    private let day: CGFloat = 24, row = Theme.Size.listRow, header = Theme.Size.row, names: CGFloat = 230
+    private let day: CGFloat = 24, row = Theme.Size.listRow, header = Theme.Size.row, names = Theme.scaled(230)
 
     var body: some View {
         let model = TimelineModel(tasks: tasks)
@@ -124,7 +124,7 @@ struct TaskTimeline: View {
             dates(model).frame(width: width, height: header)
                 .overlay(alignment: .leading) {
                     Text("Today").font(Theme.font(.micro, .semibold)).foregroundStyle(theme.isDark ? theme.bg : .white)
-                        .padding(.horizontal, 6).frame(height: 18).background(Mark.coral.color(theme), in: RoundedRectangle(cornerRadius: Theme.Radius.small))
+                        .padding(.horizontal, 6).frame(height: Theme.scaled(18)).background(Mark.coral.color(theme), in: RoundedRectangle(cornerRadius: Theme.Radius.small))
                         .fixedSize().frame(width: 1).id("today").padding(.leading, today)
                 }
                 .accessibilityHidden(true).modifier(StaysAtTop())
@@ -177,7 +177,7 @@ struct TaskTimeline: View {
         return Button { onOpen(item.task) } label: {
             shape.fill(color.opacity(item.task.done ? 0.10 : 0.26))
                 .overlay { shape.strokeBorder(color.opacity(item.task.done ? 0.25 : 0.55)) }
-                .frame(width: CGFloat(item.days) * day - 4, height: 20)
+                .frame(width: CGFloat(item.days) * day - 4, height: Theme.scaled(20))
         }
         .buttonStyle(.flat).tracksTaskFrame(item.id, in: state).padding(.leading, CGFloat(item.start) * day + 2)
         .help("\(item.task.label)\nDue \(item.due.formatted(date: .long, time: .omitted))")

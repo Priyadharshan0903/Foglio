@@ -106,7 +106,7 @@ struct OrganizationButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(Theme.font(.label, .semibold))
             .foregroundStyle(primary ? theme.onAccent : theme.accentDeep)
-            .padding(.horizontal, 13).frame(height: 33)
+            .padding(.horizontal, 13).frame(height: Theme.scaled(33))
             .background(primary ? theme.accent : theme.accentSoft, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
             .contentShape(Rectangle()).opacity(enabled ? (configuration.isPressed ? 0.65 : 1) : 0.45)
     }

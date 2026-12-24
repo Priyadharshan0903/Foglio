@@ -70,49 +70,49 @@ enum Typo {
         return "families=\(names) wghtTrait=[\(postscript)]"
     }
 
-    fileprivate static func sans(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        guard let sansFamily,
-              let font = instance(of: sansFamily, size: size, weight: axisValue(weight))
-        else { return .system(size: size, weight: weight) }
+    /// The interface font chosen in Settings.
+    static func sansNSFont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> NSFont { font(Appearance.current.interfaceFont, size, weight) }
+    /// The code font chosen in Settings.
+    static func monoNSFont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> NSFont { font(Appearance.current.codeFont, size, weight) }
+    /// The font of notes and task descriptions. Sizes are given for 14 point body text.
+    static func noteNSFont(_ size: CGFloat = 14, _ weight: Font.Weight = .regular) -> NSFont {
+        let look = Appearance.current
+        return font(look.noteFont ?? look.interfaceFont, noteSize(size), weight)
+    }
+    static func noteCodeNSFont(_ size: CGFloat = 13, _ weight: Font.Weight = .regular) -> NSFont { monoNSFont(noteSize(size), weight) }
+    static func noteSize(_ size: CGFloat) -> CGFloat { (size * Appearance.current.noteSize / 14 * 2).rounded() / 2 }
+
+    private struct Key: Hashable { let face: Typeface, size: CGFloat, weight: Font.Weight }
+    private static var fonts: [Key: NSFont] = [:]
+
+    static func font(_ face: Typeface, _ size: CGFloat, _ weight: Font.Weight = .regular) -> NSFont {
+        let key = Key(face: face, size: size, weight: weight)
+        if let font = fonts[key] { return font }
+        let font = make(face, size, weight)
+        fonts[key] = font
         return font
     }
 
-    fileprivate static func mono(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        guard let monoFamily,
-              let font = instance(of: monoFamily, size: size, weight: axisValue(weight))
-        else { return .system(size: size, weight: weight, design: .monospaced) }
-        return font
+    private static func make(_ face: Typeface, _ size: CGFloat, _ weight: Font.Weight) -> NSFont {
+        let system = NSFont.systemFont(ofSize: size, weight: nativeWeight(weight))
+        switch face {
+        case .geist: return sansFamily.map { bundled($0, size, weight) } ?? system
+        case .geistMono: return monoFamily.map { bundled($0, size, weight) } ?? .monospacedSystemFont(ofSize: size, weight: nativeWeight(weight))
+        case .systemMono: return .monospacedSystemFont(ofSize: size, weight: nativeWeight(weight))
+        case .serif: return system.fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: size) } ?? system
+        default:
+            guard let family = face.family else { return system }
+            let descriptor = NSFontDescriptor(fontAttributes: [.family: family, .traits: [NSFontDescriptor.TraitKey.weight: nativeWeight(weight).rawValue]])
+            // A missing family would otherwise give an unrelated font.
+            guard let font = NSFont(descriptor: descriptor, size: size), font.familyName == family else { return system }
+            return font
+        }
     }
 
-    /// Builds a concrete instance of a variable font at a given weight.
-    private static func instance(of family: String, size: CGFloat, weight: CGFloat) -> Font? {
+    /// A concrete instance of a bundled variable font at a given weight.
+    private static func bundled(_ family: String, _ size: CGFloat, _ weight: Font.Weight) -> NSFont {
         let descriptor = CTFontDescriptorCreateWithAttributes([
             kCTFontFamilyNameAttribute: family,
-            kCTFontVariationAttribute: [weightAxis: weight as CFNumber] as CFDictionary,
-        ] as CFDictionary)
-
-        let ctFont = CTFontCreateWithFontDescriptor(descriptor, size, nil)
-        return Font(ctFont)
-    }
-
-    /// The `NSFont` equivalent of `sans(_:_:)` — for the rare `NSViewRepresentable`
-    /// (an `NSTextView`, say) that needs an AppKit font rather than a SwiftUI one.
-    /// `CTFont` is toll-free bridged to `NSFont`, so this is the same descriptor
-    /// construction as `instance(of:)`, just cast to the AppKit type.
-    static func sansNSFont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> NSFont {
-        guard let sansFamily else { return .systemFont(ofSize: size, weight: nativeWeight(weight)) }
-        let descriptor = CTFontDescriptorCreateWithAttributes([
-            kCTFontFamilyNameAttribute: sansFamily,
-            kCTFontVariationAttribute: [weightAxis: axisValue(weight) as CFNumber] as CFDictionary,
-        ] as CFDictionary)
-        return CTFontCreateWithFontDescriptor(descriptor, size, nil) as NSFont
-    }
-
-    /// The `NSFont` equivalent of `mono(_:_:)`, for the source editor.
-    static func monoNSFont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> NSFont {
-        guard let monoFamily else { return .monospacedSystemFont(ofSize: size, weight: nativeWeight(weight)) }
-        let descriptor = CTFontDescriptorCreateWithAttributes([
-            kCTFontFamilyNameAttribute: monoFamily,
             kCTFontVariationAttribute: [weightAxis: axisValue(weight) as CFNumber] as CFDictionary,
         ] as CFDictionary)
         return CTFontCreateWithFontDescriptor(descriptor, size, nil) as NSFont
@@ -142,6 +142,6 @@ enum Typo {
 
 extension Theme {
     /// The only way for a view to pick a font, so every page uses the same sizes.
-    static func font(_ size: TextSize, _ weight: Font.Weight = .regular) -> Font { Typo.sans(size.rawValue, weight) }
-    static func code(_ size: TextSize, _ weight: Font.Weight = .regular) -> Font { Typo.mono(size.rawValue, weight) }
+    static func font(_ size: TextSize, _ weight: Font.Weight = .regular) -> Font { Font(Typo.sansNSFont(size.points, weight) as CTFont) }
+    static func code(_ size: TextSize, _ weight: Font.Weight = .regular) -> Font { Font(Typo.monoNSFont(size.points, weight) as CTFont) }
 }

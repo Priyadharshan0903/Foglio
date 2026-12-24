@@ -1,0 +1,96 @@
+import AppKit
+import Observation
+
+/// A font choice. It is stored by name, so a font that is later removed from
+/// the Mac falls back to the system font and returns when it is installed again.
+struct Typeface: Codable, Hashable {
+    let id: String
+    init(id: String) { self.id = id }
+    init(family: String) { id = "family:" + family }
+    init(from decoder: Decoder) throws { id = try decoder.singleValueContainer().decode(String.self) }
+    func encode(to encoder: Encoder) throws { var container = encoder.singleValueContainer(); try container.encode(id) }
+
+    static let geist = Typeface(id: "geist")
+    static let geistMono = Typeface(id: "geist-mono")
+    static let system = Typeface(id: "system")
+    static let serif = Typeface(id: "system-serif")
+    static let systemMono = Typeface(id: "system-mono")
+
+    var family: String? { id.hasPrefix("family:") ? String(id.dropFirst(7)) : nil }
+    var label: String {
+        switch self {
+        case .geist: "Geist"
+        case .geistMono: "Geist Mono"
+        case .system: "San Francisco"
+        case .serif: "New York"
+        case .systemMono: "SF Mono"
+        default: family ?? "San Francisco"
+        }
+    }
+
+    /// Fonts for text: the ones that come with the app or macOS, then everything
+    /// installed that has letters.
+    static let text = [geist, system, serif] + installed { font in font.coveredCharacterSet.contains("a") && font.coveredCharacterSet.contains("R") }
+    /// Fonts whose letters all have the same width.
+    static let code = [geistMono, systemMono] + installed { $0.isFixedPitch }
+
+    private static func installed(where suitable: (NSFont) -> Bool) -> [Typeface] {
+        NSFontManager.shared.availableFontFamilies.filter { name in
+            !name.hasPrefix(".") && !name.hasPrefix("Geist")
+                && NSFont(descriptor: NSFontDescriptor(fontAttributes: [.family: name]), size: 13).map { suitable($0) && !$0.fontDescriptor.symbolicTraits.contains(.classSymbolic) } == true
+        }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map(Typeface.init(family:))
+    }
+}
+
+private extension NSFontDescriptor.SymbolicTraits {
+    /// Fonts of pictures, such as Webdings.
+    static let classSymbolic = NSFontDescriptor.SymbolicTraits(rawValue: 12 << 28)
+}
+
+/// Everything about the look that is chosen in Settings, apart from the theme
+/// and accent.
+struct Appearance: Codable, Equatable {
+    var interfaceFont = Typeface.geist
+    /// Nil follows the interface font.
+    var noteFont: Typeface?
+    var codeFont = Typeface.geistMono
+    /// Text, icons and the controls around them grow together.
+    var textScale = 1.0
+    var noteSize = 14.0
+    var noteLineSpacing = 5.0
+
+    static let textScales = 0.9...1.3
+    static let noteSizes = 12.0...22.0
+    static let lineSpacings = 0.0...14.0
+
+    init() {}
+
+    /// Unknown or missing values keep their defaults, so preferences written by
+    /// another version still open.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { (try? values.decodeIfPresent(T.self, forKey: key)) ?? fallback }
+        func number(_ key: CodingKeys, _ range: ClosedRange<Double>, _ fallback: Double) -> Double {
+            min(max(value(key, fallback), range.lowerBound), range.upperBound)
+        }
+        interfaceFont = value(.interfaceFont, interfaceFont)
+        noteFont = value(.noteFont, noteFont)
+        codeFont = value(.codeFont, codeFont)
+        textScale = number(.textScale, Self.textScales, textScale)
+        noteSize = number(.noteSize, Self.noteSizes, noteSize)
+        noteLineSpacing = number(.noteLineSpacing, Self.lineSpacings, noteLineSpacing)
+    }
+
+    /// The choices in use. `Theme` reads them for every font and size, and views
+    /// redraw when they change because this is observed.
+    static var current: Appearance {
+        get { Current.shared.value }
+        set { if Current.shared.value != newValue { Current.shared.value = newValue } }
+    }
+
+    @Observable
+    final class Current {
+        static let shared = Current()
+        var value = Appearance()
+    }
+}

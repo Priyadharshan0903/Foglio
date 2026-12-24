@@ -18,7 +18,7 @@ struct SearchPalette: View {
                 Color.black.opacity(theme.isDark ? 0.3 : Glass.available ? 0.06 : 0.18).contentShape(Rectangle())
                     .onTapGesture { state.searching = false }.accessibilityHidden(true)
                 SearchPanel(query: $query, theme: theme, results: results, choose: choose, close: { state.searching = false })
-                    .frame(width: 580).glassPanel(theme, cornerRadius: Theme.Radius.panel)
+                    .frame(width: Theme.scaled(580)).glassPanel(theme, cornerRadius: Theme.Radius.panel)
                     // Centred at its full height, so the field stays put as results change.
                     .padding(.top, max(44, (geometry.size.height - 480) / 2))
             }

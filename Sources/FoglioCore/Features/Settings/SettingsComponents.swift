@@ -4,7 +4,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     #if FOGLIO_DEV
     case organizations
     #endif
-    case appearance, workflow, agents, storage, shortcuts
+    case appearance, text, workflow, agents, storage, shortcuts
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -12,6 +12,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .organizations: "Organizations"
         #endif
         case .appearance: "Appearance"
+        case .text: "Fonts & text"
         case .workflow: "Tasks"
         case .agents: "Agent connections"
         case .storage: "Data & storage"
@@ -24,6 +25,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .organizations: "Each team has its own library. Notes and tasks stay on this Mac."
         #endif
         case .appearance: "Choose the colors for your workspace."
+        case .text: "Choose the fonts and sizes for the app and your notes."
         case .workflow: "Choose how the task editor behaves."
         case .agents: "Connect your assistants to the workspace on this Mac."
         case .storage: "Find your files, export a backup, or restore your library."
@@ -36,6 +38,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .organizations: .building
         #endif
         case .appearance: .palette
+        case .text: .type
         case .workflow: .listChecks
         case .agents: .waypoints
         case .storage: .hardDrive

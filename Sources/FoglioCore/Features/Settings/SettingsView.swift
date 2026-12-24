@@ -61,7 +61,7 @@ struct SettingsView: View {
                 let selected = pane == item
                 Button { pane = item } label: {
                     HStack(spacing: 10) {
-                        LucideIcon(item.symbol).frame(width: 18)
+                        LucideIcon(item.symbol).frame(width: Theme.scaled(18))
                         Text(item.title).font(Theme.font(.label, selected ? .semibold : .regular))
                         Spacer(minLength: 0)
                     }.foregroundStyle(selected ? theme.accentDeep : theme.muted)
@@ -77,7 +77,7 @@ struct SettingsView: View {
                 LucideIcon(.circleCheck).foregroundStyle(theme.accentDeep)
                 Text("Preferences save automatically").font(Theme.font(.micro)).foregroundStyle(theme.muted)
             }.padding(12).padding(.bottom, 10)
-        }.padding(.horizontal, 12).frame(width: 208).frame(maxHeight: .infinity)
+        }.padding(.horizontal, 12).frame(width: Theme.scaled(208)).frame(maxHeight: .infinity)
             .background(theme.surface.opacity(0.5))
             .overlay(alignment: .trailing) { Rectangle().fill(theme.line).frame(width: 1) }
     }
@@ -89,6 +89,7 @@ struct SettingsView: View {
             if let workspaces { OrganizationsPage(session: workspaces) }
         #endif
         case .appearance: appearancePage
+        case .text: TextSettings(state: state)
         case .workflow: workflowPage
         case .agents: agentsPage
         case .storage: storagePage

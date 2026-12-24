@@ -202,6 +202,14 @@ final class AppState {
         defaults.set(themeMode.rawValue, forKey: "theme")
         defaults.set(accent.rawValue, forKey: "accent")
     }
+    /// Fonts, sizes and spacing. Every view reads them through `Theme`.
+    var appearance = Appearance() {
+        didSet {
+            guard appearance != oldValue else { return }
+            Appearance.current = appearance
+            if let data = try? JSONEncoder().encode(appearance) { defaults.set(data, forKey: "appearance") }
+        }
+    }
     var agentConnectorEnabled = false { didSet { defaults.set(agentConnectorEnabled, forKey: "agentConnectorEnabled") } }
     var agentConnectorAllowEdits = false { didSet { defaults.set(agentConnectorAllowEdits, forKey: "agentConnectorAllowEdits") } }
     var agentConnectorStatus = "Off"
@@ -241,6 +249,8 @@ final class AppState {
            shortcut.validationError == nil {
             newNoteShortcut = shortcut
         }
+        appearance = defaults.data(forKey: "appearance").flatMap { try? JSONDecoder().decode(Appearance.self, from: $0) } ?? Appearance()
+        Appearance.current = appearance
         agentConnectorEnabled = defaults.bool(forKey: "agentConnectorEnabled")
         agentConnectorAllowEdits = defaults.bool(forKey: "agentConnectorAllowEdits")
         if defaults.object(forKey: "sidebarVisible") != nil { sidebarVisible = defaults.bool(forKey: "sidebarVisible") }

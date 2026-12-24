@@ -54,6 +54,45 @@ func themeTests() {
         Check.expect(AppState(defaults: defaults).accent == .teal && AppState(defaults: defaults).themeMode == .light, "an accent survives a relaunch")
     }
 
+    Check.suite("Appearance — fonts and text sizes") {
+        let name = "foglio-appearance-\(UUID())", defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name); Appearance.current = Appearance() }
+        let state = AppState(defaults: defaults)
+        Check.expect(state.appearance == Appearance() && defaults.data(forKey: "appearance") == nil, "the default look is used until something is changed")
+        Check.equal(Theme.Size.control, 28, "controls keep their size by default")
+        let geist = Typo.sansNSFont(13).familyName
+        state.appearance.interfaceFont = .init(family: "Helvetica Neue")
+        state.appearance.textScale = 1.3
+        Check.equal(Typo.sansNSFont(13).familyName, "Helvetica Neue", "the interface uses the chosen font")
+        Check.expect(NSFontManager.shared.weight(of: Typo.sansNSFont(13, .semibold)) > NSFontManager.shared.weight(of: Typo.sansNSFont(13)), "an installed font keeps its weights")
+        Check.equal(Theme.TextSize.body.points, 17, "text grows with the chosen size")
+        Check.equal(Theme.Size.control, 36, "controls grow with their text")
+        Check.equal((NoteDocument.attributes(for: .body, color: .black)[.font] as! NSFont).familyName, "Helvetica Neue", "notes follow the app font")
+        state.appearance.noteFont = .serif; state.appearance.noteSize = 20; state.appearance.noteLineSpacing = 9
+        let body = NoteDocument.attributes(for: .body, color: .black)
+        Check.expect((body[.font] as! NSFont).familyName != "Helvetica Neue" && (body[.font] as! NSFont).pointSize == 20, "notes can have their own font and size")
+        Check.equal((body[.paragraphStyle] as! NSParagraphStyle).lineSpacing, 9, "notes use the chosen line spacing")
+        Check.equal(Typo.sansNSFont(13).familyName, "Helvetica Neue", "the note font does not change the app")
+        Check.expect(AppState(defaults: defaults).appearance == state.appearance, "the look is kept after a restart")
+
+        state.appearance.interfaceFont = .init(family: "A font that is not installed")
+        Check.equal(Typo.sansNSFont(13).familyName, NSFont.systemFont(ofSize: 13).familyName, "a missing font falls back to the system font")
+        defaults.set(Data(#"{"textScale": 9, "noteSize": "large", "codeFont": "system-mono", "future": 1}"#.utf8), forKey: "appearance")
+        let damaged = AppState(defaults: defaults).appearance
+        Check.expect(damaged.textScale == 1.3 && damaged.noteSize == 14 && damaged.codeFont == .systemMono, "values out of range or unreadable do not break the look")
+
+        let source = "# Title\n- One **bold** `code`\n    - Two\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n```\nlet a = 1\n```"
+        Appearance.current = Appearance()
+        let view = NoteTextView(frame: NSRect(x: 0, y: 0, width: 500, height: 400))
+        view.textStorage?.setAttributedString(NoteDocument.decode(source, color: .labelColor))
+        Check.equal((view.textStorage!.attribute(.font, at: 0, effectiveRange: nil) as! NSFont).familyName, geist, "the default font is Geist")
+        Appearance.current.noteFont = .system; Appearance.current.noteSize = 18
+        view.refreshParagraphs(); view.refreshInlineAppearance()
+        Check.expect(NoteDocument.decode(source, color: .labelColor).string == view.string && (view.textStorage!.attribute(.font, at: view.string.utf16.count - 1, effectiveRange: nil) as! NSFont).pointSize > 16, "an open note takes the new size")
+        Check.equal(NoteDocument.encode(view.textStorage!), source, "changing the look never changes a note's Markdown")
+        Check.expect(Typeface.text.contains(.init(family: "Helvetica Neue")) && !Typeface.text.contains { $0.label.contains("Webdings") || $0.label.contains("Wingdings") }, "the list has text fonts and no picture fonts")
+        Check.expect(Typeface.code.contains(.init(family: "Menlo")) && !Typeface.code.contains(.init(family: "Helvetica Neue")), "code fonts have letters of one width")
+    }
     Check.suite("Themes — legibility with every accent") {
         for (name, t) in palettes {
             Check.expect(t.isDark == (luminance(t.bg) < luminance(t.text)), "\(name) is honest about being \(t.isDark ? "dark" : "light")")

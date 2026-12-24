@@ -32,7 +32,7 @@ struct TodayView: View {
                     }
                     if wide {
                         Divider().overlay(theme.line)
-                        ScrollView { side(summary, events, now: context.date).padding(18) }.frame(width: 276)
+                        ScrollView { side(summary, events, now: context.date).padding(18) }.frame(width: Theme.scaled(276))
                     }
                 }
             }
@@ -61,7 +61,7 @@ struct TodayView: View {
                 Text(Clock.hhmm(event.start)).font(Theme.font(.title, .semibold)).monospacedDigit().foregroundStyle(theme.text)
                 Text(DayEvent.span(Int(event.end.timeIntervalSince(event.start) / 60)))
                     .font(Theme.font(.label)).foregroundStyle(theme.muted)
-            }.frame(width: 70, alignment: .leading)
+            }.frame(width: Theme.scaled(70), alignment: .leading)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(event.title).font(Theme.font(.heading, .semibold)).foregroundStyle(theme.text).lineLimit(2)
@@ -112,15 +112,15 @@ struct TodayView: View {
                 HStack(spacing: 10) {
                     TypeMark(type: task.taskType)
                     Text(task.ticketID).font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted)
-                        .frame(minWidth: 48, alignment: .leading).fixedSize()
-                    Text(task.label).font(Theme.font(.body, .medium)).foregroundStyle(theme.text).lineLimit(1)
+                        .frame(minWidth: Theme.scaled(48), alignment: .leading).fixedSize()
+                    Text(task.label).font(Theme.font(.body, .medium)).foregroundStyle(theme.text).lineLimit(1).layoutPriority(1)
                     Spacer(minLength: 8)
                     if let name = task.assignee, !name.isEmpty { AssigneeMark(name: name) }
                     if let project = task.project, !project.isEmpty {
                         ProjectLabel(name: project, store: store).frame(maxWidth: 120, alignment: .leading)
                     }
                     PriorityMark(priority: task.taskPriority)
-                    DueLabel(task: task).frame(width: 46, alignment: .trailing)
+                    DueLabel(task: task).frame(width: Theme.scaled(46), alignment: .trailing)
                 }.frame(height: Theme.Size.listRow)
             }.buttonStyle(.flat).help("Open task")
         }
@@ -219,7 +219,7 @@ struct TodayView: View {
         return Button { state.selectedEventId = event.id; state.section = .calendar } label: {
             HStack(alignment: .top, spacing: 10) {
                 Text(Clock.hhmm(event.start)).font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted)
-                    .frame(width: 36, alignment: .leading)
+                    .frame(width: Theme.scaled(36), alignment: .leading)
                 RoundedRectangle(cornerRadius: 1).fill(current ? Mark.coral.color(theme) : theme.line).frame(width: 2)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(event.title).font(Theme.font(.body, .medium)).foregroundStyle(theme.text).lineLimit(2).multilineTextAlignment(.leading)

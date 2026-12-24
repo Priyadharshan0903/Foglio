@@ -10,16 +10,19 @@ struct DropdownOption {
     let selected: Bool
     let enabled: Bool
     let hint: String?
+    /// Shows the title in its own font, in a list of fonts.
+    let face: Typeface?
     let action: () -> Void
 
     init(_ title: String, _ symbol: Lucide? = nil, image: NSImage? = nil, selected: Bool = false, enabled: Bool = true,
-         hint: String? = nil, action: @escaping () -> Void) {
+         hint: String? = nil, face: Typeface? = nil, action: @escaping () -> Void) {
         self.title = title
         self.symbol = symbol
         self.image = image
         self.selected = selected
         self.enabled = enabled
         self.hint = hint
+        self.face = face
         self.action = action
     }
 }
@@ -165,7 +168,7 @@ struct DropdownPanel: View {
                 }.padding(.horizontal, 8).padding(.vertical, 4)
             }
         }
-        .font(Theme.font(.body)).foregroundStyle(theme.text).padding(7).frame(width: 284)
+        .font(Theme.font(.body)).foregroundStyle(theme.text).padding(7).frame(width: Theme.scaled(284))
         .tint(theme.accentDeep).preferredColorScheme(theme.isDark ? .dark : .light)
         .accessibilityElement(children: .contain).accessibilityLabel(title)
         .onAppear {
@@ -187,6 +190,7 @@ struct DropdownPanel: View {
                     LucideIcon(symbol).frame(width: 16).foregroundStyle(option.selected ? theme.accentDeep : theme.muted)
                 }
                 Text(option.title).lineLimit(1)
+                    .font(option.face.map { Font(Typo.font($0, Theme.TextSize.document.points) as CTFont) } ?? Theme.font(.body))
                 Spacer(minLength: 4)
                 if let hint = option.hint { ShortcutLabel(hint).font(Theme.font(.caption)).foregroundStyle(theme.muted) }
                 if option.selected { LucideIcon(.check).foregroundStyle(theme.accentDeep) }
