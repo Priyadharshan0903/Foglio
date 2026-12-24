@@ -81,7 +81,7 @@ struct TasksView: View {
     }
 
     private var header: some View {
-        PageHeader {
+        PageHeader(searchFieldWidth: 860) {
             if let project = state.taskProject {
                 HStack(spacing: 8) { ProjectMark(name: project); Text(project) }
             } else {

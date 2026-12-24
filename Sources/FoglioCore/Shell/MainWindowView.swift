@@ -13,8 +13,6 @@ struct MainWindowView: View {
 
     /// Fixed while open, so saving a dragged width can't move the divider.
     @State private var openingWidth: CGFloat?
-    /// Stays true while the palette returns to the sidebar.
-    @State private var paletteShown = false
 
     private var theme: Theme { state.theme }
 
@@ -59,15 +57,16 @@ struct MainWindowView: View {
         .navigationSplitViewStyle(.balanced)
         .background(theme.page)
         .environment(\.sidebarVisible, $state.sidebarVisible)
+        .environment(\.searching, $state.searching)
         .onAppear { if openingWidth == nil { openingWidth = state.sidebarWidth } }
         .accessibilityHidden(state.searching)
         .overlay {
-            if state.searching || paletteShown {
-                SearchPalette(state: state, store: store, teamActive: teamActive, workspaces: workspaceResults,
-                              onClosed: { paletteShown = false })
-                    .onAppear { paletteShown = true }
+            if state.searching {
+                SearchPalette(state: state, store: store, teamActive: teamActive, workspaces: workspaceResults)
+                    .transition(.opacity)
             }
         }
+        .motion(Motion.fade, value: state.searching)
         .environment(\.theme, theme)
         .preferredColorScheme(state.theme.isDark ? .dark : .light)
         .sheet(item: $state.taskEdit) { presentation in
