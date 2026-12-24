@@ -14,7 +14,7 @@ func renderTaskPreviewsIfRequested() {
     let defaults = UserDefaults(suiteName: suite)!
     defer { try? FileManager.default.removeItem(at: root); defaults.removePersistentDomain(forName: suite) }
     let store = Store(root: root); store.load()
-    let state = AppState(defaults: defaults); state.section = .tasks; state.themeMode = .ember
+    let state = AppState(defaults: defaults); state.section = .tasks; state.themeMode = .dark
     let calendar = CalendarSource(defaults: defaults, cacheRoot: root.appendingPathComponent("calendar"))
     let list = store.addLane(named: "Studio")!
     func capture(_ host: NSView, name: String, after delay: TimeInterval) {
@@ -31,7 +31,7 @@ func renderTaskPreviewsIfRequested() {
         capture(host, name: name, after: 0.3)
         window.close()
     }
-    state.themeMode = .darkMonochrome
+    state.themeMode = .dark
     render("board-empty", width: 1280, height: 800,
            content: MainWindowView(state: state, store: store, calendar: calendar))
     render("board-compact", width: 740, height: 640, content: TasksView(state: state, store: store))
@@ -51,7 +51,7 @@ func renderTaskPreviewsIfRequested() {
     }
     var updated = store.tasks.first { $0.id == parent.id }!
     updated.blockedBy = [store.tasks.first { $0.label.hasPrefix("Review") }!.id]; store.update(updated)
-    for mode in [ThemeMode.darkMonochrome, .light] {
+    for mode in [ThemeMode.dark, .light] {
         let theme = mode.theme
         render("new-" + mode.rawValue, width: 1000, height: 684,
                content: TaskDetailEditor(task: TaskItem(label: "", lane: list), isNew: true,
@@ -83,7 +83,7 @@ func renderTaskPreviewsIfRequested() {
                 }, close: {})
             }.frame(width: 600, height: 330).background(theme.bg))
     }
-    for mode in [ThemeMode.ember, .harbor] {
+    for mode in [ThemeMode.dark, .light] {
         state.themeMode = mode
         render("board-" + mode.rawValue, width: 1840, height: 940, content: MainWindowView(state: state, store: store, calendar: calendar))
         render("board-narrow-" + mode.rawValue, width: 880, height: 720, content: TasksView(state: state, store: store))
@@ -92,7 +92,7 @@ func renderTaskPreviewsIfRequested() {
         state.taskLayout = .board
         render("editor-" + mode.rawValue, width: 1000, height: 684, content: TaskDetailEditor(task: updated, isNew: false, store: store, theme: mode.theme, onClose: {}, onDelete: {}))
     }
-    render("statuses", width: 600, height: 620, content: TaskStatusManager(store: store, theme: .ember))
+    render("statuses", width: 600, height: 620, content: TaskStatusManager(store: store, theme: .dark))
     let previewToday = Calendar.current.date(from: DateComponents(year: 2026, month: 10, day: 11))!
     let previewDate = Calendar.current.date(byAdding: .day, value: 3, to: previewToday)!
     for mode in ThemeMode.allCases {
@@ -106,7 +106,7 @@ func renderTaskPreviewsIfRequested() {
     }
     // Exercise actual status-group reparenting with a mounted native view.
     // These are timed snapshots of a model-driven move, not mouse drag tests.
-    state.themeMode = .ember
+    state.themeMode = .dark
     let moving = store.tasks.first { $0.label == "Design the welcome page" }!
     for layout in [TaskLayout.board, .list] {
         state.taskLayout = layout

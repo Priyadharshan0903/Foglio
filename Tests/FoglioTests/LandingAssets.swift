@@ -86,14 +86,14 @@ func renderLandingAssetsIfRequested() {
         render("deleted-" + mode.rawValue, width: 900, height: 700,
                content: MainWindowView(state: state, store: store, calendar: calendar))
     }
-    state.section = .tasks; state.themeMode = .ember
-    render("tasks-ember", content: MainWindowView(state: state, store: store, calendar: calendar))
+    state.section = .tasks; state.themeMode = .dark
+    render("tasks-dark", content: MainWindowView(state: state, store: store, calendar: calendar))
     let editorTask = TaskItem(label: "Design the welcome page", lane: work,
                                                    meta: "## Start with the essentials\nA **clear idea**, a little _personality_, and room to breathe.\n\n- [x] Find the direction\n- [ ] Refine the details\n- [ ] Share the first version\n\n> Small things, done thoughtfully.\n\n| Detail | Next step |\n| --- | --- |\n| Writing | Keep it clear |\n| Design | Make room |", workflow: .inProgress,
                                                    priority: .high, project: "Studio launch", labels: ["Design"], estimate: 3)
     store.addTask(editorTask)
-    render("editor-ember", width: 1000, height: 684,
+    render("editor-dark", width: 1000, height: 684,
            content: TaskDetailEditor(task: store.tasks.first { $0.id == editorTask.id }!,
-                                     isNew: false, store: store, theme: .ember, onClose: {}, onDelete: {}))
+                                     isNew: false, store: store, theme: .dark, onClose: {}, onDelete: {}))
     print("Landing-page screenshots saved to \(path)")
 }

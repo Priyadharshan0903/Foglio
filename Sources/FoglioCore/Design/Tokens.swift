@@ -1,9 +1,7 @@
 import SwiftUI
 
-// Design tokens. `light` and `dark` are transcribed verbatim from
-// `Day Log.dc.html` lines 15-30 — the "Slate Amber" and "Night Moss" palettes,
-// whose accent deliberately changes hue between them (amber -> moss). The rest
-// are extra palettes in the same shape; see `ThemeMode` for the pickable list.
+// Colour tokens. A theme is a set of surfaces and inks (`ThemeMode`) plus an
+// accent the user picks separately (`AccentColor`).
 
 extension Color {
     init(hex: UInt32, alpha: Double = 1) {
@@ -60,14 +58,8 @@ struct Theme: Equatable {
 }
 
 extension Theme {
-    /// Builds a palette from only the colours that actually differ between
-    /// themes.
-    ///
-    /// Hairlines, the accent wash, the inverted card and both shadows follow
-    /// the same formula in every palette — they are the ink and the ground at
-    /// fixed opacities — so deriving them keeps a new theme to the dozen
-    /// colours worth choosing, and stops one of the twenty being forgotten.
-    /// The two original palettes come out of it byte-identical to the design.
+    /// Builds a theme from the colours that differ between themes. Hairlines,
+    /// washes and shadows are the ink and the ground at fixed opacities.
     static func make(
         isDark: Bool,
         desk: UInt32,
@@ -78,14 +70,13 @@ extension Theme {
         codeBg: UInt32,
         text: UInt32,
         muted: UInt32,
-        accent: UInt32,
-        onAccent: UInt32,
-        accentDeep: UInt32,
-        ok: UInt32? = nil,
+        accent: AccentColor,
+        ok: UInt32,
         clay: UInt32,
         invMuted: UInt32? = nil
     ) -> Theme {
         let ink = Color(hex: text)
+        let tones = isDark ? accent.dark : accent.light
         return Theme(
             isDark: isDark,
             desk: Color(hex: desk),
@@ -98,15 +89,11 @@ extension Theme {
             muted: Color(hex: muted),
             line: Color(hex: text, alpha: isDark ? 0.10 : 0.09),
             lineSoft: Color(hex: text, alpha: isDark ? 0.07 : 0.06),
-            accent: Color(hex: accent),
-            onAccent: Color(hex: onAccent),
-            accentDeep: Color(hex: accentDeep),
-            accentSoft: Color(hex: accent, alpha: 0.16),
-            // The done-colour defaults to the accent, which is the rule Night
-            // Moss already followed. A palette only names its own when it wants
-            // the complement instead — as the light ones do, where a dark
-            // low-chroma green reads as tinted ink rather than as a colour.
-            ok: Color(hex: ok ?? accent),
+            accent: Color(hex: tones.fill),
+            onAccent: Color(hex: tones.label),
+            accentDeep: Color(hex: tones.ink),
+            accentSoft: Color(hex: tones.fill, alpha: 0.16),
+            ok: Color(hex: ok),
             clay: Color(hex: clay),
             // The inverted card is the palette turned over: the ink becomes the
             // ground and the ground becomes the ink.
@@ -122,209 +109,111 @@ extension Theme {
         )
     }
 
-    // MARK: - Light palettes
-
-    /// Slate Amber — the original daytime palette (`Day Log.dc.html`:15).
-    static let light = Theme.make(
-        isDark: false,
-        desk: 0xDEE1E3, bg: 0xF1F2F3, surface: 0xFFFFFF, raised: 0xFFFFFF,
-        field: 0xF4F5F6, codeBg: 0xF4F5F6,
-        text: 0x1A1E22, muted: 0x7C858E,
-        accent: 0xE09A2B, onAccent: 0x1A1E22, accentDeep: 0xB87514,
-        ok: 0x3E7C74, clay: 0xB87514
-    )
-
-    /// Paper — warm cream stock and sepia ink, for people who want the app to
-    /// look like the notebook it replaced.
-    static let paper = Theme.make(
-        isDark: false,
-        desk: 0xDBD3C3, bg: 0xF3EDE1, surface: 0xFBF7EF, raised: 0xFFFDF8,
-        field: 0xEFE8DA, codeBg: 0xEDE5D5,
-        text: 0x2A2520, muted: 0x7E7465,
-        accent: 0xB05423, onAccent: 0xFBF7EF, accentDeep: 0x8C3F18,
-        ok: 0x546E45, clay: 0x9E6D36
-    )
-
-    /// Harbor — cool blue-grey with a deep teal accent.
-    static let harbor = Theme.make(
-        isDark: false,
-        desk: 0xCFD8DE, bg: 0xE9EEF2, surface: 0xFFFFFF, raised: 0xFFFFFF,
-        field: 0xEDF1F4, codeBg: 0xE6ECF0,
-        text: 0x17242E, muted: 0x6B7E8B,
-        accent: 0x2E7D8F, onAccent: 0xFFFFFF, accentDeep: 0x1C5D6C,
-        ok: 0x3A736C, clay: 0xB5643C
-    )
-
-    /// Blossom — a soft warm white carrying a plum accent.
-    static let blossom = Theme.make(
-        isDark: false,
-        desk: 0xE4DCE0, bg: 0xF6F1F3, surface: 0xFFFFFF, raised: 0xFFFFFF,
-        field: 0xF5EFF2, codeBg: 0xF2EAEE,
-        text: 0x241B21, muted: 0x8A7A83,
-        accent: 0xA8446B, onAccent: 0xFFFFFF, accentDeep: 0x82304F,
-        ok: 0x49735D, clay: 0xB26A4A
-    )
-
-    /// Meadow — fresh ivory and forest-green ink.
-    static let meadow = Theme.make(
-        isDark: false,
-        desk: 0xD7DFCE, bg: 0xF0F4E9, surface: 0xFAFCF6, raised: 0xFFFFFF,
-        field: 0xEAF0E2, codeBg: 0xE7EEDC,
-        text: 0x202A20, muted: 0x63705C,
-        accent: 0x427047, onAccent: 0xFFFFFF, accentDeep: 0x325C37,
-        ok: 0x496E50, clay: 0xA45E32
-    )
-
-    /// Porcelain — a bright blue-white workspace with cobalt details.
-    static let porcelain = Theme.make(
-        isDark: false,
-        desk: 0xD9DFEC, bg: 0xF2F5FC, surface: 0xFFFFFF, raised: 0xFFFFFF,
-        field: 0xEAF0FA, codeBg: 0xE7EDF8,
-        text: 0x202839, muted: 0x657189,
-        accent: 0x365DA8, onAccent: 0xFFFFFF, accentDeep: 0x294B8C,
-        ok: 0x486D60, clay: 0xA65F36
-    )
-
-    /// White Monochrome — white paper, black ink, and neutral grey details.
-    static let whiteMonochrome = Theme.make(
-        isDark: false,
-        desk: 0xDEDEDE, bg: 0xFAFAFA, surface: 0xFFFFFF, raised: 0xFFFFFF,
-        field: 0xF0F0F0, codeBg: 0xECECEC,
-        text: 0x171717, muted: 0x686868,
-        accent: 0x292929, onAccent: 0xFFFFFF, accentDeep: 0x171717,
-        ok: 0x555555, clay: 0x6B6B6B, invMuted: 0xB0B0B0
-    )
-
-    // MARK: - Dark palettes
-
-    /// Night Moss — the original after-hours palette (`Day Log.dc.html`:23).
-    static let dark = Theme.make(
-        isDark: true,
-        desk: 0x0A0C0D, bg: 0x14171A, surface: 0x1B1F22, raised: 0x23282B,
-        field: 0x14171A, codeBg: 0x101314,
-        text: 0xE8E9E6, muted: 0x8A928F,
-        accent: 0x8FB98A, onAccent: 0x14171A, accentDeep: 0xA6CBA1,
-        clay: 0xD08A64,
-        invMuted: 0x5B615E
-    )
-
-    /// Midnight — deep navy with a periwinkle accent.
-    static let midnight = Theme.make(
-        isDark: true,
-        desk: 0x070A12, bg: 0x111726, surface: 0x182032, raised: 0x1F2A3E,
-        field: 0x111726, codeBg: 0x0D1220,
-        text: 0xE3E8F2, muted: 0x8792A8,
-        accent: 0x8CA8F0, onAccent: 0x111726, accentDeep: 0xADC1F7,
-        clay: 0xE09A6B,
-        invMuted: 0x5A6172
-    )
-
-    /// Ember — warm charcoal lit by amber; the night version of Slate Amber.
-    static let ember = Theme.make(
-        isDark: true,
-        desk: 0x0C0907, bg: 0x1A1512, surface: 0x221B17, raised: 0x2B231D,
-        field: 0x1A1512, codeBg: 0x140F0C,
-        text: 0xEDE4DA, muted: 0x9A8B7C,
-        accent: 0xE3A857, onAccent: 0x1A1512, accentDeep: 0xF0C07C,
-        clay: 0xD08A64,
-        invMuted: 0x6A5E53
-    )
-
-    /// Carbon — neutral graphite and ice, the highest-contrast palette here.
-    static let carbon = Theme.make(
-        isDark: true,
-        desk: 0x000000, bg: 0x121212, surface: 0x1B1B1B, raised: 0x242424,
-        field: 0x121212, codeBg: 0x0D0D0D,
-        text: 0xEDEDED, muted: 0x8E8E8E,
-        accent: 0x63C8D8, onAccent: 0x121212, accentDeep: 0x8CDDE9,
-        clay: 0xD79A6A,
-        invMuted: 0x5E5E5E
-    )
-
-    /// Aubergine — a plum-black ground with soft orchid highlights.
-    static let aubergine = Theme.make(
-        isDark: true,
-        desk: 0x100A12, bg: 0x1B1420, surface: 0x251C2B, raised: 0x302537,
-        field: 0x1B1420, codeBg: 0x150F19,
-        text: 0xF0E5F1, muted: 0xAC94B0,
-        accent: 0xD5A0D9, onAccent: 0x1B1420, accentDeep: 0xE5BCE8,
-        clay: 0xDDA078, invMuted: 0x67596B
-    )
-
-    /// Deep Sea — petrol-blue surfaces with a sea-glass accent.
-    static let deepSea = Theme.make(
-        isDark: true,
-        desk: 0x060F12, bg: 0x101F25, surface: 0x172A31, raised: 0x20353D,
-        field: 0x101F25, codeBg: 0x0B181E,
-        text: 0xE1EFF0, muted: 0x91ADB4,
-        accent: 0x78CCBB, onAccent: 0x101F25, accentDeep: 0xA1E1D4,
-        clay: 0xE0A379, invMuted: 0x506870
-    )
-
-    /// Dark Monochrome — black and charcoal surfaces with white highlights.
-    static let darkMonochrome = Theme.make(
-        isDark: true,
-        desk: 0x000000, bg: 0x101010, surface: 0x191919, raised: 0x242424,
-        field: 0x101010, codeBg: 0x0A0A0A,
-        text: 0xF2F2F2, muted: 0xA0A0A0,
-        accent: 0xD6D6D6, onAccent: 0x141414, accentDeep: 0xF5F5F5,
-        clay: 0xB5B5B5, invMuted: 0x565656
-    )
+    static let light = ThemeMode.light.theme
+    static let paper = ThemeMode.paper.theme
+    static let dark = ThemeMode.dark.theme
+    static let midnight = ThemeMode.midnight.theme
 }
 
-/// The palettes a user can pick, in the order Settings lays them out.
-///
-/// The raw values are the on-disk preference, so `light` and `dark` keep their
-/// names from when those were the only two — an existing preference still
-/// resolves after the list grew.
-enum ThemeMode: String, CaseIterable, Identifiable {
-    case light, paper, harbor, blossom, meadow, porcelain, whiteMonochrome
-    case dark, midnight, ember, carbon, aubergine, deepSea, darkMonochrome
+/// The accent, picked separately from the theme. Each has values for light and
+/// dark surfaces that keep labels and links readable.
+enum AccentColor: String, CaseIterable, Identifiable {
+    case blue, indigo, violet, pink, orange, amber, green, teal, graphite
 
     var id: String { rawValue }
+    var label: String { rawValue.capitalized }
 
-    var theme: Theme {
+    /// `fill` is a button, `label` the text on it, and `ink` accented text.
+    typealias Tones = (fill: UInt32, label: UInt32, ink: UInt32)
+
+    var light: Tones {
         switch self {
-        case .light: return .light
-        case .paper: return .paper
-        case .harbor: return .harbor
-        case .blossom: return .blossom
-        case .dark: return .dark
-        case .midnight: return .midnight
-        case .ember: return .ember
-        case .carbon: return .carbon
-        case .meadow: return .meadow
-        case .porcelain: return .porcelain
-        case .aubergine: return .aubergine
-        case .deepSea: return .deepSea
-        case .whiteMonochrome: return .whiteMonochrome
-        case .darkMonochrome: return .darkMonochrome
+        case .blue: (0x2F62C9, 0xFFFFFF, 0x2754B0)
+        case .indigo: (0x4F50C4, 0xFFFFFF, 0x4143A8)
+        case .violet: (0x7446BE, 0xFFFFFF, 0x6239A5)
+        case .pink: (0xB03A70, 0xFFFFFF, 0x972F5E)
+        case .orange: (0xB5501F, 0xFFFFFF, 0x934016)
+        case .amber: (0xE09A2B, 0x1B1E23, 0x85560B)
+        case .green: (0x2C7547, 0xFFFFFF, 0x23623B)
+        case .teal: (0x17727A, 0xFFFFFF, 0x125F66)
+        case .graphite: (0x2B2D31, 0xFFFFFF, 0x1B1E23)
         }
     }
 
-    var label: String {
+    var dark: Tones {
         switch self {
-        case .light: return "Slate Amber"
-        case .paper: return "Paper"
-        case .harbor: return "Harbor"
-        case .blossom: return "Blossom"
-        case .dark: return "Night Moss"
-        case .midnight: return "Midnight"
-        case .ember: return "Ember"
-        case .carbon: return "Carbon"
-        case .meadow: return "Meadow"
-        case .porcelain: return "Porcelain"
-        case .aubergine: return "Aubergine"
-        case .deepSea: return "Deep Sea"
-        case .whiteMonochrome: return "White Monochrome"
-        case .darkMonochrome: return "Dark Monochrome"
+        case .blue: (0x7FA9F5, 0x14161A, 0xA3C2FA)
+        case .indigo: (0x9C9DF2, 0x14161A, 0xB9BAF8)
+        case .violet: (0xB597F0, 0x14161A, 0xCBB5F6)
+        case .pink: (0xE88DB4, 0x14161A, 0xF1ADCA)
+        case .orange: (0xEE9A6B, 0x14161A, 0xF5B591)
+        case .amber: (0xE5AE55, 0x14161A, 0xF0C681)
+        case .green: (0x86C392, 0x14161A, 0xA4D5AD)
+        case .teal: (0x6CC4C4, 0x14161A, 0x93D7D6)
+        case .graphite: (0xD4D6DA, 0x14161A, 0xF0F1F3)
+        }
+    }
+}
+
+/// The themes in the order Settings shows them. Raw values are the stored
+/// preference.
+enum ThemeMode: String, CaseIterable, Identifiable {
+    case light, paper, dark, midnight
+
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
+    var isDark: Bool { self == .dark || self == .midnight }
+
+    /// With the default accent.
+    var theme: Theme { theme(accent: .blue) }
+
+    /// Views read this for every colour, so each combination is built once.
+    func theme(accent: AccentColor) -> Theme { Self.themes[self]![accent]! }
+
+    private static let themes = Dictionary(uniqueKeysWithValues: allCases.map { mode in
+        (mode, Dictionary(uniqueKeysWithValues: AccentColor.allCases.map { ($0, mode.make(accent: $0)) }))
+    })
+
+    private func make(accent: AccentColor) -> Theme {
+        switch self {
+        case .light:
+            .make(isDark: false, desk: 0xDEE0E3, bg: 0xF3F4F6, surface: 0xFFFFFF, raised: 0xFFFFFF, field: 0xF4F5F7, codeBg: 0xF4F5F7,
+                  text: 0x1B1E23, muted: 0x646B75, accent: accent, ok: 0x3A7358, clay: 0xA2481F)
+        case .paper:
+            .make(isDark: false, desk: 0xE0DACE, bg: 0xF4F0E8, surface: 0xFCFAF5, raised: 0xFFFEFB, field: 0xF1ECE2, codeBg: 0xEFE9DD,
+                  text: 0x27231D, muted: 0x6B6254, accent: accent, ok: 0x376E54, clay: 0xA2481F)
+        case .dark:
+            .make(isDark: true, desk: 0x0B0C0E, bg: 0x16171A, surface: 0x1D1F22, raised: 0x26282C, field: 0x16171A, codeBg: 0x111214,
+                  text: 0xEAEBED, muted: 0x9297A0, accent: accent, ok: 0x7CC497, clay: 0xE0876A, invMuted: 0x5B6069)
+        case .midnight:
+            .make(isDark: true, desk: 0x080B14, bg: 0x111624, surface: 0x182031, raised: 0x202A3E, field: 0x111624, codeBg: 0x0C111D,
+                  text: 0xE4E9F2, muted: 0x8E99AE, accent: accent, ok: 0x7CC497, clay: 0xE0876A, invMuted: 0x565F70)
         }
     }
 
-    var isDark: Bool { theme.isDark }
-
-    static var lightModes: [ThemeMode] { allCases.filter { !$0.isDark } }
-    static var darkModes: [ThemeMode] { allCases.filter(\.isDark) }
+    /// Reads a saved preference. Before accents were separate there were
+    /// fourteen fixed themes, so those open as the closest theme and accent.
+    static func restore(theme: String?, accent: String?) -> (theme: ThemeMode, accent: AccentColor)? {
+        guard let theme else { return nil }
+        if let accent = accent.flatMap(AccentColor.init) { return ThemeMode(rawValue: theme).map { ($0, accent) } }
+        return switch theme {
+        case "light": (.light, .amber)
+        case "paper": (.paper, .orange)
+        case "harbor": (.light, .teal)
+        case "blossom": (.light, .pink)
+        case "meadow": (.light, .green)
+        case "porcelain": (.light, .blue)
+        case "whiteMonochrome": (.light, .graphite)
+        case "dark": (.dark, .green)
+        case "midnight": (.midnight, .blue)
+        case "ember": (.dark, .amber)
+        case "carbon": (.dark, .teal)
+        case "aubergine": (.dark, .violet)
+        case "deepSea": (.midnight, .teal)
+        case "darkMonochrome": (.dark, .graphite)
+        default: nil
+        }
+    }
 }
 
 private struct ThemeKey: EnvironmentKey {

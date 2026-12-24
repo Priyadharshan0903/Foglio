@@ -41,7 +41,7 @@ func shortcutTests() {
     Check.suite("Shortcuts — persistence and failed changes") {
         let state = AppState(defaults: defaults)
         Check.equal(state.newNoteShortcut, .newNote, "existing users keep Command Shift N")
-        state.themeMode = .aubergine
+        state.themeMode = .midnight
         var installed: [Shortcut] = []
         state.installNewNoteShortcut = { installed.append($0) }
         Check.expect(state.setNewNoteShortcut(custom), "registers custom shortcut")
@@ -58,7 +58,7 @@ func shortcutTests() {
         Check.expect(state.setNewNoteShortcut(.newNote), "reset restores default")
         Check.expect(state.newNoteShortcutError == nil, "successful reset clears error")
         Check.equal(AppState(defaults: defaults).newNoteShortcut, .newNote, "reset persists")
-        Check.equal(AppState(defaults: defaults).themeMode, .aubergine, "shortcut change preserves other preferences")
+        Check.equal(AppState(defaults: defaults).themeMode, .midnight, "shortcut change preserves other preferences")
         defaults.set(Data("invalid json".utf8), forKey: "newNoteShortcut")
         Check.equal(AppState(defaults: defaults).newNoteShortcut, .newNote, "corrupt preference falls back safely")
         defaults.set(try! JSONEncoder().encode(Shortcut.tasks), forKey: "newNoteShortcut")

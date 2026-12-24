@@ -12,7 +12,7 @@ func taskCompletionTests() {
             defer { try? FileManager.default.removeItem(at: root); defaults.removePersistentDomain(forName: suite) }
             let store = Store(root: root); store.load()
             let state = AppState(defaults: defaults)
-            state.taskLayout = layout; state.themeMode = .ember
+            state.taskLayout = layout; state.themeMode = .dark
             let done = try! store.addStatus(name: "Shipped", category: .done)
             let task = TaskItem(label: "Review the studio launch checklist", meta: "Keep **Markdown** intact.")
             store.addTask(task)

@@ -98,28 +98,38 @@ struct SettingsView: View {
 
     private var appearancePage: some View {
         VStack(spacing: 20) {
-            SettingsCard("Theme", hint: "\(ThemeMode.allCases.count) palettes, applied across your workspace.", theme: theme) {
-                HStack(spacing: 8) {
-                    Circle().fill(theme.accent).frame(width: 8, height: 8)
-                    Text(state.themeMode.label).font(Typo.sans(11.5, .medium)).foregroundStyle(theme.text)
-                    Text("· Active theme").font(Typo.sans(11.5)).foregroundStyle(theme.muted)
-                }
-                themeShelf("Light", ThemeMode.lightModes)
-                themeShelf("Dark", ThemeMode.darkModes)
+            SettingsCard("Theme", theme: theme) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12)], spacing: 12) {
+                    ForEach(ThemeMode.allCases) { themeSwatch($0) }
+                }.accessibilityElement(children: .contain).accessibilityLabel("Theme")
+            }
+            SettingsCard("Accent color", hint: "Used for main actions, links and the current date.", theme: theme) {
+                HStack(spacing: 10) {
+                    ForEach(AccentColor.allCases) { accentSwatch($0) }
+                    Spacer(minLength: 12)
+                    Text(state.accent.label).font(Typo.sans(12)).foregroundStyle(theme.muted)
+                }.accessibilityElement(children: .contain).accessibilityLabel("Accent color")
             }
         }
+        .motion(Motion.fade, value: state.accent)
     }
 
-    private func themeShelf(_ title: String, _ modes: [ThemeMode]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(Typo.sans(11, .medium)).foregroundStyle(theme.muted)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12)], spacing: 12) {
-                ForEach(modes) { themeSwatch($0) }
-            }
-        }
+    private func accentSwatch(_ accent: AccentColor) -> some View {
+        let selected = state.accent == accent
+        let palette = state.themeMode.theme(accent: accent)
+        return Button { state.accent = accent } label: {
+            Circle().fill(palette.accent).frame(width: 24, height: 24)
+                .overlay {
+                    if selected { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(palette.onAccent) }
+                }
+                .padding(4).overlay { Circle().strokeBorder(selected ? palette.accentDeep : .clear, lineWidth: 1.5) }
+                .contentShape(Circle())
+        }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme)).help(accent.label)
+            .accessibilityLabel(accent.label).accessibilityAddTraits(selected ? .isSelected : [])
     }
+
     private func themeSwatch(_ mode: ThemeMode) -> some View {
-        let palette = mode.theme
+        let palette = mode.theme(accent: state.accent)
         let selected = state.themeMode == mode
         return Button { state.themeMode = mode } label: {
             VStack(alignment: .leading, spacing: 10) {
