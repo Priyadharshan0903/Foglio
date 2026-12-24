@@ -1,20 +1,14 @@
-# Build the macOS app and site together. Backend-only pushes do not publish.
+# The public download stays on the original 0.5.0 DMG. A fresh build with
+# the same filename would replace it. Keep the workflow disabled in Actions
+# until a new public release is approved.
 #
 # The app is ad-hoc signed, not Developer ID signed or notarized. That is
 # enough to test the pipeline end to end; macOS will warn on first open.
 name: Deploy website
 
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - 'server/**'
-      - 'contracts/**'
-      - 'infra/**'
-      - 'compose.yaml'
-      - 'compose.dev.yaml'
-      - '.github/workflows/server.yml'
-      - '.github/workflows/infra.yml'
+  # push:
+  #   branches: [main]
   workflow_dispatch:
 
 permissions:

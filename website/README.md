@@ -1,8 +1,6 @@
 # Foglio landing page
 
-A local, buildless landing page with cinematic paper artwork, native app previews, scroll-driven feature transitions, fourteen working theme previews, a local MCP connector showcase, and a real DMG download. Publishing is managed by the repository’s Pages workflow; local edits can be reviewed with the commands below.
-
-The site describes the personal Mac app. The team backend is under development and has no role in serving this site. The native previews show Notes, Tasks and Calendar with Settings at the bottom of the sidebar. Recently deleted lives in Notes and keeps deleted notes recoverable for 10 days.
+The [public landing page](https://priyadharshan0903.github.io/Foglio/) stays on the published **0.5.0** preview for Apple silicon Macs running macOS 14 or later. Its screenshots and copy describe that release. Development previews belong in [docs/images](../docs/images/README.md).
 
 ## Preview
 
@@ -31,8 +29,6 @@ The board drag interaction uses a full-size lifted card preview, a theme-colored
 
 ## Images and motion
 
-The Notes and task editor previews share a formatting toolbar and searchable slash commands. Regenerate both sets of previews after toolbar changes using the [native screenshot guide](../docs/images/README.md). Keep the task editor image dimensions in `index.html` aligned with the 1000 × 684 fixture.
-
 Completed task titles stay struck through in the native board and list. A fresh move into any Done-category status reveals the strike from left to right; reopening removes it, and Reduce Motion applies the final style immediately. Existing connector completion operations drive the same feedback, so no tool changes are needed.
 
 All assets live in [assets](assets/). See [the asset guide](assets/ASSETS.md) for composition, provenance, accessibility, and animation guidance. Full generation prompts are in [prompts.json](assets/prompts.json).
@@ -47,21 +43,23 @@ The theme showcase groups its preview and swatches in one panel. Theme names, de
 
 App previews contain fictional example content from an isolated library, not personal notes or tasks. The calendar is an explicitly labeled HTML illustration of the supported workflow, not a screenshot.
 
-## Update the download
+## Local download preview
 
-From the repository root, `make update-app` builds a fresh DMG, refreshes this website's download/checksum, and replaces `~/Applications/Foglio.app` with a backup. For preparing artifacts without installing, use `make prepare-update`. Agents can follow the model-independent [foglio-install skill](../.agents/skills/foglio-install/SKILL.md), linked from `AGENTS.md`.
+From the repository root, `make update-app` builds a fresh DMG, refreshes the local preview download and checksum, and replaces `~/Applications/Foglio.app` with a backup. For preparing artifacts without installing, use `make prepare-update`. Agents can follow the model-independent [foglio-install skill](../.agents/skills/foglio-install/SKILL.md), linked from `AGENTS.md`.
 
-1. Build the new release with the repository's `scripts/dmg.sh`.
-2. Update `release.json` to match that artifact's version and filename.
-3. Run `npm run build`.
+`npm run build` reads the DMG named in `release.json` from the repository's `build/` directory. It verifies the disk image format, calculates its checksum and copies it to the ignored local preview directories. Local builds can share the public filename and contain different code. Keep them local.
 
-The build checks that the source contains a complete UDIF disk image, copies only that selected release, computes its SHA-256 checksum, and updates version text and download links in the production HTML. Source downloads and production output are ignored by Git. Do not commit the generated DMG copies.
+## Publishing is paused
 
-The current download is **0.5.0**, **Apple silicon**, **macOS 14+**. It is a locally signed preview, not a notarized public release; the page makes this clear in its questions section. This landing page does not change app signing, licensing, or release policy.
+The [Pages workflow](../.github/workflows/pages.yml) is disabled in Actions and its push trigger is commented out. Keep the Pages source set to **GitHub Actions**. Publishing from the root of `main` would replace the existing website independently of this workflow.
 
-## Deploy
+The [published release metadata](https://priyadharshan0903.github.io/Foglio/release.json) identifies the original 0.5.0 DMG by SHA-256.
 
-The [Pages workflow](../.github/workflows/pages.yml) builds the app and DMG on macOS, builds this site around that exact DMG, and publishes `dist/` to GitHub Pages. It runs on pushes to main and skips changes confined to the team backend, contract and infrastructure. It can also be started by hand from the Actions tab. The run fails if the app version and `release.json` disagree, so bump both together. The CI image's Applications shortcut points at `/Applications`. The DMG is ad-hoc signed until a Developer ID is available.
+```text
+e31ca547e84948ea912690c107e4dc2a3b08790d114f758c6399b01f568c4e3c
+```
+
+For a future public release, update the app and website versions together, refresh the approved screenshots, and review the download before re-enabling and manually running the Pages workflow.
 
 ## Build
 
@@ -71,7 +69,7 @@ npm run build
 
 The website needs only Node.js; no npm packages need to be installed. The build prepares the page, assets, DMG, and checksum in `dist/`. Use the local preview to review the page and its interactions.
 
-To regenerate the native screenshots, run from the repository root:
+When preparing a future public release, regenerate the native screenshots from the repository root.
 
 ```sh
 FOGLIO_LANDING_ASSETS=/tmp/foglio-documentation-landing swift run --disable-sandbox FoglioTests

@@ -1,6 +1,10 @@
-# Optional AWS development service
+# AWS development service (paused)
 
-This Terraform scaffold assumes an existing AWS environment. It uses ECS Fargate behind an HTTPS Application Load Balancer. The configuration creates no database, network, domain, registry or credentials. CI checks formatting and validity only.
+Local development uses [Docker Compose](../docs/local-development.md). The Terraform files and validation workflow are saved with a `.disabled` suffix so Terraform and GitHub Actions ignore them.
+
+For a future AWS rollout, restore the original names of `main.tf.disabled`, `.terraform.lock.hcl.disabled` and [the validation workflow](../.github/workflows/infra.yml.disabled) together. Review the inputs and deployment plan below before applying anything.
+
+The configuration assumes an existing AWS environment. It uses ECS Fargate behind an HTTPS Application Load Balancer. It creates no database, network, domain, registry or credentials.
 
 ## Inputs
 

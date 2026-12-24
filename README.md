@@ -43,11 +43,11 @@ make dmg
 
 The DMG is written to `build/Foglio-0.5.0.dmg`. The installer replaces `~/Applications/Foglio.app` and keeps the previous app as a backup. This is a locally signed preview, rather than a notarized public release.
 
-To build, refresh the website download, and replace your installed copy in one command, run `make update-app`. Agents can follow the portable [foglio-install skill](.agents/skills/foglio-install/SKILL.md), also linked in `AGENTS.md`. Its canonical source lives in `.agents/skills`; `.claude/skills` links the same skill for Claude Code. Other agents can read that file or run the Make command directly, regardless of model.
+To build, refresh the local website preview, and replace your installed copy in one command, run `make update-app`. Agents can follow the portable [foglio-install skill](.agents/skills/foglio-install/SKILL.md), also linked in `AGENTS.md`. Its canonical source lives in `.agents/skills`; `.claude/skills` links the same skill for Claude Code. Other agents can read that file or run the Make command directly, regardless of model.
 
 For development, use `make build`, `make app`, or `make test`. The tests run as the `FoglioTests` executable; see [Package.swift](Package.swift) for the Command Line Tools testing limitation.
 
-The [landing page](website/README.md) provides the app preview and downloadable DMG:
+The [public landing page](https://priyadharshan0903.github.io/Foglio/) stays on the published **0.5.0** download. Development builds and screenshots stay separate. To preview the [website](website/README.md) locally with your own DMG, run the following commands.
 
 ```sh
 npm --prefix website run build
@@ -62,7 +62,7 @@ The [team roadmap](docs/roadmap.md) links each GitHub issue to its local impleme
 
 Run `make dev` for team onboarding. In **Settings → Organizations**, create an organization and its first team or join with a code. Use `make dev-invite` to get a local demo code. The sidebar shows the active team and organization. **Connected** confirms membership. Notes and tasks stay in separate local libraries on this Mac.
 
-The [Go service](server/README.md) stores organizations, teams, roles and invitations in PostgreSQL. Foglio Dev uses a device credential in Keychain. Personal works without an account or server. See the [HTTP contract](contracts/openapi.yaml) and [optional AWS scaffold](infra/README.md).
+The [Go service](server/README.md) stores organizations, teams, roles and invitations in PostgreSQL. Foglio Dev uses a device credential in Keychain. Personal works without an account or server. See the [HTTP contract](contracts/openapi.yaml). The [AWS configuration](infra/README.md) is disabled.
 
 ## Editor and task controls
 

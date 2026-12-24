@@ -24,20 +24,16 @@ FOGLIO_SETTINGS_PREVIEWS=/tmp/foglio-documentation-settings \
 swift run --disable-sandbox FoglioTests
 ```
 
-Inspect `deleted-light.png` and `deleted-dark.png` in the landing output for the minimum window size. Copy the curated renders into their README and website locations.
+Inspect `deleted-light.png` and `deleted-dark.png` in the landing output for the minimum window size. Refresh the development README directly. Keep the [public website](../../website/README.md) on the 0.5.0 screenshots until the next public release.
 
 ```sh
-cp /tmp/foglio-documentation-landing/notes-*.png website/assets/originals/app/
-cp /tmp/foglio-documentation-landing/editor-ember.png website/assets/originals/app/
-cp /tmp/foglio-documentation-tasks/board-ember.png website/assets/originals/app/tasks-ember.png
-cp /tmp/foglio-documentation-settings/agents-ember.png website/assets/originals/app/connectors-ember.png
-cp website/assets/originals/app/tasks-ember.png docs/images/tasks-board.png
-cp website/assets/originals/app/notes-ember.png docs/images/notes-editor.png
-cp website/assets/originals/app/editor-ember.png docs/images/task-editor.png
-cp website/assets/originals/app/connectors-ember.png docs/images/agent-connections.png
+cp /tmp/foglio-documentation-tasks/board-ember.png docs/images/tasks-board.png
+cp /tmp/foglio-documentation-landing/notes-ember.png docs/images/notes-editor.png
+cp /tmp/foglio-documentation-landing/editor-ember.png docs/images/task-editor.png
+cp /tmp/foglio-documentation-settings/agents-ember.png docs/images/agent-connections.png
 ```
 
-For the website, convert each source PNG to its matching `website/assets/images/*.webp` with `cwebp -q 92`. Preserve aspect ratios and keep descriptive alt text. The PNGs here are committed so GitHub can display the README without relying on attachment URLs or a running website.
+For a future website release, convert each approved source PNG to its matching `website/assets/images/*.webp` with `cwebp -q 92`. Preserve aspect ratios and keep descriptive alt text. The PNGs here are committed so GitHub can display the README without relying on attachment URLs or a running website.
 
 ## Local development guide
 
