@@ -40,6 +40,7 @@ MainActor.assumeIsolated { exportTests() }
 
 MainActor.assumeIsolated { renderPreviewsIfRequested() }
 MainActor.assumeIsolated { renderTaskPreviewsIfRequested() }
+MainActor.assumeIsolated { renderPagePreviewsIfRequested() }
 MainActor.assumeIsolated { renderSettingsPreviewsIfRequested() }
 MainActor.assumeIsolated { renderLandingAssetsIfRequested() }
 connectorProtocolTests()

@@ -107,6 +107,12 @@ func themeTests() {
                 contrast(t.onAccent, t.accent) >= 4.5,
                 "\(mode.label) button labels read on the accent (\(ratio(t.onAccent, t.accent)))"
             )
+            for mark in Mark.allCases {
+                Check.expect(contrast(mark.color(t), t.page) >= 4 && contrast(mark.color(t), t.card) >= 4,
+                             "\(mode.label) \(mark) mark reads on pages and cards")
+            }
+            Check.expect(contrast(t.text, t.chrome) >= 7 && contrast(t.muted, t.chrome) >= 2.6,
+                         "\(mode.label) sidebar labels read (\(ratio(t.muted, t.chrome)))")
             // `ok` is not just a checkbox fill — it letters COMPLETED TODAY at
             // 11pt (TasksView.swift:592), so it has to carry small text.
             Check.expect(

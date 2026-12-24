@@ -1,9 +1,6 @@
 import SwiftUI
 
-/// The `style-hover="background: var(--accent-soft)"` the design puts on rail
-/// icons and toolbar buttons (Day Log.dc.html:121, :188).
-///
-/// Beyond matching the design, this is what tells you a target is live before
+/// A neutral wash under the pointer. This is what tells you a target is live before
 /// you commit to clicking — without it a correctly-sized hit area still feels
 /// uncertain.
 private struct HoverHighlight: ViewModifier {
@@ -18,7 +15,7 @@ private struct HoverHighlight: ViewModifier {
         content
             .background(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(hovering && active ? theme.accentSoft : .clear)
+                    .fill(hovering && active ? theme.hover : .clear)
             )
             .onHover { hovering = $0 }
     }
