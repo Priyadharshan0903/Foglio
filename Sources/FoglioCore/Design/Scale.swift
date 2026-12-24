@@ -9,8 +9,8 @@ extension Theme {
         case micro = 10, caption = 11, label = 12, body = 13, document = 14, heading = 15, title = 22, display = 26
     }
 
-    enum SymbolSize: CGFloat, CaseIterable {
-        case small = 10, regular = 12, large = 16, hero = 30
+    enum IconSize: CGFloat, CaseIterable {
+        case small = 12, regular = 15, large = 18, hero = 32
     }
 
     /// Heights. Buttons, fields, tabs and menu rows are all `control`.
@@ -27,10 +27,6 @@ extension Theme {
         static let card: CGFloat = 10
         static let panel: CGFloat = 14
         static let pill: CGFloat = 20
-    }
-
-    static func symbol(_ size: SymbolSize = .regular, _ weight: Font.Weight = .regular) -> Font {
-        .system(size: size.rawValue, weight: weight)
     }
 }
 

@@ -44,13 +44,13 @@ struct ThemedDatePicker: View {
     var body: some View {
         Button { isPresented.toggle() } label: {
             HStack(spacing: 7) {
-                Image(systemName: "calendar").font(Theme.symbol(.regular)).frame(width: 15)
+                LucideIcon(.calendar).frame(width: 15)
                     .foregroundStyle(selection == nil ? theme.muted : theme.text)
                 Text(selection.map { dates.string($0, template: "yMMMd") } ?? "No due date")
                     .foregroundStyle(selection == nil ? theme.muted : theme.text)
                     .lineLimit(1)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.down").font(Theme.symbol(.small)).foregroundStyle(theme.muted)
+                LucideIcon(.chevronDown, .small).foregroundStyle(theme.muted)
             }.font(Theme.font(.label, .medium)).padding(.horizontal, 8).frame(height: Theme.Size.row)
                 .background(isPresented ? theme.accentSoft : quiet ? .clear : theme.field, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
                 .hoverHighlight(theme, cornerRadius: Theme.Radius.control, active: !isPresented)
@@ -87,8 +87,8 @@ struct ThemedDateCalendar: View {
                 Text(dates.string(month, template: "yMMMM")).font(Theme.font(.heading, .semibold))
                     .foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
                 Spacer()
-                navigation("Previous month", symbol: "chevron.left", offset: -1)
-                navigation("Next month", symbol: "chevron.right", offset: 1)
+                navigation("Previous month", symbol: .chevronLeft, offset: -1)
+                navigation("Next month", symbol: .chevronRight, offset: 1)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
                 ForEach(0..<7, id: \.self) { index in
@@ -124,13 +124,13 @@ struct ThemedDateCalendar: View {
                 if let value { month = dates.monthStart(value) }
             }
     }
-    private func navigation(_ label: String, symbol: String, offset: Int) -> some View {
+    private func navigation(_ label: String, symbol: Lucide, offset: Int) -> some View {
         Button {
             month = dates.movingMonth(month, by: offset)
             // Arrow-key navigation continues in the newly displayed month.
             focusedDay = month
         } label: {
-            Image(systemName: symbol).font(Theme.symbol(.regular, .medium))
+            LucideIcon(symbol)
                 .foregroundStyle(theme.text).iconButtonFrame()
                 .hoverHighlight(theme, cornerRadius: Theme.Radius.small)
         }.buttonStyle(.flat).modifier(DatePickerFocus(theme: theme)).help(label).accessibilityLabel(label)

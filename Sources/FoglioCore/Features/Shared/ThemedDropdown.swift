@@ -4,13 +4,13 @@ import SwiftUI
 /// the identity of a status, list or related task.
 struct DropdownOption {
     let title: String
-    let symbol: String?
+    let symbol: Lucide?
     let selected: Bool
     let enabled: Bool
     let hint: String?
     let action: () -> Void
 
-    init(_ title: String, _ symbol: String? = nil, selected: Bool = false, enabled: Bool = true,
+    init(_ title: String, _ symbol: Lucide? = nil, selected: Bool = false, enabled: Bool = true,
          hint: String? = nil, action: @escaping () -> Void) {
         self.title = title
         self.symbol = symbol
@@ -34,7 +34,7 @@ struct ThemedDropdown: View {
     let title: String
     let theme: Theme
     var value: String?
-    var symbol: String?
+    var symbol: Lucide?
     var field = false
     var placeholder = false
     var search: String?
@@ -49,13 +49,13 @@ struct ThemedDropdown: View {
         Button { presented.toggle() } label: {
             HStack(spacing: 7) {
                 if let symbol {
-                    Image(systemName: symbol).font(Theme.symbol(.regular)).frame(width: 15)
+                    LucideIcon(symbol).frame(width: 15)
                 }
                 if let value {
                     Text(value).font(Theme.font(.label, .medium)).lineLimit(1)
                         .truncationMode(.tail)
                     if field { Spacer(minLength: 0) }
-                    Image(systemName: "chevron.down").font(Theme.symbol(.small, .medium))
+                    LucideIcon(.chevronDown, .small)
                         .foregroundStyle(theme.muted)
                 }
             }
@@ -93,7 +93,7 @@ struct DropdownPanel: View {
         guard !trimmed.isEmpty else { return options }
         var found = options.filter { $0.title.localizedCaseInsensitiveContains(trimmed) }
         if let add, !found.contains(where: { $0.title.caseInsensitiveCompare(trimmed) == .orderedSame }) {
-            found.append(DropdownOption("Use “\(trimmed)”", "plus") { add(trimmed) })
+            found.append(DropdownOption("Use “\(trimmed)”", .plus) { add(trimmed) })
         }
         return found
     }
@@ -119,7 +119,7 @@ struct DropdownPanel: View {
         VStack(alignment: .leading, spacing: 6) {
             if let search {
                 HStack(spacing: 7) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(theme.muted)
+                    LucideIcon(.search).foregroundStyle(theme.muted)
                     TextField(search, text: $query).textFieldStyle(.plain).focused($searching)
                         .accessibilityLabel(search)
                         .onSubmit { if choices.indices.contains(cursor) { choose(choices[cursor]) } }
@@ -177,12 +177,12 @@ struct DropdownPanel: View {
         Button { choose(option) } label: {
             HStack(spacing: 8) {
                 if let symbol = option.symbol {
-                    Image(systemName: symbol).frame(width: 16).foregroundStyle(option.selected ? theme.accentDeep : theme.muted)
+                    LucideIcon(symbol).frame(width: 16).foregroundStyle(option.selected ? theme.accentDeep : theme.muted)
                 }
                 Text(option.title).lineLimit(1)
                 Spacer(minLength: 4)
-                if let hint = option.hint { Text(hint).font(Theme.font(.caption)).foregroundStyle(theme.muted) }
-                if option.selected { Image(systemName: "checkmark").foregroundStyle(theme.accentDeep) }
+                if let hint = option.hint { ShortcutLabel(hint).font(Theme.font(.caption)).foregroundStyle(theme.muted) }
+                if option.selected { LucideIcon(.check).foregroundStyle(theme.accentDeep) }
             }.padding(.horizontal, 8).frame(height: Theme.Size.control)
                 .background(cursor == index && option.enabled ? theme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.small))
         }.buttonStyle(.flat).disabled(!option.enabled).opacity(option.enabled ? 1 : 0.5)

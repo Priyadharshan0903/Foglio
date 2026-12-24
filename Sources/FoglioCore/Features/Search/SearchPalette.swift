@@ -54,7 +54,7 @@ private struct SearchPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").foregroundStyle(theme.muted)
+                LucideIcon(.search).foregroundStyle(theme.muted)
                 TextField("Search", text: $query, prompt: Text("Search or type a new task").foregroundStyle(theme.muted))
                     .textFieldStyle(.plain).focused($focused)
                     .onSubmit(chooseCurrent)
@@ -100,13 +100,14 @@ private struct SearchPanel: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 switch result.mark {
-                case .symbol(let name): Image(systemName: name).font(Theme.symbol(.regular)).foregroundStyle(theme.muted).frame(width: 16)
+                case .symbol(let name): LucideIcon(name).foregroundStyle(theme.muted).frame(width: 16)
                 case .status(let status): StatusMark(status: status)
                 }
                 Text(result.title).font(Theme.font(.body)).foregroundStyle(theme.text).lineLimit(1)
                 Spacer(minLength: 12)
-                Text(result.shortcut.isEmpty ? result.detail : result.shortcut)
-                    .font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted).lineLimit(1)
+                Group {
+                    if result.shortcut.isEmpty { Text(result.detail).lineLimit(1) } else { ShortcutLabel(result.shortcut) }
+                }.font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted)
             }
             .padding(.horizontal, 10).frame(height: Theme.Size.row)
             .background(active ? theme.selected : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.control))

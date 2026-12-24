@@ -79,8 +79,8 @@ struct RichEditorToolbar: View {
                 proseTools
             }
             separator
-            tool("arrow.uturn.backward", help: "Undo (⌘Z)", enabled: controller.canUndo) { controller.undo() }
-            tool("arrow.uturn.forward", help: "Redo (⌘⇧Z)", enabled: controller.canRedo) { controller.redo() }
+            tool(.undo, help: "Undo (⌘Z)", enabled: controller.canUndo) { controller.undo() }
+            tool(.redo, help: "Redo (⇧⌘Z)", enabled: controller.canRedo) { controller.redo() }
         }
         .padding(.horizontal, 24).padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -123,41 +123,41 @@ struct RichEditorToolbar: View {
     @ViewBuilder private var proseTools: some View {
         let table = controller.selectedStyle == .table
         if table {
-            ThemedDropdown(title: "Edit table", theme: theme, value: "Table", symbol: "tablecells", options: [
-                DropdownOption("Add row", "plus") { controller.textView?.editTable(.addRow) },
-                DropdownOption("Add column", "plus") { controller.textView?.editTable(.addColumn) },
-                DropdownOption("Delete row", "minus", enabled: controller.canDeleteTableRow) { controller.textView?.editTable(.deleteRow) },
-                DropdownOption("Delete column", "minus", enabled: controller.canDeleteTableColumn) { controller.textView?.editTable(.deleteColumn) },
-                DropdownOption("Convert to text", "text.alignleft") { controller.textView?.editTable(.remove) }
+            ThemedDropdown(title: "Edit table", theme: theme, value: "Table", symbol: .table, options: [
+                DropdownOption("Add row", .plus) { controller.textView?.editTable(.addRow) },
+                DropdownOption("Add column", .plus) { controller.textView?.editTable(.addColumn) },
+                DropdownOption("Delete row", .minus, enabled: controller.canDeleteTableRow) { controller.textView?.editTable(.deleteRow) },
+                DropdownOption("Delete column", .minus, enabled: controller.canDeleteTableColumn) { controller.textView?.editTable(.deleteColumn) },
+                DropdownOption("Convert to text", .alignLeft) { controller.textView?.editTable(.remove) }
             ])
         } else {
-            ThemedDropdown(title: "Text style", theme: theme, value: styleLabel, symbol: "textformat",
+            ThemedDropdown(title: "Text style", theme: theme, value: styleLabel, symbol: .type,
                            options: commands([.body, .heading1, .heading2, .heading3, .heading4, .quote]))
         }
         separator
         InlineFormatBar(controller: controller, theme: theme)
         separator
         if !table {
-            ThemedDropdown(title: "Lists", theme: theme, symbol: "list.bullet",
+            ThemedDropdown(title: "Lists", theme: theme, symbol: .list,
                            options: commands([.bullet, .numbered, .checklist]) + [
-                DropdownOption("Toggle checkmark", "checkmark.circle", enabled: controller.selectedStyle == .checklist,
+                DropdownOption("Toggle checkmark", .circleCheck, enabled: controller.selectedStyle == .checklist,
                                hint: "⌘↩") { controller.toggleChecklist() },
-                DropdownOption("Remove list", "minus", enabled: [.bullet, .numbered, .checklist].contains(controller.selectedStyle)) {
+                DropdownOption("Remove list", .minus, enabled: [.bullet, .numbered, .checklist].contains(controller.selectedStyle)) {
                     controller.format(.body)
                 }
             ])
-            tool("checklist", help: "Checklist (⌘⇧7)") { controller.insert(.checklist) }
-            tool("terminal", help: "Code block (⌘⇧\\)") { controller.insert(.codeBlock) }
+            tool(.listChecks, help: "Checklist (⇧⌘7)") { controller.insert(.checklist) }
+            tool(.terminal, help: "Code block (⇧⌘\\)") { controller.insert(.codeBlock) }
         }
-        tool("paperclip", help: "Attach a file or image (⌘⇧U)") { controller.insert(.attachment) }
-        ThemedDropdown(title: "Insert", theme: theme, symbol: "plus.circle",
+        tool(.paperclip, help: "Attach a file or image (⇧⌘U)") { controller.insert(.attachment) }
+        ThemedDropdown(title: "Insert", theme: theme, symbol: .circlePlus,
                        options: commands(table ? [.date, .attachment, .emoji, .copyMarkdown]
                                          : [.quote, .codeBlock, .divider, .table, .date, .attachment, .emoji, .copyMarkdown]))
     }
 
     @ViewBuilder private var codeTools: some View {
         ThemedDropdown(title: "Code language", theme: theme, value: CodeBlock.label(controller.codeLanguage),
-                       symbol: "terminal", search: "Find a language",
+                       symbol: .terminal, search: "Find a language",
                        options: CodeBlock.languages.map { language in
             DropdownOption(CodeBlock.label(language), selected: language == controller.codeLanguage) {
                 controller.textView?.setCodeLanguage(language)
@@ -169,7 +169,7 @@ struct RichEditorToolbar: View {
             NSPasteboard.general.clearContents()
             copied = NSPasteboard.general.setString(text, forType: .string)
         } label: {
-            Label(copied ? "Copied" : "Copy code", systemImage: copied ? "checkmark" : "doc.on.doc")
+            Label(copied ? "Copied" : "Copy code", icon: copied ? .check : .copy)
                 .frame(width: 90, height: Theme.Size.control).hoverHighlight(theme, cornerRadius: Theme.Radius.small)
         }.buttonStyle(.flat).font(Theme.font(.label)).foregroundStyle(theme.text)
             .task(id: copied) {
@@ -178,7 +178,7 @@ struct RichEditorToolbar: View {
                 if !Task.isCancelled { copied = false }
             }.onDisappear { copied = false }
         Button { controller.textView?.leaveCodeBlock() } label: {
-            Label("Exit code", systemImage: "arrow.turn.down.right")
+            Label("Exit code", icon: .cornerDownRight)
                 .padding(.horizontal, 7).frame(height: Theme.Size.control).hoverHighlight(theme, cornerRadius: Theme.Radius.small)
         }.buttonStyle(.flat).font(Theme.font(.label)).foregroundStyle(theme.text)
     }
@@ -197,9 +197,9 @@ struct RichEditorToolbar: View {
         controller.link(label: linkLabel, url: linkURL)
         controller.linkRequested = false
     }
-    private func tool(_ symbol: String, help: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
+    private func tool(_ symbol: Lucide, help: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(Theme.symbol(.regular))
+            LucideIcon(symbol)
                 .foregroundStyle(enabled ? theme.text : theme.muted.opacity(0.5))
                 .iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small, active: enabled)
         }.buttonStyle(.flat).help(help).accessibilityLabel(help).disabled(!enabled)
@@ -214,7 +214,7 @@ struct InlineFormatBar: View {
             ForEach(InlineFormat.allCases, id: \.self) { format in
                 let active = controller.selectedFormats.contains(format)
                 Button { controller.toggle(format) } label: {
-                    Image(systemName: format.symbol).font(Theme.symbol(.regular))
+                    LucideIcon(format.symbol)
                         .foregroundStyle(active ? theme.accentDeep : theme.text)
                         .iconButtonFrame().background(active ? theme.accentSoft : .clear)
                         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small)).hoverHighlight(theme, cornerRadius: Theme.Radius.small, active: !active)
@@ -222,7 +222,7 @@ struct InlineFormatBar: View {
                     .accessibilityAddTraits(active ? .isSelected : [])
             }
             Button { controller.linkRequested = true } label: {
-                Image(systemName: "link").font(Theme.symbol(.regular)).foregroundStyle(theme.text)
+                LucideIcon(.link).foregroundStyle(theme.text)
                     .iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small)
             }.buttonStyle(.flat).help("Link (⌘K)").accessibilityLabel("Insert link")
         }
@@ -247,23 +247,23 @@ private extension EditorCommand {
     }
 
     func option(selected: Bool = false, action: @escaping () -> Void) -> DropdownOption {
-        let symbol: String
+        let symbol: Lucide
         var hint: String?
         switch self {
-        case .body: symbol = "text.alignleft"
-        case .heading1, .heading2, .heading3, .heading4: symbol = "textformat.size"
-        case .bullet: symbol = "list.bullet"; hint = "⇧⌘8"
-        case .numbered: symbol = "list.number"; hint = "⇧⌘9"
-        case .checklist: symbol = "checklist"; hint = "⇧⌘7"
-        case .quote: symbol = "text.quote"
-        case .codeBlock: symbol = "terminal"; hint = "⇧⌘\\"
-        case .divider: symbol = "minus"
-        case .table: symbol = "tablecells"
-        case .link: symbol = "link"; hint = "⌘K"
-        case .date: symbol = "calendar"
-        case .attachment: symbol = "paperclip"; hint = "⇧⌘U"
-        case .emoji: symbol = "face.smiling"
-        case .copyMarkdown: symbol = "doc.on.doc"
+        case .body: symbol = .alignLeft
+        case .heading1, .heading2, .heading3, .heading4: symbol = .heading
+        case .bullet: symbol = .list; hint = "⇧⌘8"
+        case .numbered: symbol = .listOrdered; hint = "⇧⌘9"
+        case .checklist: symbol = .listChecks; hint = "⇧⌘7"
+        case .quote: symbol = .quote
+        case .codeBlock: symbol = .terminal; hint = "⇧⌘\\"
+        case .divider: symbol = .minus
+        case .table: symbol = .table
+        case .link: symbol = .link; hint = "⌘K"
+        case .date: symbol = .calendar
+        case .attachment: symbol = .paperclip; hint = "⇧⌘U"
+        case .emoji: symbol = .smile
+        case .copyMarkdown: symbol = .copy
         }
         return DropdownOption(label, symbol, selected: selected, hint: hint, action: action)
     }

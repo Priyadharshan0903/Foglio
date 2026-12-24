@@ -72,7 +72,7 @@ struct TodayView: View {
                     .font(Theme.font(.body)).foregroundStyle(theme.muted).lineLimit(1)
                 HStack(spacing: 8) {
                     if let url = event.joinURL {
-                        Button { NSWorkspace.shared.open(url) } label: { Label("Join", systemImage: "video") }
+                        Button { NSWorkspace.shared.open(url) } label: { Label("Join", icon: .video) }
                             .buttonStyle(.primaryAction)
                     }
                     Button("Take notes") { state.takeNotes(on: event, in: store) }.buttonStyle(.secondaryAction)
@@ -89,7 +89,7 @@ struct TodayView: View {
     private func focus(_ summary: TodaySummary) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             title("Focus", count: summary.focus.count) {
-                Button { state.createTask(in: store) } label: { Label("New task", systemImage: "plus") }
+                Button { state.createTask(in: store) } label: { Label("New task", icon: .plus) }
                     .buttonStyle(.secondaryAction)
             }
             if summary.focus.isEmpty {

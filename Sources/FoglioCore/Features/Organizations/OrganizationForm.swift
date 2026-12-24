@@ -116,7 +116,7 @@ struct WorkspaceNotice: View {
     let message: String
     @Environment(\.theme) private var theme
     var body: some View {
-        Label(message, systemImage: "exclamationmark.circle")
+        Label(message, icon: .circleAlert)
             .font(Theme.font(.label)).foregroundStyle(theme.text)
             .fixedSize(horizontal: false, vertical: true)
     }

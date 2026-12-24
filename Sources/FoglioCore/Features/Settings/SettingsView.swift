@@ -61,7 +61,7 @@ struct SettingsView: View {
                 let selected = pane == item
                 Button { pane = item } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: item.symbol).font(Theme.symbol(.regular)).frame(width: 18)
+                        LucideIcon(item.symbol).frame(width: 18)
                         Text(item.title).font(Theme.font(.label, selected ? .semibold : .regular))
                         Spacer(minLength: 0)
                     }.foregroundStyle(selected ? theme.accentDeep : theme.muted)
@@ -74,7 +74,7 @@ struct SettingsView: View {
             }
             Spacer()
             HStack(spacing: 8) {
-                Image(systemName: "checkmark.circle").foregroundStyle(theme.accentDeep)
+                LucideIcon(.circleCheck).foregroundStyle(theme.accentDeep)
                 Text("Preferences save automatically").font(Theme.font(.micro)).foregroundStyle(theme.muted)
             }.padding(12).padding(.bottom, 10)
         }.padding(.horizontal, 12).frame(width: 208).frame(maxHeight: .infinity)
@@ -120,7 +120,7 @@ struct SettingsView: View {
         return Button { state.accent = accent } label: {
             Circle().fill(palette.accent).frame(width: 24, height: 24)
                 .overlay {
-                    if selected { Image(systemName: "checkmark").font(Theme.symbol(.small, .bold)).foregroundStyle(palette.onAccent) }
+                    if selected { LucideIcon(.check, .small).foregroundStyle(palette.onAccent) }
                 }
                 .padding(4).overlay { Circle().strokeBorder(selected ? palette.accentDeep : .clear, lineWidth: 1.5) }
                 .contentShape(Circle())
@@ -153,7 +153,7 @@ struct SettingsView: View {
                 HStack {
                     Text(mode.label).font(Theme.font(.caption, selected ? .semibold : .regular)).lineLimit(1)
                     Spacer(minLength: 2)
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(theme.accentDeep)
+                    LucideIcon(.circleCheck).foregroundStyle(theme.accentDeep)
                         .opacity(selected ? 1 : 0)
                 }.foregroundStyle(theme.text)
             }.padding(9).background(selected ? theme.accentSoft.opacity(0.6) : theme.field)
@@ -209,7 +209,7 @@ struct SettingsView: View {
                 separator
                 agentSetupRow("Claude Desktop", hint: "Add the configuration to your desktop MCP settings.", button: "Copy Claude Desktop config", value: AgentConnectorSetup.claudeConfiguration)
             }
-            Label("Connections stay on this Mac. Calendar changes need a writable macOS calendar; calendar URLs and .ics files support reading.", systemImage: "lock")
+            Label("Connections stay on this Mac. Calendar changes need a writable macOS calendar; calendar URLs and .ics files support reading.", icon: .lock)
                 .font(Theme.font(.label)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -219,8 +219,8 @@ struct SettingsView: View {
             let copied = copiedSetup == button
             Button { copyAgentSetup(button, value) } label: {
                 ZStack {
-                    Label("Copy setup", systemImage: "doc.on.doc").opacity(copied ? 0 : 1)
-                    Label("Copied", systemImage: "checkmark").opacity(copied ? 1 : 0)
+                    Label("Copy setup", icon: .copy).opacity(copied ? 0 : 1)
+                    Label("Copied", icon: .check).opacity(copied ? 1 : 0)
                 }
             }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme))
                 .font(Theme.font(.label, .medium)).foregroundStyle(theme.accentDeep)
@@ -242,15 +242,15 @@ struct SettingsView: View {
                 separator
                 Text(store.root.path).font(Theme.code(.micro)).foregroundStyle(theme.muted)
                     .textSelection(.enabled).lineLimit(3).help(store.root.path)
-                actionButton("Show in Finder", symbol: "folder") { NSWorkspace.shared.open(store.root) }
+                actionButton("Show in Finder", symbol: .folder) { NSWorkspace.shared.open(store.root) }
             }
             SettingsCard("Export & import", hint: "Keep a portable copy of your workspace.", theme: theme) {
                 SettingsRow("Export library", hint: "Save readable Markdown files and a complete Foglio archive, including attachments.", theme: theme) {
-                    actionButton("Export…", symbol: "square.and.arrow.up", primary: true, action: exportBundle)
+                    actionButton("Export…", symbol: .upload, primary: true, action: exportBundle)
                 }
                 separator
                 SettingsRow("Import library", hint: "Restore a Foglio archive. This replaces your current library, so export a backup first.", theme: theme) {
-                    actionButton("Import…", symbol: "square.and.arrow.down", action: importBundle)
+                    actionButton("Import…", symbol: .download, action: importBundle)
                 }
                 if let exportStatus {
                     Text(exportStatus).font(Theme.font(.label)).foregroundStyle(theme.text)
@@ -274,7 +274,7 @@ struct SettingsView: View {
                     Button {
                         recordingShortcut.toggle()
                     } label: {
-                        Text(recordingShortcut ? "Press shortcut…" : state.newNoteShortcut.display)
+                        ShortcutLabel(recordingShortcut ? "Press shortcut…" : state.newNoteShortcut.display)
                             .font(Theme.code(.caption)).foregroundStyle(theme.accentDeep)
                             .padding(.horizontal, 12).padding(.vertical, 9)
                             .background(recordingShortcut ? theme.accentSoft : theme.field)
@@ -294,16 +294,16 @@ struct SettingsView: View {
                     Text(error).font(Theme.font(.label)).foregroundStyle(theme.clay)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Button("Reset to ⇧⌘N") {
+                Button {
                     recordingShortcut = false
                     state.setNewNoteShortcut(.newNote)
-                }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme))
+                } label: { HStack(spacing: 4) { Text("Reset to"); ShortcutLabel("⇧⌘N") } }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme))
                     .font(Theme.font(.label)).foregroundStyle(theme.accentDeep)
             }
             shortcutCard("From anywhere", rows: [
                 ("New note", state.newNoteShortcut.display),
-                ("Open Quick notes", "⌘⇧Space"),
-                ("Open tasks", "⌘⇧T")
+                ("Open Quick notes", "⇧⌘Space"),
+                ("Open tasks", "⇧⌘T")
             ])
             shortcutCard("In Foglio", rows: [
                 ("New note", "⌘N"),
@@ -313,7 +313,7 @@ struct SettingsView: View {
                 ("Show or hide the sidebar", "⌃⌘S"),
                 ("Insert link while writing a note", "⌘K"),
                 ("Open settings", "⌘,"),
-                ("Save task changes", "⌘⇧Return"),
+                ("Save task changes", "⇧⌘Return"),
                 ("Minimize window", "⌘M"),
                 ("Cancel or close the window", "Esc")
             ])
@@ -326,7 +326,7 @@ struct SettingsView: View {
                     HStack(spacing: 20) {
                         Text(row.0).font(Theme.font(.label)).foregroundStyle(theme.text)
                         Spacer()
-                        Text(row.1).font(Theme.code(.caption)).foregroundStyle(theme.accentDeep)
+                        ShortcutLabel(row.1).font(Theme.code(.caption)).foregroundStyle(theme.accentDeep)
                             .padding(.horizontal, 10).padding(.vertical, 6).background(theme.field)
                             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
                     }.padding(.vertical, 10)
@@ -337,8 +337,8 @@ struct SettingsView: View {
     }
 
     private var separator: some View { Rectangle().fill(theme.lineSoft).frame(height: 1) }
-    private func actionButton(_ title: String, symbol: String, primary: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Label(title, systemImage: symbol).font(Theme.font(.label, .medium))
+    private func actionButton(_ title: String, symbol: Lucide, primary: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Label(title, icon: symbol).font(Theme.font(.label, .medium))
                 .foregroundStyle(primary ? theme.onAccent : theme.text)
                 .padding(.horizontal, 12).padding(.vertical, 8).background(primary ? theme.accent : theme.field)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control))

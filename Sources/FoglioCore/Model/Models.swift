@@ -261,5 +261,5 @@ enum TaskPriority: Int, Codable, CaseIterable, Identifiable {
     case none = 0, urgent, high, normal, low
     var id: Int { rawValue }
     var label: String { ["No priority", "Urgent", "High", "Normal", "Low"][rawValue] }
-    var symbol: String { self == .urgent ? "exclamationmark.circle" : self == .none ? "minus" : "chart.bar" }
+    var symbol: Lucide { [.minus, .squareAlert, .signalHigh, .signalMedium, .signalLow][rawValue] }
 }

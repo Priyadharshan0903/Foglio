@@ -70,14 +70,14 @@ struct WorkspaceWelcome: View {
                         .font(Theme.font(.body)).foregroundStyle(theme.muted)
                 }
                 VStack(spacing: 0) {
-                    choice("Continue in Personal", "Keep your own notes, tasks and calendar on this Mac.", "person", session.usePersonal)
+                    choice("Continue in Personal", "Keep your own notes, tasks and calendar on this Mac.", .user, session.usePersonal)
                     Divider().overlay(theme.line)
-                    choice("Create an organization", "Set up your first team and invite people.", "building.2") {
+                    choice("Create an organization", "Set up your first team and invite people.", .building) {
                         session.message = nil
                         self.form = .create
                     }
                     Divider().overlay(theme.line)
-                    choice("Join an organization", "Enter an invite code from a team owner or admin.", "person.2") {
+                    choice("Join an organization", "Enter an invite code from a team owner or admin.", .users) {
                         session.message = nil
                         self.form = .join
                     }
@@ -99,17 +99,17 @@ struct WorkspaceWelcome: View {
         .background(theme.bg).tint(theme.accentDeep)
     }
 
-    private func choice(_ title: String, _ hint: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
+    private func choice(_ title: String, _ hint: String, _ symbol: Lucide, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 15) {
-                Image(systemName: symbol).font(Theme.symbol(.large, .medium)).foregroundStyle(theme.accentDeep)
+                LucideIcon(symbol, .large).foregroundStyle(theme.accentDeep)
                     .frame(width: 38, height: 38).background(theme.accentSoft, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(Theme.font(.heading, .semibold)).foregroundStyle(theme.text)
                     Text(hint).font(Theme.font(.label)).foregroundStyle(theme.muted)
                 }
                 Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(theme.muted)
+                LucideIcon(.chevronRight).foregroundStyle(theme.muted)
             }.padding(16).hoverHighlight(theme)
         }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme)).disabled(session.busy)
     }
@@ -124,13 +124,13 @@ struct WorkspaceSwitcher: View {
     var body: some View {
         Menu {
             Button { session.usePersonal() } label: {
-                Label("Personal", systemImage: session.activeTeam == nil ? "checkmark" : "person")
+                Label("Personal", icon: session.activeTeam == nil ? .check : .user)
             }
             ForEach(session.organizations) { org in
                 SwiftUI.Section(org.name) {
                     ForEach(org.teams) { team in
                         Button { Task { await session.perform(.list, selecting: team.id) } } label: {
-                            Label("\(team.name) · \(team.ticketKey)", systemImage: session.activeTeam == team ? "checkmark" : "person.2")
+                            Label("\(team.name) · \(team.ticketKey)", icon: session.activeTeam == team ? .check : .users)
                         }
                     }
                 }
@@ -141,7 +141,7 @@ struct WorkspaceSwitcher: View {
             HStack(spacing: 9) {
                 Group {
                     if let team = session.activeTeam { Text(team.name.prefix(1).uppercased()).font(Theme.font(.caption, .semibold)) }
-                    else { Image(systemName: "person.fill").font(Theme.symbol(.small)) }
+                    else { LucideIcon(.user, .small) }
                 }
                 .foregroundStyle(theme.text).frame(width: 24, height: 24)
                 .background(theme.selected, in: RoundedRectangle(cornerRadius: Theme.Radius.control)).accessibilityHidden(true)
@@ -150,7 +150,7 @@ struct WorkspaceSwitcher: View {
                     Text(subtitle).font(Theme.font(.caption)).foregroundStyle(theme.muted)
                 }.lineLimit(1)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.up.chevron.down").font(Theme.symbol(.small)).foregroundStyle(theme.muted)
+                LucideIcon(.chevronsUpDown, .small).foregroundStyle(theme.muted)
             }.padding(.horizontal, 9).padding(.vertical, 7)
                 .hoverHighlight(theme, cornerRadius: Theme.Radius.control)
         }

@@ -131,7 +131,7 @@ struct BlockView: View {
                     RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous)
                         .strokeBorder(checked ? theme.ok : theme.muted, lineWidth: 1.5)
                     if checked {
-                        Text("✓").font(Theme.symbol(.small, .bold)).foregroundStyle(theme.bg)
+                        LucideIcon(.check, .small).foregroundStyle(theme.bg)
                     }
                 }
                 .frame(width: 16, height: 16)

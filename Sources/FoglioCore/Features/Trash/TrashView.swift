@@ -29,7 +29,7 @@ struct TrashView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Button { state.showingDeletedNotes = false } label: {
-                    Label("Back to Notes", systemImage: "chevron.left")
+                    Label("Back to Notes", icon: .chevronLeft)
                         .font(Theme.font(.label, .medium))
                         .foregroundStyle(theme.accentDeep)
                         .padding(6)
@@ -91,7 +91,7 @@ struct TrashView: View {
             if query.isEmpty && !visible.isEmpty {
                 Button { confirmingEmpty = true } label: {
                     HStack(spacing: 5) {
-                        IconView(icon: .trash, size: 12, lineWidth: 1.6)
+                        LucideIcon(.trash, .small)
                         Text("Delete All…").font(Theme.font(.label))
                     }
                     .foregroundStyle(theme.clay)
