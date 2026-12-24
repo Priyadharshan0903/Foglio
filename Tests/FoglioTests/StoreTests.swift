@@ -9,7 +9,7 @@ func storeTests() {
         let store = Store(root: root)
         store.load()
         Check.equal(store.notes.map(\.title), ["Welcome to Foglio"], "first launch shows a short welcome note")
-        Check.expect(store.tasks.isEmpty && store.log.isEmpty && store.milestones.isEmpty, "personal work starts empty")
+        Check.expect(store.tasks.isEmpty, "personal work starts empty")
         Check.equal(store.folders, [.scratch], "one folder is enough to start")
         Check.equal(store.lanes, [Lane("To do")], "tasks start with one clearly named list")
         store.trashNotes(ids: store.notes.map(\.id))
@@ -19,7 +19,7 @@ func storeTests() {
         reopened.replaceAll(with: Archive())
         let empty = Store(root: root)
         empty.load()
-        Check.expect(empty.notes.isEmpty && empty.tasks.isEmpty && empty.milestones.isEmpty,
+        Check.expect(empty.notes.isEmpty && empty.tasks.isEmpty,
                      "importing an empty library stays empty after relaunch")
     }
 
@@ -100,7 +100,6 @@ func storeTests() {
         let store = exampleStore(at: root)
 
         Check.equal(store.notes.count, 4, "seeds four notes")
-        Check.equal(store.milestones.count, 3, "seeds three milestones")
         Check.expect(store.tasks.contains { $0.done }, "seeds one completed task")
 
         // A second Store over the same directory must see the same data.
@@ -150,7 +149,7 @@ func storeTests() {
         Check.equal(store.notes.count, countBeforeQuickNote + 1, "asking again doesn't create a second note")
     }
 
-    Check.suite("Store — tasks and log") {
+    Check.suite("Store — task persistence") {
         let root = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("foglio-test-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -167,16 +166,14 @@ func storeTests() {
         Check.equal(moved?.lane, .delegate, "task moves lane")
         Check.equal(moved?.meta, "Follow up", "moving to delegate fills in the follow-up meta")
 
-        let logBefore = store.todaysLog.count
-        store.setDone(taskId: task.id, done: true, autoLog: true)
-        Check.equal(store.todaysLog.count, logBefore + 1, "completing with autoLog writes a log entry")
-        Check.equal(store.todaysLog.last?.kind, .task, "the entry is a task entry")
-
-        let logAfter = store.todaysLog.count
-        let other = TaskItem(label: "Quiet one")
-        store.addTask(other)
-        store.setDone(taskId: other.id, done: true, autoLog: false)
-        Check.equal(store.todaysLog.count, logAfter, "autoLog off writes nothing")
+        store.setDone(taskId: task.id, done: true)
+        let reopened = Store(root: root)
+        reopened.load()
+        Check.expect(reopened.tasks.first { $0.id == task.id }?.completedAt != nil, "completion persists")
+        for name in ["log.json", "milestones.json"] {
+            Check.expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent(name).path),
+                         "a new library never creates \(name)")
+        }
     }
 
     Check.suite("Store — pin targets") {
@@ -187,7 +184,6 @@ func storeTests() {
         let store = exampleStore(at: root)
 
         let targets = store.pinTargets
-        Check.expect(targets.contains("Kubernetes, to CKA"), "milestones are pin targets")
         Check.expect(
             targets.contains("Finish Kubernetes operator chapter"),
             "incomplete tasks are pin targets"

@@ -2,6 +2,8 @@
 
 Foglio includes a local MCP stdio server for Codex, Claude Code, and Claude Desktop. The helper forwards requests to the running app through a private Unix socket. The app uses its live Store, Markdown editor data, and selected calendar source; the helper never writes your library files independently. No HTTP port, API key, hosted service, or npm dependency is needed.
 
+Foglio Dev uses a separate agent socket. Its connector always serves the Personal library and calendar, even when a team is selected. Organization membership, invite codes and team libraries are outside connector access.
+
 ## Start using it
 
 1. Install or open the updated **Foglio 0.5.0** app.
@@ -60,7 +62,7 @@ Every saved task has an immutable ticket ID such as **FOG-42**, independent of i
 
 Set `parent_id` to a UUID or ticket ID to make a subtask; an empty string removes its parent. Set `blocked_by` to an array of task UUIDs/ticket IDs; `[]` clears dependencies. Missing tasks, self-links, and circular parent/dependency chains are rejected. Responses include `parent_id`, `subtask_ids`, `blocked_by`, and a computed `is_blocked`. Completing a blocker clears that indicator; it does not automatically move the dependent task. A task's revision covers its own stored fields, so changes to children/blockers require a fresh read to see computed relation state.
 
-`task_move` can change list and/or any custom status, and can rearrange cards within a status. Completing a task uses the app's existing activity-log preference.
+`task_move` can change list and/or any custom status, and can rearrange cards within a status. Moving a task into a Done category sets `completed_at`. Reopening it clears the timestamp.
 
 ### Rearrange tasks
 
@@ -84,7 +86,7 @@ Example requests:
 {"name":"calendar_events","arguments":{"start":"2026-10-10T00:00:00+05:30","end":"2026-10-17T00:00:00+05:30"}}
 ```
 
-For edits and moves, read the item first and pass its exact `revision` back with its `id`. A newer human or agent change produces `conflict`; get the item again and merge your intended edit into its latest content. Task mutations return `resource_busy` while that task's editor is open, protecting its unsaved draft. Names and titles must be non-empty single-line values. List tools accept `limit` (1–200, default 50) and `offset`, and return `next_offset` or null. Notes lists include summaries; use `note_get` for the full document. Trash is excluded.
+For edits and moves, read the item first and pass its exact `revision` back with its `id`. A newer human or agent change produces `conflict`; get the item again and merge your intended edit into its latest content. Task mutations return `resource_busy` while that task's editor is open, protecting its unsaved draft. Names and titles must be non-empty single-line values. List tools accept `limit` (1–200, default 50) and `offset`, and return `next_offset` or null. Notes lists include summaries; use `note_get` for the full document. Notes in Recently deleted are excluded.
 
 Calendar queries use the configured source and leave the app's visible week unchanged. Times are ISO 8601 with a timezone; queries are limited to 92 days. For feed/file events outside the visible week, pass a `date` from `calendar_events` to event-get or meeting tools. Feed credentials and imported file paths are not returned.
 

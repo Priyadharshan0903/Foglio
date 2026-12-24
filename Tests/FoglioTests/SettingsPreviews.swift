@@ -29,18 +29,55 @@ func renderSettingsPreviewsIfRequested() {
         }
         window.close()
     }
+    #if FOGLIO_DEV
+    let api = FixtureWorkspaceAPI()
+    let session = WorkspaceSession(state: state, personal: store, defaults: defaults, api: api)
+    for mode in [ThemeMode.dark, .light] {
+        state.themeMode = mode
+        render("welcome-" + mode.rawValue, width: 900, height: 700,
+               content: WorkspaceWelcome(session: session).environment(\.theme, state.theme))
+        for action in [OrganizationForm.Mode.create, .join] {
+            let preview = SettingsCard(action.title, hint: action.hint, theme: state.theme) {
+                OrganizationForm(session: session, mode: action, cancel: {})
+            }.frame(width: 460).padding(36).background(state.theme.bg).environment(\.theme, state.theme)
+                .preferredColorScheme(state.theme.isDark ? .dark : .light)
+            render(action.title + "-" + mode.rawValue, width: 532, height: 500, content: preview)
+        }
+    }
+    Task { await session.perform(.list, selecting: api.first.id) }
+    let deadline = Date().addingTimeInterval(2)
+    while session.activeTeam == nil && Date() < deadline {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+    }
+    precondition(session.activeTeam == api.first)
+    for mode in [ThemeMode.dark, .light] {
+        state.themeMode = mode
+        session.manageOrganizations()
+        render("memberships-" + mode.rawValue, width: 900, height: 700,
+               content: MainWindowView(state: state, store: session.store, calendar: calendar).environment(session))
+        state.section = .notes
+        render("team-" + mode.rawValue, width: 900, height: 700,
+               content: MainWindowView(state: state, store: session.store, calendar: calendar).environment(session))
+    }
+    session.usePersonal()
+    state.section = .settings
+    #endif
     for mode in ThemeMode.allCases {
         state.themeMode = mode
         render("appearance-" + mode.rawValue, content: SettingsView(state: state, store: store))
     }
+    var panes = SettingsPane.allCases
+    #if FOGLIO_DEV
+    panes.removeAll { $0 == .organizations }
+    #endif
     for mode in [ThemeMode.ember, .harbor] {
         state.themeMode = mode
-        for pane in SettingsPane.allCases.filter({ $0 != .appearance }) {
+        for pane in panes.filter({ $0 != .appearance }) {
             render(pane.rawValue + "-" + mode.rawValue, content: SettingsView(state: state, store: store, initialPane: pane))
         }
     }
     state.themeMode = .ember
-    for pane in SettingsPane.allCases {
+    for pane in panes {
         render(pane.rawValue + "-compact", width: 700, height: 740,
                content: SettingsView(state: state, store: store, initialPane: pane))
     }

@@ -25,6 +25,41 @@ func trashTests() {
         return cal.date(byAdding: .hour, value: hour, to: shifted)!
     }
 
+    Check.suite("Recently deleted — navigation and Quick Capture") {
+        let (store, root) = freshStore()
+        let suite = "FoglioTrash-\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let state = AppState(defaults: defaults)
+        state.openQuickNote(in: store)
+        let old = state.quickNoteId
+        store.updateNoteBody(id: old, body: "Keep me")
+        store.trashNote(id: old)
+        state.search = "a filter"
+        state.selectingNotes = true
+        state.noteSelection = [old]
+        state.showingDeletedNotes = true
+        Check.expect(state.search.isEmpty && state.noteSelection.isEmpty && !state.selectingNotes,
+                     "a deleted-note search starts without hidden selections or filters")
+        state.search = "Keep"
+        state.openQuickNote(in: store)
+        Check.expect(!state.showingDeletedNotes && state.section == .notes && state.search.isEmpty,
+                     "Quick Capture reveals active notes")
+        Check.expect(state.activeNoteId == state.quickNoteId && state.quickNoteId != old,
+                     "a new quick note never reuses a recoverable note's ID")
+        store.restoreNote(id: old)
+        Check.equal(store.note(id: old)?.body, "Keep me", "the previous quick note is recoverable")
+        let reopened = AppState(defaults: defaults)
+        Check.equal(reopened.quickNoteId, state.quickNoteId, "Quick Capture remembers the replacement")
+        state.showingDeletedNotes = true
+        state.search = "deleted only"
+        state.section = .tasks
+        Check.expect(!state.showingDeletedNotes && state.search.isEmpty, "deleted filters stay inside Notes")
+    }
+
     Check.suite("Trash — the ten days are whole days") {
         let cal = Calendar.current
 

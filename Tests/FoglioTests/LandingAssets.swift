@@ -77,14 +77,23 @@ func renderLandingAssetsIfRequested() {
         state.section = .notes; state.themeMode = mode
         render("notes-" + mode.rawValue, content: MainWindowView(state: state, store: store, calendar: calendar))
     }
+    let deleted = Note(title: "Earlier sketches", body: "A direction to revisit.", folder: .scratch)
+    store.upsert(deleted)
+    store.trashNote(id: deleted.id)
+    state.showingDeletedNotes = true
+    for mode in [ThemeMode.light, .dark] {
+        state.themeMode = mode
+        render("deleted-" + mode.rawValue, width: 900, height: 700,
+               content: MainWindowView(state: state, store: store, calendar: calendar))
+    }
     state.section = .tasks; state.themeMode = .ember
     render("tasks-ember", content: MainWindowView(state: state, store: store, calendar: calendar))
     let editorTask = TaskItem(label: "Design the welcome page", lane: work,
                                                    meta: "## Start with the essentials\nA **clear idea**, a little _personality_, and room to breathe.\n\n- [x] Find the direction\n- [ ] Refine the details\n- [ ] Share the first version\n\n> Small things, done thoughtfully.\n\n| Detail | Next step |\n| --- | --- |\n| Writing | Keep it clear |\n| Design | Make room |", workflow: .inProgress,
                                                    priority: .high, project: "Studio launch", labels: ["Design"], estimate: 3)
     store.addTask(editorTask)
-    render("editor-ember", width: 1080, height: 800,
+    render("editor-ember", width: 1000, height: 684,
            content: TaskDetailEditor(task: store.tasks.first { $0.id == editorTask.id }!,
-                                     isNew: false, store: store, theme: .ember, autoLog: false, onClose: {}, onDelete: {}))
+                                     isNew: false, store: store, theme: .ember, onClose: {}, onDelete: {}))
     print("Landing-page screenshots saved to \(path)")
 }

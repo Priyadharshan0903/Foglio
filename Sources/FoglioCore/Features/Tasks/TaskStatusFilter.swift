@@ -15,11 +15,11 @@ struct TaskStatusFilter: View {
                 segment(status)
             }
         }
-        .padding(4)
+        .padding(2)
         .background(theme.field)
-        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .strokeBorder(theme.line, lineWidth: 1)
         }
         .fixedSize(horizontal: true, vertical: false)
@@ -46,12 +46,12 @@ struct TaskStatusFilter: View {
                 Text(status.label)
                     .font(Typo.sans(12, selected ? .semibold : .medium))
                 Text("\(counts[status, default: 0])")
-                    .font(Typo.mono(10.5))
+                    .font(Typo.sans(11)).monospacedDigit()
             }
-            .foregroundStyle(selected ? theme.onAccent : theme.muted)
-            .padding(.horizontal, 12)
-            .frame(height: 30)
-            .background(selected ? theme.accent : .clear)
+            .foregroundStyle(selected ? theme.text : theme.muted)
+            .padding(.horizontal, 10)
+            .frame(height: 27)
+            .background(selected ? theme.raised : .clear)
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             .hoverHighlight(theme, cornerRadius: 6, active: !selected)
             .overlay {

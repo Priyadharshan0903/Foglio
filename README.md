@@ -21,10 +21,18 @@ Write in a familiar editor, organize tasks on a board or list, and turn meetings
 - **Notes:** rich text, headings, numbered and unordered lists, circular checklists, quotes, code, tables, links, and attachments. Markdown files remain readable outside Foglio.
 - **Tasks:** board and list views, drag between or within status columns with saved manual ordering, custom statuses, stable `FOG-42` ticket IDs, priorities, projects, assignees, labels, due dates, estimates, subtasks, and blocking relationships.
 - **Calendar:** read from macOS Calendar, a calendar URL, or an `.ics` file. Create a meeting note or a follow-up task without leaving the workspace.
-- **Make it yours:** fourteen palettes, a themed date picker, a floating bar, quick capture, a customizable global New Note shortcut, and focused Settings pages.
+- **Make it yours:** fourteen palettes, a themed date picker, quick capture, a customizable global New Note shortcut, and focused Settings pages.
 - **Take your work with you:** export readable Markdown and a restorable archive with attachments. Import asks before replacing your library.
 
+Open **Notes → Recently deleted** at the bottom of the note list to find or restore a note for 10 days. Older libraries and archives still load. Foglio ignores retired activity logs and goals and leaves their original files untouched. New exports omit those sections.
+
 ## Get started
+
+**Contributing?** Follow the [local setup guide](docs/local-development.md) for prerequisites, onboarding, team invites, tests and troubleshooting.
+
+For a local test on a Mac with Swift, Go 1.26+ and Docker Desktop running, run `make dev` from the repo root. It starts PostgreSQL and the Go API, checks [readiness](http://127.0.0.1:8788/healthz), then opens **Foglio Dev**. Use `make dev-app` to try notes and tasks without Docker. The development build keeps its own preferences, local agent socket and library in `~/Library/Application Support/Foglio Dev/`. Your test notes and tasks stay there across restarts. They do not sync to the team API.
+
+Use `make dev-backend` to start just the backend and `make dev-stop` to stop its containers while keeping the database. Quit Foglio Dev with **⌘Q**. The installed app is untouched.
 
 The current preview targets **Apple silicon Macs with macOS 14 or later**. Build locally with Swift 6 and the macOS SDK:
 
@@ -35,11 +43,11 @@ make dmg
 
 The DMG is written to `build/Foglio-0.5.0.dmg`. The installer replaces `~/Applications/Foglio.app` and keeps the previous app as a backup. This is a locally signed preview, rather than a notarized public release.
 
-To build, refresh the website download, and replace your installed copy in one command, run `make update-app`. Agents can follow the portable [foglio-install skill](.agents/skills/foglio-install/SKILL.md), also linked in `AGENTS.md`. Its canonical source lives in `.agents/skills`; `.claude/skills` links the same skill for Claude Code. Other agents can read that file or run the Make command directly, regardless of model.
+To build, refresh the local website preview, and replace your installed copy in one command, run `make update-app`. Agents can follow the portable [foglio-install skill](.agents/skills/foglio-install/SKILL.md), also linked in `AGENTS.md`. Its canonical source lives in `.agents/skills`; `.claude/skills` links the same skill for Claude Code. Other agents can read that file or run the Make command directly, regardless of model.
 
 For development, use `make build`, `make app`, or `make test`. The tests run as the `FoglioTests` executable; see [Package.swift](Package.swift) for the Command Line Tools testing limitation.
 
-The [landing page](website/README.md) provides the app preview and downloadable DMG:
+The [public landing page](https://priyadharshan0903.github.io/Foglio/) stays on the published **0.5.0** download. Development builds and screenshots stay separate. To preview the [website](website/README.md) locally with your own DMG, run the following commands.
 
 ```sh
 npm --prefix website run build
@@ -48,7 +56,23 @@ npm --prefix website run dev
 
 Open **http://127.0.0.1:4173** and keep the server running. The site has no npm dependencies.
 
+## Team backend development
+
+The [team roadmap](docs/roadmap.md) links each GitHub issue to its local implementation, remaining work and acceptance checks.
+
+Run `make dev` for team onboarding. In **Settings → Organizations**, create an organization and its first team or join with a code. Use `make dev-invite` to get a local demo code. The sidebar shows the active team and organization. **Connected** confirms membership. Notes and tasks stay in separate local libraries on this Mac.
+
+The [Go service](server/README.md) stores organizations, teams, roles and invitations in PostgreSQL. Foglio Dev uses a device credential in Keychain. Personal works without an account or server. See the [HTTP contract](contracts/openapi.yaml). The [AWS configuration](infra/README.md) is disabled.
+
+## Editor and task controls
+
+In Notes or a task description, type `/` at the start of a line to search for a command. Select text and press **⇧⌘\** to wrap it in a code block. Place the caret inside a block to change its Markdown language, copy the code without the fences, or return to prose with **Exit code**. Line numbers appear only in the editor.
+
+Open a task to search for an assignee, project, parent or blocker. You can enter new names and select several labels or blockers. Assignee suggestions come from existing task text in the current library. Use **⇧⌘Return** to save.
+
 ## Themes and shortcuts
+
+**⌘M** minimizes Foglio to the Dock. Click Foglio in the Dock to restore a minimized or closed window. **⇧⌘Space** opens Quick notes in the main window and **⇧⌘T** opens Tasks.
 
 Choose **Settings → Appearance** for seven light and seven dark palettes. Meadow and Porcelain add bright green and cobalt choices; Aubergine and Deep Sea add plum and sea-glass dark choices. White Monochrome and Dark Monochrome use only black, white, and grey, including accents and status colors. Existing theme selections are preserved.
 
@@ -56,7 +80,7 @@ In **Settings → Shortcuts**, click the New Note shortcut and press a new combi
 
 ## Connect your agents
 
-Foglio ships **FoglioMCP**, a local **MCP stdio server** for **Codex, Claude Code, and Claude Desktop**. Agents can read and organize the same workspace you use in the app, through **26 tools**. Requests go to the running app, so updates appear in its live store and editor data.
+Foglio ships **FoglioMCP**, a local **MCP stdio server** for **Codex, Claude Code, and Claude Desktop**. Agents can read and organize your personal workspace through **26 tools**. Requests go to the running app, so updates appear in its live store and editor data.
 
 ![Foglio’s Agent connections settings with access controls and setup buttons for Codex and Claude](docs/images/agent-connections.png)
 

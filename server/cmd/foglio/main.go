@@ -1,0 +1,88 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/Priyadharshan0903/Foglio/server/internal/database"
+	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
+	"github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func main() {
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, os.Args[1:], logger); err != nil {
+		logger.Error("foglio server stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, args []string, logger *slog.Logger) error {
+	if len(args) > 1 || (len(args) == 1 && args[0] != "migrate") {
+		return errors.New("usage: foglio [migrate]")
+	}
+	dsn := strings.TrimSpace(os.Getenv("DATABASE_URL"))
+	if dsn == "" {
+		return errors.New("DATABASE_URL is required")
+	}
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return errors.New("invalid DATABASE_URL")
+	}
+	defer pool.Close()
+
+	if len(args) == 1 {
+		migrationCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		defer cancel()
+		if err := database.Migrate(migrationCtx, pool); err != nil {
+			return errors.New("migration failed, check database connectivity and schema permissions")
+		}
+		logger.Info("migrations complete")
+		return nil
+	}
+
+	addr := os.Getenv("HTTP_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:8788"
+	}
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("listen: %w", err)
+	}
+	handler := httpapi.New(db.New(pool).CheckSchema, logger)
+	if os.Getenv("FOGLIO_LOCAL_DEV") == "1" {
+		httpapi.RegisterLocalWorkspaces(handler, pool, logger)
+	}
+	server := &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       time.Minute,
+		MaxHeaderBytes:    32 << 10,
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
+	}
+	logger.Info("team API listening", "address", listener.Addr().String())
+	result := make(chan error, 1)
+	go func() { result <- server.Serve(listener) }()
+	select {
+	case err := <-result:
+		return err
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		return server.Shutdown(shutdownCtx)
+	}
+}

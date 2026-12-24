@@ -76,7 +76,7 @@ func renderPreviewsIfRequested() {
     }
     store.addTask(TaskItem(label: "Clear my desk", lane: store.defaultLane, done: true, completedAt: Clock.now()))
     if let task = store.tasks.first {
-        store.setWorkflow(taskId: task.id, status: .inProgress, autoLog: false)
+        store.setWorkflow(taskId: task.id, status: .inProgress)
     }
     store.addTask(TaskItem(label: "Explore a quieter dashboard", lane: store.defaultLane, workflow: .backlog))
     store.addTask(TaskItem(label: "Polish the checklist spacing", lane: store.defaultLane, workflow: .inProgress))
@@ -97,10 +97,10 @@ func renderPreviewsIfRequested() {
     for mode in [ThemeMode.harbor, .dark] {
         render("task-editor-" + mode.rawValue, width: 1080, height: 800,
                content: TaskDetailEditor(task: TaskItem(label: "Review the new designs", lane: store.defaultLane, meta: RichEditorPreview.sample, workflow: .inProgress),
-                                         isNew: false, store: store, theme: mode.theme, autoLog: false, onClose: {}, onDelete: {}))
+                                         isNew: false, store: store, theme: mode.theme, onClose: {}, onDelete: {}))
     }
     render("task-editor-validation", width: 1080, height: 800,
-           content: TaskDetailEditor(task: TaskItem(lane: store.defaultLane), isNew: false, store: store, theme: .harbor, autoLog: false, onClose: {}, onDelete: {}))
+           content: TaskDetailEditor(task: TaskItem(lane: store.defaultLane), isNew: false, store: store, theme: .harbor, onClose: {}, onDelete: {}))
     for mode in ThemeMode.allCases {
         render("rich-editor-" + mode.rawValue, width: 680, height: 640,
                content: RichEditorPreview(theme: mode.theme, root: root))

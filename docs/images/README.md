@@ -13,24 +13,34 @@ These are native SwiftUI snapshots from the opt-in test preview renderers. They 
 
 `FOGLIO_TASK_PREVIEWS` also emits `completion-<theme>.png` in all fourteen palettes to inspect wrapped/truncated strikes, plus narrow board and list renders in Ember and Harbor. `completion-board-*` and `completion-list-*` capture open, moving, completed, and reopened states of a model-driven status change in a mounted native view. These timed snapshots check the strike reveal across status groups; they do not exercise a live mouse drag or toggle the system Reduce Motion preference. The published board screenshot shows the resting strikethrough.
 
-From the repository root, regenerate the source previews:
+For desktop review, inspect `board-empty.png` at 1280 points and `board-compact.png` at 740 points. The `new-*`, `code-*` and `dropdown-*` previews show task creation, a numbered code block and menu content in Light and Dark Monochrome. Exercise popover positioning and keyboard focus separately in the app.
+
+Regenerate the source previews from the repository root.
 
 ```sh
-FOGLIO_LANDING_ASSETS=website/assets/originals/app \
+FOGLIO_LANDING_ASSETS=/tmp/foglio-documentation-landing \
 FOGLIO_TASK_PREVIEWS=/tmp/foglio-documentation-tasks \
 FOGLIO_SETTINGS_PREVIEWS=/tmp/foglio-documentation-settings \
 swift run --disable-sandbox FoglioTests
 ```
 
-Copy the curated renders into their README and website locations:
+Inspect `deleted-light.png` and `deleted-dark.png` in the landing output for the minimum window size. Refresh the development README directly. Keep the [public website](../../website/README.md) on the 0.5.0 screenshots until the next public release.
 
 ```sh
-cp /tmp/foglio-documentation-tasks/board-ember.png website/assets/originals/app/tasks-ember.png
-cp /tmp/foglio-documentation-settings/agents-ember.png website/assets/originals/app/connectors-ember.png
-cp website/assets/originals/app/tasks-ember.png docs/images/tasks-board.png
-cp website/assets/originals/app/notes-ember.png docs/images/notes-editor.png
-cp website/assets/originals/app/editor-ember.png docs/images/task-editor.png
-cp website/assets/originals/app/connectors-ember.png docs/images/agent-connections.png
+cp /tmp/foglio-documentation-tasks/board-ember.png docs/images/tasks-board.png
+cp /tmp/foglio-documentation-landing/notes-ember.png docs/images/notes-editor.png
+cp /tmp/foglio-documentation-landing/editor-ember.png docs/images/task-editor.png
+cp /tmp/foglio-documentation-settings/agents-ember.png docs/images/agent-connections.png
 ```
 
-For the website, convert each source PNG to its matching `website/assets/images/*.webp` with `cwebp -q 92`. Preserve aspect ratios and keep descriptive alt text. The PNGs here are committed so GitHub can display the README without relying on attachment URLs or a running website.
+For a future website release, convert each approved source PNG to its matching `website/assets/images/*.webp` with `cwebp -q 92`. Preserve aspect ratios and keep descriptive alt text. The PNGs here are committed so GitHub can display the README without relying on attachment URLs or a running website.
+
+## Local development guide
+
+Render the development-only welcome and organization screens with fictional organizations and an in-memory membership service. Inspect both light and dark variants before updating the guide.
+
+```sh
+FOGLIO_SETTINGS_PREVIEWS="$PWD/.build/workspace-previews" make dev-test
+cp .build/workspace-previews/welcome-dark.png docs/images/dev-welcome.png
+cp .build/workspace-previews/memberships-light.png docs/images/dev-organizations.png
+```

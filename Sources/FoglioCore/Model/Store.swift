@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import FoglioConnectorKit
 
 /// The whole data layer.
 ///
@@ -12,8 +13,6 @@ import Observation
 ///       folders.json
 ///       lanes.json
 ///       tasks.json
-///       log.json
-///       milestones.json
 ///
 /// Notes are the format users are meant to see; the three JSON files are small
 /// enough that rewriting one on change costs nothing at this scale.
@@ -53,10 +52,9 @@ final class Store {
         // Newly imported or externally added tasks remain reachable at the top.
         return TaskSort.newest.ordered(tasks.filter { !seen.contains($0.id) }) + known
     }
-    private(set) var log: [LogEntry] = []
-    private(set) var milestones: [Milestone] = []
 
     let root: URL
+    private let teamKey: String?
     @ObservationIgnored private(set) var persistenceError: String?
     @ObservationIgnored var editingTaskIds: Set<UUID> = []
     func clearPersistenceError() { persistenceError = nil }
@@ -76,13 +74,13 @@ final class Store {
     /// Pending debounced disk writes, keyed by note.
     private var pendingSaves: [UUID: Task<Void, Never>] = [:]
 
-    init(root: URL? = nil) {
+    init(root: URL? = nil, teamKey: String? = nil) {
+        self.teamKey = teamKey
         self.root = root ?? Store.defaultRoot()
     }
 
     static func defaultRoot() -> URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("Foglio", isDirectory: true)
+        FoglioPaths.library
     }
 
     private var notesDir: URL { root.appendingPathComponent("notes", isDirectory: true) }
@@ -91,6 +89,7 @@ final class Store {
     private var lanesURL: URL { root.appendingPathComponent("lanes.json") }
     private var workspaceURL: URL { root.appendingPathComponent("task-workspace.json") }
     private var tasksURL: URL { root.appendingPathComponent("tasks.json") }
+    // Legacy files only mark an existing library. Never load or overwrite them.
     private var logURL: URL { root.appendingPathComponent("log.json") }
     private var milestonesURL: URL { root.appendingPathComponent("milestones.json") }
 
@@ -107,25 +106,21 @@ final class Store {
 
         // Only a genuinely new directory receives the welcome note. Emptying
         // a library or importing an empty archive must stay empty on relaunch.
-        let isNewStore = notes.isEmpty && trash.isEmpty && ![foldersURL, lanesURL, tasksURL, logURL, milestonesURL]
+        let isNewStore = notes.isEmpty && trash.isEmpty && ![foldersURL, lanesURL, tasksURL, workspaceURL, logURL, milestonesURL]
             .contains { FileManager.default.fileExists(atPath: $0.path) }
         folders = decode([Folder].self, from: foldersURL) ?? [.scratch]
         lanes = decode([Lane].self, from: lanesURL) ?? [Lane("To do")]
         tasks = decode([TaskItem].self, from: tasksURL) ?? []
         taskWorkspace = decode(TaskWorkspace.self, from: workspaceURL) ?? TaskWorkspace()
         reconcileTaskWorkspace()
-        log = decode([LogEntry].self, from: logURL) ?? []
-        milestones = decode([Milestone].self, from: milestonesURL) ?? []
 
-        if isNewStore {
+        if isNewStore && teamKey == nil {
             notes = [Seed.welcome]
             saveNotes()
             saveTasks()
-            saveLog()
         }
         reconcileFolders()
         reconcileLanes()
-        saveMilestones()
 
         // Before anything can render. A note whose ten days ran out while the
         // app was closed should never be visible, however late the sweep is.
@@ -258,9 +253,7 @@ final class Store {
         upsert(current, debounced: true)
     }
 
-    /// The bar's always-there quick-notes note — found by `id` and created
-    /// once if it doesn't exist yet, unlike the rest of Notes where every note
-    /// starts as a fresh untitled file.
+    /// Created on the first Quick Capture request.
     @discardableResult
     func quickNote(id: UUID) -> Note {
         if let existing = note(id: id) { return existing }
@@ -662,6 +655,7 @@ final class Store {
     /// board never draws.
     func addTask(_ task: TaskItem) {
         var task = task
+        task.ticketKey = teamKey
         guard !tasks.contains(where: { $0.id == task.id }) else { return }
         do { try TaskRelations.validate(task, among: tasks) } catch { persistenceError = error.localizedDescription; return }
         if (task.ticketNumber ?? 0) <= 0 || tasks.contains(where: { $0.ticketNumber == task.ticketNumber }) {
@@ -685,6 +679,7 @@ final class Store {
         do { try TaskRelations.validate(task, among: tasks) } catch { persistenceError = error.localizedDescription; return }
         var updated = task
         updated.ticketNumber = tasks[i].ticketNumber
+        updated.ticketKey = tasks[i].ticketKey
         tasks[i] = updated
         saveTasks()
     }
@@ -732,7 +727,7 @@ final class Store {
     /// Only the dragged UUID changes position; filtered-out cards retain theirs.
     @discardableResult
     func placeTask(taskId: UUID, statusID: String, relativeTo anchorID: UUID? = nil,
-                   after: Bool = false, autoLog: Bool) -> Bool {
+                   after: Bool = false) -> Bool {
         guard tasks.contains(where: { $0.id == taskId }), statuses.contains(where: { $0.id == statusID }) else { return false }
         if let anchorID {
             guard anchorID != taskId, let anchor = tasks.first(where: { $0.id == anchorID }),
@@ -754,15 +749,13 @@ final class Store {
             taskWorkspace = workspace
         }
         if let task = tasks.first(where: { $0.id == taskId }), status(for: task).id != statusID {
-            setStatus(taskId: taskId, statusID: statusID, autoLog: autoLog)
+            setStatus(taskId: taskId, statusID: statusID)
         }
         return true
     }
 
-    /// Completing a task optionally writes it into today's log (:811).
-    func setDone(taskId: UUID, done: Bool, autoLog: Bool) {
+    func setDone(taskId: UUID, done: Bool) {
         guard let i = tasks.firstIndex(where: { $0.id == taskId }) else { return }
-        let wasDone = tasks[i].done
         let previousCategory = status(for: tasks[i]).category
         tasks[i].done = done
         tasks[i].completedAt = done ? (tasks[i].completedAt ?? Clock.now()) : nil
@@ -773,14 +766,11 @@ final class Store {
             tasks[i].workflow = .todo; tasks[i].statusID = "todo"
         }
         saveTasks()
-        if done && !wasDone && autoLog {
-            addLog(LogEntry(text: tasks[i].label, kind: .task))
-        }
     }
 
-    func setWorkflow(taskId: UUID, status: TaskWorkflow, autoLog: Bool) {
+    func setWorkflow(taskId: UUID, status: TaskWorkflow) {
         let id = status == .inProgress ? "in_progress" : status.rawValue
-        setStatus(taskId: taskId, statusID: id, autoLog: autoLog)
+        setStatus(taskId: taskId, statusID: id)
     }
 
     func status(for task: TaskItem) -> TaskBoardStatus {
@@ -791,16 +781,14 @@ final class Store {
             ?? TaskBoardStatus.starters.first { $0.category == category }!
     }
 
-    func setStatus(taskId: UUID, statusID: String, autoLog: Bool) {
+    func setStatus(taskId: UUID, statusID: String) {
         guard let i = tasks.firstIndex(where: { $0.id == taskId }),
               let status = statuses.first(where: { $0.id == statusID }) else { return }
-        let wasDone = tasks[i].done
         tasks[i].statusID = status.id
         tasks[i].workflow = status.category
         tasks[i].done = status.category == .done
         tasks[i].completedAt = tasks[i].done ? (tasks[i].completedAt ?? Clock.now()) : nil
         saveTasks()
-        if tasks[i].done && !wasDone && autoLog { addLog(LogEntry(text: tasks[i].label, kind: .task)) }
     }
 
     func addStatus(name: String, category: TaskWorkflow) throws -> TaskBoardStatus {
@@ -865,35 +853,8 @@ final class Store {
 
     private func saveTasks() { write(tasks, to: tasksURL) }
 
-    // MARK: - Log
-
-    func addLog(_ entry: LogEntry) {
-        log.append(entry)
-        saveLog()
-    }
-
-    var todaysLog: [LogEntry] {
-        let cal = Calendar.current
-        return log.filter { cal.isDateInToday($0.at) }
-    }
-
-    private func saveLog() { write(log, to: logURL) }
-
-    // MARK: - Milestones
-
-    func toggleStep(milestoneId: UUID, stepId: UUID) {
-        guard let m = milestones.firstIndex(where: { $0.id == milestoneId }),
-              let s = milestones[m].steps.firstIndex(where: { $0.id == stepId })
-        else { return }
-        milestones[m].steps[s].done.toggle()
-        saveMilestones()
-    }
-
-    private func saveMilestones() { write(milestones, to: milestonesURL) }
-
-    /// Pin targets: every incomplete task, then every milestone (:907).
     var pinTargets: [String] {
-        tasks.filter { !$0.done }.map(\.label) + milestones.map(\.title)
+        tasks.filter { !$0.done }.map(\.label)
     }
 
     // MARK: - Import
@@ -917,8 +878,6 @@ final class Store {
         taskWorkspace.lastTicketNumber = max(highWater, taskWorkspace.lastTicketNumber)
         reconcileTaskWorkspace()
         if let attachments = archive.attachments { try? LibraryAttachments.restore(attachments, at: root) }
-        log = archive.log
-        milestones = archive.milestones
 
         // Older archives carry the folder on each note but no folder list, so
         // the sidebar is rebuilt from whatever arrived. Lanes are the same
@@ -933,8 +892,6 @@ final class Store {
         saveNotes()
         saveTrash()
         saveTasks()
-        saveLog()
-        saveMilestones()
 
         // An archive can be old enough that notes in it are already past their
         // ten days, in which case importing shouldn't hand them back.

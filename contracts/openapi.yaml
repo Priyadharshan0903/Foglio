@@ -1,0 +1,170 @@
+openapi: 3.1.0
+info:
+  title: Foglio team API
+  version: 0.1.0
+paths:
+  /healthz:
+    get:
+      operationId: checkHealth
+      summary: Check PostgreSQL connectivity and team schema access
+      responses:
+        '200':
+          description: The team database is ready.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    const: ok
+        '503':
+          description: The database is unavailable, uninitialized or inaccessible.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    const: unavailable
+  /v1/orgs:
+    get:
+      operationId: listMemberships
+      summary: List organizations and explicitly joined teams for this local device
+      security: [{localDevice: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Memberships'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createOrganization
+      summary: Create an organization, grant ownership and join the first team
+      security: [{localDevice: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [organizationName, teamName, ticketKey]
+              properties:
+                organizationName: {$ref: '#/components/schemas/Name'}
+                teamName: {$ref: '#/components/schemas/Name'}
+                ticketKey: {$ref: '#/components/schemas/Key'}
+      responses:
+        '200': {$ref: '#/components/responses/Memberships'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/orgs/{org}/teams:
+    post:
+      operationId: createTeam
+      summary: Create and join a team as an owner or admin
+      security: [{localDevice: []}]
+      parameters:
+        - name: org
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [teamName, ticketKey]
+              properties:
+                teamName: {$ref: '#/components/schemas/Name'}
+                ticketKey: {$ref: '#/components/schemas/Key'}
+      responses:
+        '200': {$ref: '#/components/responses/Memberships'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/invites:
+    post:
+      operationId: createInvite
+      summary: Issue a seven-day single-use code for a team you manage and belong to
+      security: [{localDevice: []}]
+      parameters:
+        - name: team
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Show the code to the issuer once.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Invite'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/invites/accept:
+    post:
+      operationId: acceptInvite
+      summary: Join an organization and the invited team, preserving any existing role
+      security: [{localDevice: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Invite'}
+      responses:
+        '200': {$ref: '#/components/responses/Memberships'}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    localDevice:
+      type: http
+      scheme: bearer
+      description: Random 32-byte device credential in hexadecimal. Routes require FOGLIO_LOCAL_DEV=1 and are for isolated local use only.
+  schemas:
+    Name:
+      type: string
+      minLength: 1
+      maxLength: 120
+    Key:
+      type: string
+      pattern: '^[A-Za-z][A-Za-z0-9]{0,11}$'
+    Invite:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code: {type: string, pattern: '^[A-Za-z0-9_-]{43}$'}
+    Team:
+      type: object
+      required: [id, name, ticketKey]
+      properties:
+        id: {type: string, format: uuid}
+        name: {$ref: '#/components/schemas/Name'}
+        ticketKey: {$ref: '#/components/schemas/Key'}
+    Organization:
+      type: object
+      required: [id, name, role, teams]
+      properties:
+        id: {type: string, format: uuid}
+        name: {$ref: '#/components/schemas/Name'}
+        role: {type: string, enum: [owner, admin, member]}
+        teams:
+          type: array
+          items: {$ref: '#/components/schemas/Team'}
+  responses:
+    Memberships:
+      description: Current memberships. Create and join operations also return the team to open.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [organizations]
+            properties:
+              selectedTeamId: {type: string, format: uuid}
+              organizations:
+                type: array
+                items: {$ref: '#/components/schemas/Organization'}
+    Error:
+      description: Invalid fields or invite (400), missing credential (401), denied operation (403), conflict (409) or service error (500).
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [message]
+            properties:
+              message: {type: string}

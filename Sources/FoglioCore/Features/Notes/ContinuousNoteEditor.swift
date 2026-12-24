@@ -10,6 +10,9 @@ final class NoteEditorController {
     var selectionPoint = CGPoint.zero
     var selectedText = ""
     var linkRequested = false
+    var codeLanguage = ""
+    var slashRequested = false
+    var slashPosition = CGPoint.zero
     var errorMessage: String?
     var canUndo = false
     var canRedo = false
@@ -41,6 +44,7 @@ struct ContinuousNoteEditor: NSViewRepresentable {
     var attachmentBaseURL: URL? = nil
     var accessibilityName = "Note text"
     var linkColor: NSColor? = nil
+    var codeBackground: NSColor? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -66,9 +70,14 @@ struct ContinuousNoteEditor: NSViewRepresentable {
         view.selectedTextAttributes = [.backgroundColor: checklistAccent.withAlphaComponent(0.22), .foregroundColor: color]
         view.insertionPointColor = checklistAccent
         view.attachmentBaseURL = attachmentBaseURL
+        view.onSlashRequest = { [weak controller] point in
+            controller?.slashPosition = point
+            controller?.slashRequested = true
+        }
         view.onLinkRequest = { [weak controller] in controller?.linkRequested = true }
         view.onEditorError = { [weak controller] in controller?.errorMessage = $0 }
         view.configureChecklists(accent: checklistAccent, ink: checklistInk, outline: checklistOutline)
+        (view.layoutManager as? NoteChecklistLayoutManager)?.codeBackground = codeBackground
         view.textStorage?.setAttributedString(NoteDocument.decode(markdown, color: color, baseURL: attachmentBaseURL))
         view.typingAttributes = NoteDocument.attributes(for: .body, color: color)
         view.onDocumentChange = { [weak coordinator = context.coordinator] in coordinator?.publish() }
@@ -101,6 +110,7 @@ struct ContinuousNoteEditor: NSViewRepresentable {
         view.selectedTextAttributes = [.backgroundColor: checklistAccent.withAlphaComponent(0.22), .foregroundColor: color]
         view.insertionPointColor = checklistAccent
         view.configureChecklists(accent: checklistAccent, ink: checklistInk, outline: checklistOutline)
+        (view.layoutManager as? NoteChecklistLayoutManager)?.codeBackground = codeBackground
         if coordinator.noteID != noteID || coordinator.lastPublished != markdown {
             let changedNote = coordinator.noteID != noteID
             view.textStorage?.setAttributedString(NoteDocument.decode(markdown, color: color, baseURL: attachmentBaseURL))
@@ -171,6 +181,7 @@ struct ContinuousNoteEditor: NSViewRepresentable {
                 guard let self, let view, self.parent.controller.textView === view else { return }
                 let controller = self.parent.controller
                 controller.selectedStyle = style
+                controller.codeLanguage = view.currentCode?.language ?? ""
                 controller.selectedFormats = formats
                 controller.hasSelection = selection.length > 0
                 controller.selectedText = text
@@ -198,6 +209,7 @@ final class NoteTextView: NSTextView {
     var onLinkRequest: (() -> Void)?
     var onEditorError: ((String) -> Void)?
     var pendingSlash: NSRange?
+    var onSlashRequest: ((CGPoint) -> Void)?
     private let noteUndoManager = UndoManager()
 
     override func layout() {
@@ -234,6 +246,8 @@ final class NoteTextView: NSTextView {
 
     var currentStyle: NoteStyle {
         guard let storage = textStorage, storage.length > 0 else { return .body }
+        if selectedRange().location == storage.length, string.hasSuffix("\n"),
+           typingAttributes[.noteStyle] as? String == NoteStyle.body.rawValue { return .body }
         let location = min(selectedRange().location, storage.length - 1)
         return NoteStyle(rawValue: storage.attribute(.noteStyle, at: location, effectiveRange: nil) as? String ?? "") ?? .body
     }
@@ -289,14 +303,15 @@ final class NoteTextView: NSTextView {
         let range = ns.paragraphRange(for: NSRange(location: selectedRange().location, length: 0))
         let line = ns.substring(with: range).trimmingCharacters(in: .newlines)
         let style = currentStyle
-        if style == .codeBlock, line.isEmpty || line == "\u{200B}" {
+        if style == .codeBlock, line.isEmpty || line == "\u{200B}",
+           range.upperBound == currentCode?.range.upperBound || range.location == ns.length {
             replace(range, with: NSAttributedString(string: range.upperBound < ns.length ? "\n" : "",
                                                     attributes: NoteDocument.attributes(for: .body, color: ink)))
             typingAttributes = NoteDocument.attributes(for: .body, color: ink)
             return
         }
         let marker = NoteDocument.prefixMatch("^(• |[☐☑][ \\t]|[0-9]{1,9}[.)] )", in: line)
-        if let marker, line == marker {
+        if style != .codeBlock, let marker, line == marker {
             replace(range, with: NSAttributedString(string: range.upperBound < ns.length ? "\n" : "",
                 attributes: NoteDocument.attributes(for: .body, color: ink)))
             typingAttributes = NoteDocument.attributes(for: .body, color: ink)

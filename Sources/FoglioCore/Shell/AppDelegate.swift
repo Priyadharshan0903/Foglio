@@ -23,16 +23,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     static let shared = AppDelegate()
 
     private let state = AppState()
-    private let store = Store()
+    private let personal = Store()
+    #if FOGLIO_DEV
+    private lazy var workspaces = WorkspaceSession(state: state, personal: personal, defaults: .standard, api: LocalWorkspaceAPI())
+    private var store: Store { workspaces.store }
+    private var canCapture: Bool { workspaces.canCapture }
+    #else
+    private var store: Store { personal }
+    private var canCapture: Bool { true }
+    #endif
     private let calendar = CalendarSource()
-    private var bar: BarPanelController?
-    private var meetingAlert: MeetingAlertPanel?
-    private var quickNotePanel: QuickNotePanelController?
     private var window: NSWindow?
-    private var ticker: Timer?
     private var calendarTimer: Timer?
     private var agentConnector: AgentConnectorController?
-    private var lastBadge: String?
     private var newNoteHotKeyID: UInt32?
 
     /// Observers for the trash sweep — see `startTrashSweep()`.
@@ -42,62 +45,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         Debug.log("didFinishLaunching")
         Typo.registerBundledFonts()
         Debug.log("fonts: geist=\(Typo.geistAvailable) sample=\(Typo.describeResolved())")
-        store.load()
-        agentConnector = AgentConnectorController(state: state, store: store, calendar: calendar)
+        personal.load()
+        agentConnector = AgentConnectorController(state: state, store: personal, calendar: calendar)
         agentConnector?.applySettings()
         observeAgentSettings()
-        // Created up front rather than lazily the first time the bar's quick
-        // panel renders — a disk write belongs in the load path, not as a
-        // side effect of a SwiftUI view body evaluating.
-        store.quickNote(id: state.quickNoteId)
         calendar.refreshAccess()
         calendar.resumeWatching()
         startCalendarRefresh()
         startTrashSweep()
 
-        bar = BarPanelController(state: state) { [weak self] section in
-            guard let self else { return }
-            // Notes is the one icon that pops a card beside the bar instead
-            // of opening the full window — see `toggleQuickNote()`.
-            if section == .notes {
-                self.toggleQuickNote()
-            } else {
-                self.state.section = section
-                self.showMainWindow()
-            }
-        }
-        meetingAlert = MeetingAlertPanel(state: state)
-        quickNotePanel = QuickNotePanelController(state: state, store: store)
-
-        // Under FOGLIO_DEBUG, lay the (hidden) bar out at launch so its geometry
-        // can be inspected without having to close the window first — automation
-        // permission is unreliable here, so this is the practical way to check it.
-        if ProcessInfo.processInfo.environment["FOGLIO_DEBUG"] != nil {
-            bar?.applyEdge()
-        }
-
         installMenu()
         registerHotKeys()
         showMainWindow()
-        startTicker()
-        observeBarEdge()
-        Debug.log("launched; NSApp.windows=\(NSApp.windows.count) visible=\(NSApp.windows.filter(\.isVisible).count) edge=\(state.barEdge.rawValue)")
-    }
-
-    /// The bar-edge setting has to move (and re-measure) an AppKit panel, which
-    /// SwiftUI can't do for us. `withObservationTracking` fires once, so it
-    /// re-arms each time.
-    private func observeBarEdge() {
-        withObservationTracking {
-            _ = state.barEdge
-        } onChange: { [weak self] in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    self?.bar?.applyEdge()
-                    self?.observeBarEdge()
-                }
-            }
-        }
     }
 
     private func observeAgentSettings() {
@@ -116,7 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func installMenu() {
         MainMenu.install(
-            onQuickCapture: { [weak self] in self?.go(.capture) },
+            onQuickCapture: { [weak self] in self?.openQuickNote() },
             onNewNote: { [weak self] in self?.newScratchNote() },
             onTasks: { [weak self] in self?.go(.tasks) },
             onSearch: { [weak self] in
@@ -134,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func registerHotKeys() {
-        HotKeyCenter.shared.register(.quickCapture) { [weak self] in self?.go(.capture) }
+        HotKeyCenter.shared.register(.quickCapture) { [weak self] in self?.openQuickNote() }
         HotKeyCenter.shared.register(.tasks) { [weak self] in self?.go(.tasks) }
         state.installNewNoteShortcut = { [weak self] shortcut in
             guard let self else { return }
@@ -153,36 +112,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         showMainWindow()
     }
 
-    /// Notes, clicked from the bar, opens a small card beside the strip
-    /// instead of the full window — see `QuickNotePanelController`.
-    private func toggleQuickNote() {
-        guard let bar else { return }
-        quickNotePanel?.toggle(besides: bar.frame, pointerAt: bar.notesIconScreenCenter) { [weak self] in
-            if let self, let note = self.store.note(id: self.state.quickNoteId) {
-                self.state.openNote(note, startWriting: true)
-            }
-            self?.showMainWindow()
-        }
+    private func openQuickNote() {
+        guard canCapture else { showMainWindow(); return }
+        state.openQuickNote(in: store)
+        showMainWindow()
     }
 
     /// New note from the menu or the user-configurable global shortcut.
     private func newScratchNote() {
+        guard canCapture else { showMainWindow(); return }
         let note = store.newNote(in: state.folderFilter ?? .scratch)
         state.search = ""
         state.section = .notes
+        state.endNoteSelection()
         state.activeNoteId = note.id
         state.activeBlock = 0
         showMainWindow()
     }
 
-    /// Escape sends the window away but keeps the bar and the app alive (:1229).
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        false
+    // Clicking Foglio in the Dock after closing or minimizing restores this window.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag || window?.isMiniaturized == true { showMainWindow() }
+        return true
     }
 
-    /// Typing schedules its disk write 400ms out, so quitting within that window
-    /// — which is exactly what replacing the app involves — dropped the last
-    /// edit. Nothing else forces the queue: the editor only flushes on blur.
     /// Purges trashed notes past their ten days, once at launch — `store.load()`
     /// already did that one — and then whenever the calendar day rolls over or
     /// the app comes back to the front.
@@ -210,6 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                     MainActor.assumeIsolated {
                         guard let self else { return }
+                        if self.store !== self.personal { self.personal.purgeExpiredTrash() }
                         let purged = self.store.purgeExpiredTrash()
                         if purged > 0 { Debug.log("trash: purged \(purged) expired note(s)") }
                     }
@@ -220,6 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         agentConnector?.stop()
+        if store !== personal { personal.flushPendingSaves() }
         store.flushPendingSaves()
     }
 
@@ -234,99 +189,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    private func startTicker() {
-        ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.refreshMeetingNudge()
-            }
-        }
-    }
-
-    // MARK: - Bar / window are alternates, never both
-    //
-    // The strip exists to be reachable when the window isn't there. Showing
-    // both at once just duplicates the same five destinations, so the bar hides
-    // whenever the window is up and comes back when it goes away.
-
     func windowWillClose(_ notification: Notification) {
+        if store !== personal { personal.flushPendingSaves() }
         store.flushPendingSaves()
-        bar?.show()
-    }
-
-    func windowDidMiniaturize(_ notification: Notification) {
-        bar?.show()
-    }
-
-    func windowDidDeminiaturize(_ notification: Notification) {
-        bar?.hide()
-        quickNotePanel?.hide()
-    }
-
-    /// Keeps the calendar badge and the meeting nudge in step, once a second.
-    ///
-    /// The nudge follows the bar: it only makes sense as something you glance at
-    /// while working, so it hides whenever the main window is up.
-    private func refreshMeetingNudge() {
-        guard let bar, let meetingAlert else { return }
-
-        let badge = bar.isVisible ? calendar.badgeText : nil
-        if badge != lastBadge {
-            lastBadge = badge
-            bar.updateBadge(badge)
-        }
-
-        guard bar.isVisible,
-              calendar.isMeetingSoon(within: state.meetingLeadMinutes),
-              let event = calendar.upNext,
-              !state.dismissedMeetings.contains(event.id)
-        else {
-            if meetingAlert.isShowing { meetingAlert.hide() }
-            return
-        }
-
-        guard !meetingAlert.isShowing(event) else { return }
-
-        meetingAlert.show(
-            event: event,
-            barFrame: bar.frame,
-            onJoin: { [weak self] in
-                if let url = MeetingAlertView.joinURL(for: event) { NSWorkspace.shared.open(url) }
-                self?.state.dismissMeeting(event.id)
-                self?.meetingAlert?.hide()
-            },
-            onTakeNotes: { [weak self] in
-                self?.takeNotes(on: event)
-                self?.state.dismissMeeting(event.id)
-                self?.meetingAlert?.hide()
-            },
-            onDismiss: { [weak self] in
-                self?.state.dismissMeeting(event.id)
-                self?.meetingAlert?.hide()
-            }
-        )
-    }
-
-    /// `alertNote` (:929) — a note titled after the meeting, ready to type into.
-    private func takeNotes(on event: DayEvent) {
-        let note = Note(
-            title: event.title,
-            body: Markdown.serialize([
-                .h2("\(Clock.hhmm(event.start)) · \(event.location)"),
-                .paragraph(""),
-            ]),
-            folder: .scratch
-        )
-        store.upsert(note)
-        state.openNote(note, startWriting: true)
-        showMainWindow()
     }
 
     private func showMainWindow() {
-        bar?.hide()
-        meetingAlert?.hide()
-        quickNotePanel?.hide()
-
         if let window {
+            if window.isMiniaturized { window.deminiaturize(nil) }
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
@@ -343,7 +213,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         w.titleVisibility = .hidden
         w.isReleasedWhenClosed = false
         w.minSize = NSSize(width: 900, height: 700)
+        #if FOGLIO_DEV
+        w.title = "Foglio Dev"
+        w.contentView = NSHostingView(rootView: WorkspaceWindow(session: workspaces, calendar: calendar))
+        #else
         w.contentView = NSHostingView(rootView: MainWindowView(state: state, store: store, calendar: calendar))
+        #endif
         w.center()
 
         w.delegate = self
@@ -358,6 +233,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             if !self.state.search.isEmpty {
                 self.state.search = ""
+                return true
+            }
+            if self.state.showingDeletedNotes {
+                self.state.showingDeletedNotes = false
                 return true
             }
             return false

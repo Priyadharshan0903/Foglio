@@ -80,7 +80,7 @@ public enum ToolCatalog {
             tool("task_get", "Read a task by UUID or ticket ID (e.g. FOG-42) and get its current revision before editing.", ["id": id], ["id"]),
             tool("task_create", "Add a task. Optionally choose its list and board status.", taskFields, ["title"], read: false),
             tool("task_update", "Edit task content, properties, list, or custom status. Rejects stale revisions and tasks with an open editor.", edit.merging(taskFields) { _, n in n }, ["id", "revision"], read: false),
-            tool("task_move", "Move a task between lists/statuses or rearrange it before/after another card in the destination status. Ordering requires a fresh order_revision from tasks_list or task_get. Uses Foglio's completion logging.", edit.merging([
+            tool("task_move", "Move a task between lists/statuses or rearrange it before/after another card in the destination status. Ordering requires a fresh order_revision from tasks_list or task_get.", edit.merging([
                 "list": id, "status": status,
                 "before_id": string("Place before this task UUID or ticket ID. Supply only one of before_id/after_id. Anchor must be in the destination status."),
                 "after_id": string("Place after this task UUID or ticket ID. Supply only one of before_id/after_id. Anchor must be in the destination status."),

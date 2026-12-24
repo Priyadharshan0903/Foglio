@@ -55,7 +55,7 @@ extension HotKeyCenter {
             if self == .tasks { return "That shortcut is used by Open Tasks." }
             // Keep the app's existing menu and editing commands reachable.
             if modifiers == UInt32(cmdKey),
-               ["q", "h", "w", "z", "x", "c", "v", "a", "f", "k", ","].contains(keyLabel.lowercased()) {
+               ["q", "h", "w", "m", "z", "x", "c", "v", "a", "f", "k", ","].contains(keyLabel.lowercased()) {
                 return "That shortcut is already used by a Foglio menu command."
             }
             if modifiers == UInt32(cmdKey | shiftKey), ["z", "m", "return"].contains(keyLabel.lowercased()) {

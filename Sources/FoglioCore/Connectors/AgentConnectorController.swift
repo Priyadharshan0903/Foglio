@@ -20,7 +20,7 @@ final class AgentConnectorController {
             let state = self.state
             let service = AgentService(store: store, calendar: calendar,
                 enabled: { [weak self] in state.agentConnectorEnabled && self?.generation == generation },
-                allowEdits: { state.agentConnectorAllowEdits }, autoLog: { state.autoLog })
+                allowEdits: { state.agentConnectorAllowEdits })
             let listener = LocalConnectorServer(url: socketURL) { request, respond in
                 Task { @MainActor in
                     do {

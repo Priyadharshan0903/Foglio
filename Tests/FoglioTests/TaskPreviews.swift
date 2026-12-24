@@ -17,22 +17,6 @@ func renderTaskPreviewsIfRequested() {
     let state = AppState(defaults: defaults); state.section = .tasks; state.themeMode = .ember
     let calendar = CalendarSource(defaults: defaults, cacheRoot: root.appendingPathComponent("calendar"))
     let list = store.addLane(named: "Studio")!
-    let review = try! store.addStatus(name: "In review", category: .inProgress)
-    let parent = TaskItem(label: "Launch the studio collection", lane: list, meta: "Bring the first collection together with a clear story and a thoughtful release.", workflow: .inProgress, priority: .high, project: "Studio launch", assignee: "Me", labels: ["Release", "Design"], dueDate: Date(timeIntervalSince1970: 1791849600), estimate: 5)
-    store.addTask(parent)
-    for (title, status, priority) in [
-        ("Gather references for the next collection", TaskWorkflow.backlog, TaskPriority.low),
-        ("Design the welcome page", .todo, .high),
-        ("Write the release announcement", .todo, .normal),
-        ("Review the first sketches", .inProgress, .urgent),
-        ("Refine the launch checklist", .done, .normal)
-    ] {
-        let task = TaskItem(label: title, lane: list, meta: "Keep the next step clear. Make room for the details that matter.", priority: priority, project: "Studio launch", labels: ["Release"], estimate: 3, parentID: parent.id)
-        store.addTask(task); store.setWorkflow(taskId: task.id, status: status, autoLog: false)
-        if title.hasPrefix("Review") { store.setStatus(taskId: task.id, statusID: review.id, autoLog: false) }
-    }
-    var updated = store.tasks.first { $0.id == parent.id }!
-    updated.blockedBy = [store.tasks.first { $0.label.hasPrefix("Review") }!.id]; store.update(updated)
     func capture(_ host: NSView, name: String, after delay: TimeInterval) {
         host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(delay)); host.layoutSubtreeIfNeeded()
         if let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
@@ -47,6 +31,58 @@ func renderTaskPreviewsIfRequested() {
         capture(host, name: name, after: 0.3)
         window.close()
     }
+    state.themeMode = .darkMonochrome
+    render("board-empty", width: 1280, height: 800,
+           content: MainWindowView(state: state, store: store, calendar: calendar))
+    render("board-compact", width: 740, height: 640, content: TasksView(state: state, store: store))
+    let review = try! store.addStatus(name: "In review", category: .inProgress)
+    let parent = TaskItem(label: "Launch the studio collection", lane: list, meta: "Bring the first collection together with a clear story and a thoughtful release.", workflow: .inProgress, priority: .high, project: "Studio launch", assignee: "Me", labels: ["Release", "Design"], dueDate: Date(timeIntervalSince1970: 1791849600), estimate: 5)
+    store.addTask(parent)
+    for (title, status, priority) in [
+        ("Gather references for the next collection", TaskWorkflow.backlog, TaskPriority.low),
+        ("Design the welcome page", .todo, .high),
+        ("Write the release announcement", .todo, .normal),
+        ("Review the first sketches", .inProgress, .urgent),
+        ("Refine the launch checklist", .done, .normal)
+    ] {
+        let task = TaskItem(label: title, lane: list, meta: "Keep the next step clear. Make room for the details that matter.", priority: priority, project: "Studio launch", labels: ["Release"], estimate: 3, parentID: parent.id)
+        store.addTask(task); store.setWorkflow(taskId: task.id, status: status)
+        if title.hasPrefix("Review") { store.setStatus(taskId: task.id, statusID: review.id) }
+    }
+    var updated = store.tasks.first { $0.id == parent.id }!
+    updated.blockedBy = [store.tasks.first { $0.label.hasPrefix("Review") }!.id]; store.update(updated)
+    for mode in [ThemeMode.darkMonochrome, .light] {
+        let theme = mode.theme
+        render("new-" + mode.rawValue, width: 1000, height: 684,
+               content: TaskDetailEditor(task: TaskItem(label: "", lane: list), isNew: true,
+                                         store: store, theme: theme, onClose: {}, onDelete: {}))
+        var example = updated
+        example.meta = """
+        ## Verify the new collection
+        The first page should show the newest pieces.
+
+        ```swift
+        let collection = pieces.sorted { $0.date > $1.date }
+        for piece in collection.prefix(3) {
+            print(piece.title)
+        }
+        ```
+
+        - [ ] Check the order of the first three items
+        """
+        render("code-" + mode.rawValue, width: 1000, height: 684,
+               content: TaskDetailEditor(task: example, isNew: false, store: store, theme: theme, onClose: {}, onDelete: {}))
+        render("dropdown-" + mode.rawValue, width: 600, height: 330, content:
+            HStack(spacing: 20) {
+                DropdownPanel(title: "Status", theme: theme, options: store.statuses.map { status in
+                    DropdownOption(status.name, status.symbol, selected: status.id == review.id) {}
+                }, close: {})
+                DropdownPanel(title: "Labels", theme: theme, search: "Find or add labels", multiple: true,
+                              options: ["Design", "Launch", "Release", "Website"].map { label in
+                    DropdownOption(label, "tag", selected: label == "Design" || label == "Release") {}
+                }, close: {})
+            }.frame(width: 600, height: 330).background(theme.bg))
+    }
     for mode in [ThemeMode.ember, .harbor] {
         state.themeMode = mode
         render("board-" + mode.rawValue, width: 1840, height: 940, content: MainWindowView(state: state, store: store, calendar: calendar))
@@ -54,7 +90,7 @@ func renderTaskPreviewsIfRequested() {
         state.taskLayout = .list
         render("list-" + mode.rawValue, width: 880, height: 720, content: TasksView(state: state, store: store))
         state.taskLayout = .board
-        render("editor-" + mode.rawValue, width: 1080, height: 800, content: TaskDetailEditor(task: updated, isNew: false, store: store, theme: mode.theme, autoLog: false, onClose: {}, onDelete: {}))
+        render("editor-" + mode.rawValue, width: 1000, height: 684, content: TaskDetailEditor(task: updated, isNew: false, store: store, theme: mode.theme, onClose: {}, onDelete: {}))
     }
     render("statuses", width: 600, height: 620, content: TaskStatusManager(store: store, theme: .ember))
     let previewToday = Calendar.current.date(from: DateComponents(year: 2026, month: 10, day: 11))!
@@ -80,10 +116,10 @@ func renderTaskPreviewsIfRequested() {
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.contentView = host
         capture(host, name: "completion-\(layout.rawValue)-open", after: 0.3)
-        store.setStatus(taskId: moving.id, statusID: "done", autoLog: false)
+        store.setStatus(taskId: moving.id, statusID: "done")
         capture(host, name: "completion-\(layout.rawValue)-moving", after: 0.14)
         capture(host, name: "completion-\(layout.rawValue)-done", after: 0.5)
-        store.setStatus(taskId: moving.id, statusID: "todo", autoLog: false)
+        store.setStatus(taskId: moving.id, statusID: "todo")
         capture(host, name: "completion-\(layout.rawValue)-reopened", after: 0.3)
         window.close()
     }

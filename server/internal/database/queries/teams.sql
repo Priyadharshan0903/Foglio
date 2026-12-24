@@ -1,0 +1,62 @@
+-- name: CheckSchema :exec
+-- Check the serving role's access without reading personal or team records.
+SELECT u.id, o.id, om.role, t.ticket_key, tm.team_id
+FROM users u, organizations o, org_members om, teams t, team_members tm, team_invites ti
+LIMIT 0;
+
+-- name: ListTeamsForUser :many
+SELECT t.id, t.name, t.ticket_key, o.id AS org_id, o.name AS org_name, om.role
+FROM team_members tm
+JOIN teams t ON (t.org_id, t.id) = (tm.org_id, tm.team_id)
+JOIN org_members om ON (om.org_id, om.user_id) = (tm.org_id, tm.user_id)
+JOIN organizations o ON o.id = tm.org_id
+WHERE tm.user_id = $1
+ORDER BY o.name, t.name, t.id;
+
+-- name: FindDevice :one
+SELECT id FROM users WHERE issuer = 'foglio-local-dev' AND subject = $1;
+
+-- name: RegisterDevice :one
+INSERT INTO users (issuer, subject) VALUES ('foglio-local-dev', $1)
+ON CONFLICT (issuer, subject) DO UPDATE SET subject = excluded.subject
+RETURNING id;
+
+-- name: ListOrganizations :many
+SELECT o.id, o.name, m.role
+FROM organizations o JOIN org_members m ON o.id = m.org_id
+WHERE m.user_id = $1 ORDER BY lower(o.name), o.id;
+
+-- name: CreateOrganization :one
+INSERT INTO organizations (name) VALUES ($1) RETURNING id;
+
+-- name: AddOrganizationOwner :exec
+INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'owner');
+
+-- name: JoinOrganization :exec
+INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'member')
+ON CONFLICT (org_id, user_id) DO NOTHING;
+
+-- name: CreateTeam :one
+INSERT INTO teams (org_id, name, ticket_key)
+SELECT m.org_id, sqlc.arg(name)::text, sqlc.arg(ticket_key)::text FROM org_members m
+WHERE m.org_id = sqlc.arg(org_id) AND m.user_id = sqlc.arg(user_id) AND m.role IN ('owner','admin')
+FOR SHARE
+RETURNING id;
+
+-- name: JoinTeam :execrows
+INSERT INTO team_members (org_id, team_id, user_id) VALUES ($1, $2, $3)
+ON CONFLICT (team_id, user_id) DO NOTHING;
+
+-- name: CreateInvite :execrows
+INSERT INTO team_invites (token_hash, org_id, team_id, created_by)
+SELECT sqlc.arg(token_hash)::bytea, m.org_id, tm.team_id, m.user_id
+FROM org_members m JOIN team_members tm USING (org_id, user_id)
+WHERE tm.team_id = sqlc.arg(team_id) AND m.user_id = sqlc.arg(user_id) AND m.role IN ('owner','admin')
+FOR SHARE;
+
+-- name: RedeemInvite :one
+UPDATE team_invites i SET accepted_at = now()
+FROM org_members m
+WHERE i.token_hash = $1 AND i.accepted_at IS NULL AND i.expires_at > now()
+AND m.org_id = i.org_id AND m.user_id = i.created_by AND m.role IN ('owner','admin')
+RETURNING i.org_id, i.team_id;
