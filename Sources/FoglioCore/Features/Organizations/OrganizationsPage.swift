@@ -32,19 +32,6 @@ struct OrganizationsPage: View {
                     }
                     if let message = session.message { WorkspaceNotice(message: message) }
                 }
-                if let invite {
-                    SettingsCard("Invite to \(invite.team.name)", hint: "Share this code with one person using this local server. It expires in seven days.", theme: theme) {
-                        Text(invite.code).font(Typo.mono(12)).textSelection(.enabled).foregroundStyle(theme.text)
-                            .padding(10).background(theme.field, in: RoundedRectangle(cornerRadius: 6))
-                        HStack(spacing: 16) {
-                            Button(copied ? "Copied" : "Copy code") {
-                                NSPasteboard.general.clearContents()
-                                copied = NSPasteboard.general.setString(invite.code, forType: .string)
-                            }.buttonStyle(OrganizationButton(theme: theme)).modifier(SettingsFocus(theme: theme))
-                            Button("Done") { self.invite = nil }.buttonStyle(.flat).foregroundStyle(theme.muted)
-                        }
-                    }
-                }
                 if session.organizations.isEmpty && session.connection == .connected {
                     SettingsCard("Personal", hint: "You haven’t joined an organization yet.", theme: theme) {
                         Label("Your personal notes, tasks and calendar stay separate from teams.", systemImage: "lock")
@@ -92,6 +79,21 @@ struct OrganizationsPage: View {
                         Button("Switch") { Task { await session.perform(.list, selecting: team.id) } }
                             .buttonStyle(OrganizationButton(theme: theme)).modifier(SettingsFocus(theme: theme))
                             .accessibilityLabel("Switch to \(team.name)")
+                    }
+                }
+                if let invite, invite.team.id == team.id {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Share this single-use code with someone on this local server. It expires in seven days.")
+                            .font(Typo.sans(12)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)
+                        Text(invite.code).font(Typo.mono(11.5)).textSelection(.enabled).foregroundStyle(theme.text)
+                            .padding(10).background(theme.field, in: RoundedRectangle(cornerRadius: 6))
+                        HStack(spacing: 16) {
+                            Button(copied ? "Copied" : "Copy code") {
+                                NSPasteboard.general.clearContents()
+                                copied = NSPasteboard.general.setString(invite.code, forType: .string)
+                            }.buttonStyle(OrganizationButton(theme: theme)).modifier(SettingsFocus(theme: theme))
+                            Button("Done") { self.invite = nil }.buttonStyle(.flat).foregroundStyle(theme.muted)
+                        }
                     }
                 }
             }

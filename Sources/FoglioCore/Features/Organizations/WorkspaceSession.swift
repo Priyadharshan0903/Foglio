@@ -1,5 +1,5 @@
 #if FOGLIO_DEV
-import AppKit
+import Foundation
 import Observation
 
 /// One active local library. The personal store remains attached to the
@@ -35,7 +35,9 @@ final class WorkspaceSession {
     private var savedTeam: UUID? {
         defaults.string(forKey: "activeTeam").flatMap(UUID.init(uuidString:))
     }
-    var needsRefresh: Bool { activeTeam != nil || !organizations.isEmpty || defaults.bool(forKey: "hasMemberships") }
+    var needsRefresh: Bool {
+        !onboarding && !restoring && (activeTeam != nil || !organizations.isEmpty || defaults.bool(forKey: "hasMemberships"))
+    }
     var canCapture: Bool { !onboarding && !restoring && !busy }
 
     init(state: AppState, personal: Store, defaults: UserDefaults, api: WorkspaceAPI) {
@@ -107,13 +109,13 @@ final class WorkspaceSession {
     }
 
     func refresh() async {
-        guard !busy, !refreshing else { return }
+        guard !busy, !refreshing, !onboarding else { return }
         refreshing = true
         let current = generation
         defer { refreshing = false }
         do {
             let result = try await api.memberships(.list)
-            guard generation == current, !Task.isCancelled else { return }
+            guard generation == current, !Task.isCancelled, store.editingTaskIds.isEmpty else { return }
             if connection == .offline { message = nil }
             apply(result)
         } catch {
@@ -125,10 +127,12 @@ final class WorkspaceSession {
     private func failed(_ error: Error) {
         if let error = error as? WorkspaceError {
             message = error.message
-            connection = .unknown
+            if !error.inputRejected { connection = .unknown }
         } else {
+            if busy || state.section == .settings || (activeTeam != nil && connection != .offline) {
+                message = "Can’t reach the local team API. Run make dev-backend and try again."
+            }
             connection = .offline
-            message = "Can’t reach the local team API. Run make dev-backend and try again."
         }
     }
 

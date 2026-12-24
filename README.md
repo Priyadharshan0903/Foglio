@@ -28,6 +28,8 @@ Open **Notes → Recently deleted** at the bottom of the note list to find or re
 
 ## Get started
 
+**Contributing?** Follow the [local setup guide](docs/local-development.md) for prerequisites, onboarding, team invites, tests and troubleshooting.
+
 For a local test on a Mac with Swift, Go 1.26+ and Docker Desktop running, run `make dev` from the repo root. It starts PostgreSQL and the Go API, checks [readiness](http://127.0.0.1:8788/healthz), then opens **Foglio Dev**. Use `make dev-app` to try notes and tasks without Docker. The development build keeps its own preferences, local agent socket and library in `~/Library/Application Support/Foglio Dev/`. Your test notes and tasks stay there across restarts. They do not sync to the team API.
 
 Use `make dev-backend` to start just the backend and `make dev-stop` to stop its containers while keeping the database. Quit Foglio Dev with **⌘Q**. The installed app is untouched.
@@ -56,7 +58,9 @@ Open **http://127.0.0.1:4173** and keep the server running. The site has no npm 
 
 ## Team backend development
 
-The [Go service](server/README.md) uses PostgreSQL for users, organizations, teams and membership. Run `docker compose up --build` here to start the local stack and check [its health](http://127.0.0.1:8788/healthz). The [HTTP contract](contracts/openapi.yaml) and [AWS development scaffold](infra/README.md) live alongside the service. Personal mode works without an account or server. The Mac app does not sync team data yet.
+Run `make dev` for team onboarding. In **Settings → Organizations**, create an organization and its first team or join with a code. Use `make dev-invite` to get a local demo code. The sidebar shows the active team and organization. **Connected** confirms membership. Notes and tasks stay in separate local libraries on this Mac.
+
+The [Go service](server/README.md) stores organizations, teams, roles and invitations in PostgreSQL. Foglio Dev uses a device credential in Keychain. Personal works without an account or server. See the [HTTP contract](contracts/openapi.yaml) and [optional AWS scaffold](infra/README.md).
 
 ## Themes and shortcuts
 
@@ -68,7 +72,7 @@ In **Settings → Shortcuts**, click the New Note shortcut and press a new combi
 
 ## Connect your agents
 
-Foglio ships **FoglioMCP**, a local **MCP stdio server** for **Codex, Claude Code, and Claude Desktop**. Agents can read and organize the same workspace you use in the app, through **26 tools**. Requests go to the running app, so updates appear in its live store and editor data.
+Foglio ships **FoglioMCP**, a local **MCP stdio server** for **Codex, Claude Code, and Claude Desktop**. Agents can read and organize your personal workspace through **26 tools**. Requests go to the running app, so updates appear in its live store and editor data.
 
 ![Foglio’s Agent connections settings with access controls and setup buttons for Codex and Claude](docs/images/agent-connections.png)
 

@@ -147,7 +147,7 @@ struct WorkspaceSwitcher: View {
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 10)).foregroundStyle(theme.muted)
             }.padding(9).background(theme.field, in: RoundedRectangle(cornerRadius: 8)).hoverHighlight(theme)
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden)
+        .menuStyle(.button).buttonStyle(.flat).menuIndicator(.hidden)
         .disabled(session.busy).accessibilityLabel("Switch workspace").accessibilityValue("\(title), \(subtitle)")
         .help("\(title) · \(subtitle)\nSwitch workspace or manage organizations")
     }

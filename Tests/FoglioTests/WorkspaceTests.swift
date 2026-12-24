@@ -103,5 +103,44 @@ func workspaceTests() async {
     Check.expect(retry.activeTeam == nil, "a stale team menu entry cannot reopen a revoked workspace")
     let after = WorkspaceSession(state: AppState(defaults: defaults), personal: personal, defaults: defaults, api: api)
     Check.expect(!after.onboarding && !after.restoring, "a completed first run is remembered")
+    await checkDisposableAPIIfRequested()
+}
+
+/// Exercise the native HTTP client against a separately provisioned test stack.
+/// Never use the normal development server, app Keychain or personal library.
+private func checkDisposableAPIIfRequested() async {
+    guard let value = ProcessInfo.processInfo.environment["FOGLIO_TEST_API_PORT"] else { return }
+    guard let port = UInt16(value), port > 0, port != 8788 else {
+        Check.expect(false, "FOGLIO_TEST_API_PORT must name an isolated test server")
+        return
+    }
+    func device() -> LocalWorkspaceAPI {
+        let token = (UUID().uuidString + UUID().uuidString).replacingOccurrences(of: "-", with: "")
+        return LocalWorkspaceAPI(testPort: port, credential: token)
+    }
+    let owner = device(), guest = device()
+    do {
+        let created = try await owner.memberships(.create(organization: "Test Studio", team: "Platform", key: "PLAT"))
+        guard let organization = created.organizations.first else {
+            Check.expect(false, "the API returned no organization")
+            return
+        }
+        let added = try await owner.memberships(.addTeam(organization: organization.id, team: "Design", key: "DSN"))
+        guard let id = added.selectedTeamId else {
+            Check.expect(false, "the API returned no team")
+            return
+        }
+        let code = try await owner.invite(team: id)
+        let joined = try await guest.memberships(.join(code: code))
+        Check.expect(joined.selectedTeamId == id && joined.organizations.first?.role == "member", "the native client joins as a member")
+        let listed = try await guest.memberships(.list)
+        Check.expect(listed.organizations.first?.teams.map(\.id) == [id], "the server returns just the invited team")
+        do {
+            _ = try await guest.memberships(.join(code: code))
+            Check.expect(false, "invite codes cannot be used twice")
+        } catch let error as WorkspaceError {
+            Check.expect(error.inputRejected, "the client recognizes an invalid invite response")
+        }
+    } catch { Check.expect(false, "native client integration failed — \(error.localizedDescription)") }
 }
 #endif

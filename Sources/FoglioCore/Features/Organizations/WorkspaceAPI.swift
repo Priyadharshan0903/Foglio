@@ -34,6 +34,8 @@ protocol WorkspaceAPI {
 }
 
 struct WorkspaceError: LocalizedError, Decodable {
+    enum CodingKeys: String, CodingKey { case message }
+    var inputRejected = false
     let message: String
     var errorDescription: String? { message }
 }
@@ -72,9 +74,16 @@ private enum DeviceCredential {
 final class LocalWorkspaceAPI: NSObject, WorkspaceAPI, URLSessionTaskDelegate {
     private let credential: @Sendable () throws -> String
     private let session = URLSession(configuration: .ephemeral)
+    private let port: UInt16
 
-    init(credential: @escaping @Sendable () throws -> String = { try DeviceCredential.readOrCreate() }) {
-        self.credential = credential
+    override init() {
+        port = 8788
+        credential = { try DeviceCredential.readOrCreate() }
+    }
+
+    init(testPort: UInt16, credential: String) {
+        self.port = testPort
+        self.credential = { credential }
     }
 
     func memberships(_ action: WorkspaceAction) async throws -> Memberships {
@@ -103,7 +112,7 @@ final class LocalWorkspaceAPI: NSObject, WorkspaceAPI, URLSessionTaskDelegate {
     }
 
     private func request<T: Decodable>(_ path: String, _ fields: [String: String]? = nil) async throws -> T {
-        let url = URL(string: "http://127.0.0.1:8788/v1/")!.appendingPathComponent(path)
+        let url = URL(string: "http://127.0.0.1:\(port)/v1/")!.appendingPathComponent(path)
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 7)
         request.setValue("Bearer " + (try credential()), forHTTPHeaderField: "Authorization")
         if let fields {
@@ -112,9 +121,12 @@ final class LocalWorkspaceAPI: NSObject, WorkspaceAPI, URLSessionTaskDelegate {
             request.httpBody = try JSONEncoder().encode(fields)
         }
         let (data, response) = try await session.data(for: request, delegate: self)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            throw (try? JSONDecoder().decode(WorkspaceError.self, from: data))
-                ?? WorkspaceError(message: "The local team API is unavailable. Run make dev-backend and try again.")
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+            if var problem = try? JSONDecoder().decode(WorkspaceError.self, from: data) {
+                problem.inputRejected = [400, 409].contains((response as? HTTPURLResponse)?.statusCode ?? 0)
+                throw problem
+            }
+            throw URLError(.badServerResponse)
         }
         return try JSONDecoder().decode(T.self, from: data)
     }

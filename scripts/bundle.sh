@@ -4,26 +4,13 @@
 set -euo pipefail
 
 CONFIG="${1:-debug}"
-SWIFT_BUILD=(swift build)
-# Some restricted macOS runners cannot create SwiftPM's nested sandbox.
-# Opt in for those environments; ordinary local builds retain the default.
-if [ "${FOGLIO_DISABLE_SWIFT_SANDBOX:-0}" = "1" ]; then
-  SWIFT_BUILD+=(--disable-sandbox)
-fi
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+SWIFT_BUILD=("$ROOT/scripts/swiftpm.sh" "$CONFIG" build)
 APP="$ROOT/build/Foglio.app"
 if [ "$CONFIG" = "dev" ]; then
   CONFIG=debug
   APP="$ROOT/build/Foglio Dev.app"
-  SWIFT_BUILD+=(--scratch-path "$ROOT/.build/dev" -Xswiftc -DFOGLIO_DEV)
-  # The standalone macOS 27 command line tools can omit the SwiftUI macro plugin.
-  CLT=/Library/Developer/CommandLineTools
-  if [ "$(xcode-select -p)" = "$CLT" ] && [ -d "$CLT/SDKs/MacOSX26.sdk" ] &&
-     [[ "$(xcrun --sdk macosx --show-sdk-version)" == 27.* ]] &&
-     [ ! -f "$CLT/usr/lib/swift/host/plugins/libSwiftUIMacros.dylib" ]; then
-    SWIFT_BUILD+=(--build-system native --sdk "$CLT/SDKs/MacOSX26.sdk")
-  fi
 fi
 
 # Just the app product. Building everything drags in the FoglioTests target,
@@ -37,8 +24,12 @@ BIN="$("${SWIFT_BUILD[@]}" -c "$CONFIG" --show-bin-path)"
 # directories from removal even when their files are writable.
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-cp "$BIN/Foglio" "$APP/Contents/MacOS/Foglio"
-cp "$BIN/FoglioMCP" "$APP/Contents/MacOS/FoglioMCP"
+# Leave any running process mapped to its original executable during rebuilds.
+for product in Foglio FoglioMCP; do
+  target="$APP/Contents/MacOS/$product"
+  cp "$BIN/$product" "$target.next.$$"
+  mv -f "$target.next.$$" "$target"
+done
 
 # SwiftPM emits resources as a .bundle next to the binary; fold its contents
 # into Contents/Resources so Bundle.main can find them (fonts, etc).

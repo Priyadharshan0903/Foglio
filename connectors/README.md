@@ -2,6 +2,8 @@
 
 Foglio includes a local MCP stdio server for Codex, Claude Code, and Claude Desktop. The helper forwards requests to the running app through a private Unix socket. The app uses its live Store, Markdown editor data, and selected calendar source; the helper never writes your library files independently. No HTTP port, API key, hosted service, or npm dependency is needed.
 
+Foglio Dev uses a separate agent socket. Its connector always serves the Personal library and calendar, even when a team is selected. Organization membership, invite codes and team libraries are outside connector access.
+
 ## Start using it
 
 1. Install or open the updated **Foglio 0.5.0** app.

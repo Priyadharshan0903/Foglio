@@ -36,3 +36,13 @@ cp website/assets/originals/app/connectors-ember.png docs/images/agent-connectio
 ```
 
 For the website, convert each source PNG to its matching `website/assets/images/*.webp` with `cwebp -q 92`. Preserve aspect ratios and keep descriptive alt text. The PNGs here are committed so GitHub can display the README without relying on attachment URLs or a running website.
+
+## Local development guide
+
+Render the development-only welcome and organization screens with fictional organizations and an in-memory membership service. Inspect both light and dark variants before updating the guide.
+
+```sh
+FOGLIO_SETTINGS_PREVIEWS="$PWD/.build/workspace-previews" make dev-test
+cp .build/workspace-previews/welcome-dark.png docs/images/dev-welcome.png
+cp .build/workspace-previews/memberships-light.png docs/images/dev-organizations.png
+```

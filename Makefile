@@ -1,4 +1,4 @@
-.PHONY: build run test mcp bundle app dev dev-app dev-backend dev-stop dmg install prepare-update install-built update-app clean
+.PHONY: build run test mcp bundle app dev dev-app dev-backend dev-test dev-invite dev-stop dmg install prepare-update install-built update-app clean
 
 DEV_COMPOSE = docker compose -f compose.yaml -f compose.dev.yaml
 
@@ -12,9 +12,11 @@ run: build
 
 # `swift test` is unusable without Xcode (see Package.swift), so the suite is a
 # plain executable.
-test:
-	@swift build --product FoglioMCP
-	@swift run FoglioTests
+test: TEST_CONFIG = debug
+dev-test: TEST_CONFIG = dev
+test dev-test:
+	@./scripts/swiftpm.sh $(TEST_CONFIG) build --product FoglioMCP
+	@./scripts/swiftpm.sh $(TEST_CONFIG) run FoglioTests
 
 mcp:
 	@swift build --product FoglioMCP
@@ -40,6 +42,10 @@ dev-backend:
 	@BUILDX_CONFIG="$${BUILDX_CONFIG:-$(CURDIR)/.build/dev-buildx}" $(DEV_COMPOSE) up --build --detach
 	@curl --noproxy '*' --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 1 --max-time 4 http://127.0.0.1:8788/healthz
 	@echo "  Foglio API ready at http://127.0.0.1:8788"
+
+# Creates a disposable owner and demo team on the running development server.
+dev-invite:
+	@./scripts/dev-invite.sh
 
 dev-stop:
 	@$(DEV_COMPOSE) down
