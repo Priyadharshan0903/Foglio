@@ -80,6 +80,7 @@ func renderPagePreviewsIfRequested() {
     state.accent = .blue
     page("today", .today)
     page("search", .today) { state.searching = true }
+    page("search-board", .tasks) { state.taskLayout = .board; state.searching = true }
     page("notes", .notes)
     page("board", .tasks) { state.taskLayout = .board }
     page("editor", .tasks) {

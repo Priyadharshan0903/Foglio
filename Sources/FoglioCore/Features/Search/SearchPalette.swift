@@ -18,9 +18,9 @@ struct SearchPalette: View {
                 Color.black.opacity(theme.isDark ? 0.3 : Glass.available ? 0.06 : 0.18).contentShape(Rectangle())
                     .onTapGesture { state.searching = false }.accessibilityHidden(true)
                 SearchPanel(query: $query, theme: theme, results: results, choose: choose, close: { state.searching = false })
-                    .frame(width: Theme.scaled(580)).glassPanel(theme, cornerRadius: Theme.Radius.panel)
+                    .frame(width: Theme.scaled(600))
                     // Centred at its full height, so the field stays put as results change.
-                    .padding(.top, max(44, (geometry.size.height - 480) / 2))
+                    .padding(.top, max(44, (geometry.size.height - 494) / 2))
             }
         }
         .ignoresSafeArea()
@@ -51,34 +51,14 @@ private struct SearchPanel: View {
     @State private var cursor = 0
     @FocusState private var focused: Bool
 
+    /// Light enough for the page to show through the glass.
+    private static let tint = 0.3
+
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                LucideIcon(.search).foregroundStyle(theme.muted)
-                TextField("Search", text: $query, prompt: Text("Search or type a new task").foregroundStyle(theme.muted))
-                    .textFieldStyle(.plain).focused($focused)
-                    .onSubmit(chooseCurrent)
-                    .onChange(of: query) { _, _ in cursor = 0 }
-            }
-            .font(Theme.font(.heading)).foregroundStyle(theme.text).padding(.horizontal, 16).frame(height: Theme.Size.bar)
-            Divider().overlay(theme.line)
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(results.enumerated()), id: \.element.id) { index, result in
-                            if index == 0 || results[index - 1].group != result.group {
-                                Text(result.group).font(Theme.font(.caption, .medium)).foregroundStyle(theme.muted)
-                                    .padding(.horizontal, 10).padding(.top, index == 0 ? 4 : 12).padding(.bottom, 4)
-                                    .accessibilityAddTraits(.isHeader)
-                            }
-                            row(result, active: index == cursor) { choose(result) }
-                                .id(result.id).onHover { if $0 { cursor = index } }
-                        }
-                    }.padding(8)
-                }
-                .frame(maxHeight: 430).fixedSize(horizontal: false, vertical: true)
-                .motion(Motion.fade, value: results.map(\.id))
-                .onChange(of: cursor) { _, next in if results.indices.contains(next) { proxy.scrollTo(results[next].id) } }
+        GlassGroup {
+            VStack(spacing: 8) {
+                field.glassPanel(theme, cornerRadius: Theme.Radius.pill, tint: Self.tint)
+                list.glassPanel(theme, cornerRadius: Theme.Radius.pill, tint: Self.tint)
             }
         }
         .onKeyPress(keys: [.upArrow, .downArrow]) { key in
@@ -89,6 +69,45 @@ private struct SearchPanel: View {
         .onExitCommand(perform: close)
         .accessibilityElement(children: .contain).accessibilityLabel("Search").accessibilityAddTraits(.isModal)
         .onAppear { focused = true }
+    }
+
+    /// Draws its own prompt, because the system fades one on glass until it is
+    /// hard to read.
+    private var field: some View {
+        HStack(spacing: 10) {
+            LucideIcon(.search).foregroundStyle(theme.muted)
+            TextField("Search", text: $query, prompt: Text(verbatim: "")).textFieldStyle(.plain).focused($focused)
+                .background(alignment: .leading) {
+                    if query.isEmpty {
+                        Text("Search or type a new task").foregroundStyle(theme.muted).lineLimit(1).accessibilityHidden(true)
+                    }
+                }
+                .accessibilityLabel("Search or type a new task")
+                .onSubmit(chooseCurrent)
+                .onChange(of: query) { _, _ in cursor = 0 }
+        }
+        .font(Theme.font(.heading)).foregroundStyle(theme.text).padding(.horizontal, 18).frame(height: Theme.scaled(48))
+    }
+
+    private var list: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(results.enumerated()), id: \.element.id) { index, result in
+                        if index == 0 || results[index - 1].group != result.group {
+                            Text(result.group).font(Theme.font(.caption, .medium)).foregroundStyle(theme.muted)
+                                .padding(.horizontal, 10).padding(.top, index == 0 ? 4 : 12).padding(.bottom, 4)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        row(result, active: index == cursor) { choose(result) }
+                            .id(result.id).onHover { if $0 { cursor = index } }
+                    }
+                }.padding(8)
+            }
+            .frame(maxHeight: 430).fixedSize(horizontal: false, vertical: true)
+            .motion(Motion.fade, value: results.map(\.id))
+            .onChange(of: cursor) { _, next in if results.indices.contains(next) { proxy.scrollTo(results[next].id) } }
+        }
     }
 
     private func chooseCurrent() {
@@ -110,7 +129,7 @@ private struct SearchPanel: View {
                 }.font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted)
             }
             .padding(.horizontal, 10).frame(height: Theme.Size.row)
-            .background(active ? theme.selected : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
+            .background(active ? theme.selected : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.pill * 0.6, style: .continuous))
         }.buttonStyle(.flat).accessibilityAddTraits(active ? .isSelected : [])
     }
 }
