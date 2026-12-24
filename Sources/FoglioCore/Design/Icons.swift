@@ -28,7 +28,6 @@ enum Lucide: String, CaseIterable {
     case circleCheck = "circle-check"
     case circleDashed = "circle-dashed"
     case circleDot = "circle-dot"
-    case circleEllipsis = "circle-ellipsis"
     case circlePlus = "circle-plus"
     case code
     case columns = "columns-3"

@@ -13,10 +13,16 @@ enum DropdownPlacement {
     static let gap: CGFloat = 4
     /// The top-left corner in screen coordinates (y grows upwards). It opens
     /// below the control, or above it when only that side has room.
-    static func topLeft(anchor: NSRect, size: NSSize, screen: NSRect) -> NSPoint {
+    ///
+    /// On the right half of the window it lines up with the control's right edge
+    /// and opens to the left. Elsewhere it lines up on the left. A caret has no
+    /// right edge, so a menu there only turns left when it would leave the window.
+    static func topLeft(anchor: NSRect, size: NSSize, screen: NSRect, window: NSRect) -> NSPoint {
         let below = anchor.minY - gap, above = anchor.maxY + gap + size.height
         let top = below - size.height >= screen.minY || above > screen.maxY ? max(below, screen.minY + size.height) : above
-        return NSPoint(x: max(screen.minX, min(anchor.minX, screen.maxX - size.width)), y: min(top, screen.maxY))
+        let leading = anchor.minX, trailing = anchor.maxX - size.width
+        let opensLeft = leading + size.width > window.maxX || (anchor.width > 2 && anchor.midX > window.midX && trailing >= window.minX)
+        return NSPoint(x: max(screen.minX, min(opensLeft ? trailing : leading, screen.maxX - size.width)), y: min(top, screen.maxY))
     }
 }
 
@@ -95,7 +101,7 @@ final class DropdownController {
         guard let window, let parent = anchor.window, size.width > 0, size.height > 0 else { return }
         let rect = parent.convertToScreen(anchor.convert(anchor.bounds, to: nil))
         let screen = (parent.screen ?? NSScreen.main)?.visibleFrame ?? rect
-        let corner = DropdownPlacement.topLeft(anchor: rect, size: size, screen: screen)
+        let corner = DropdownPlacement.topLeft(anchor: rect, size: size, screen: screen, window: parent.frame)
         window.setFrame(NSRect(x: corner.x, y: corner.y - size.height, width: size.width, height: size.height)
             .insetBy(dx: -Self.margin, dy: -Self.margin), display: true)
         window.alphaValue = 1

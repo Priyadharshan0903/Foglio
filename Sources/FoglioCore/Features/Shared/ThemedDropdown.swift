@@ -12,7 +12,22 @@ struct DropdownOption {
     let hint: String?
     /// Shows the title in its own font, in a list of fonts.
     let face: Typeface?
+    /// A submenu, in the system menu only.
+    var children: [DropdownOption] = []
+    var isDivider = false
     let action: () -> Void
+
+    /// A line between groups, in the system menu only.
+    static var divider: DropdownOption {
+        var option = DropdownOption("", enabled: false) {}
+        option.isDivider = true
+        return option
+    }
+    static func submenu(_ title: String, _ children: [DropdownOption]) -> DropdownOption {
+        var option = DropdownOption(title) {}
+        option.children = children
+        return option
+    }
 
     init(_ title: String, _ symbol: Lucide? = nil, image: NSImage? = nil, selected: Bool = false, enabled: Bool = true,
          hint: String? = nil, face: Typeface? = nil, action: @escaping () -> Void) {

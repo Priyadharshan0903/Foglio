@@ -36,14 +36,23 @@ func taskEditorTests() {
                      && menu.items[3].keyEquivalent == "\r", "shortcuts are shown as native key equivalents")
         menu.performActionForItem(at: 2)
         Check.equal(selected, "checklist", "choosing an item runs its own action")
+        let nested = NativeMenu.make([.submenu("Link", [DropdownOption("None") { selected = "none" }]), .divider, DropdownOption("Delete") {}], theme: .light)
+        nested.items[0].submenu?.performActionForItem(at: 0)
+        Check.expect(selected == "none" && nested.items[1].isSeparatorItem && nested.items.count == 3, "submenus and dividers reach the menu")
 
         let screen = NSRect(x: 0, y: 0, width: 1000, height: 800), size = NSSize(width: 280, height: 300)
-        Check.equal(DropdownPlacement.topLeft(anchor: NSRect(x: 100, y: 500, width: 80, height: 30), size: size, screen: screen),
+        Check.equal(DropdownPlacement.topLeft(anchor: NSRect(x: 100, y: 500, width: 80, height: 30), size: size, screen: screen, window: screen),
                     NSPoint(x: 100, y: 496), "a panel opens under its control")
-        Check.equal(DropdownPlacement.topLeft(anchor: NSRect(x: 900, y: 100, width: 80, height: 30), size: size, screen: screen),
-                    NSPoint(x: 720, y: 434), "near the corner it opens above and stays on screen")
+        Check.equal(DropdownPlacement.topLeft(anchor: NSRect(x: 900, y: 100, width: 80, height: 30), size: size, screen: screen, window: screen),
+                    NSPoint(x: 700, y: 434), "near the corner it opens above and to the left")
+        func x(_ anchor: NSRect, _ window: NSRect) -> CGFloat { DropdownPlacement.topLeft(anchor: anchor, size: size, screen: screen, window: window).x }
+        let window = NSRect(x: 100, y: 0, width: 800, height: 800)
+        Check.equal(x(NSRect(x: 560, y: 500, width: 100, height: 30), window), 380, "on the right half it lines up with the control's right edge")
+        Check.equal(x(NSRect(x: 300, y: 500, width: 100, height: 30), window), 300, "on the left half it lines up with the left edge")
+        Check.equal(x(NSRect(x: 560, y: 500, width: 1, height: 1), window), 560, "a menu at the caret opens to the right of it")
+        Check.equal(x(NSRect(x: 800, y: 500, width: 1, height: 1), window), 521, "a menu at the caret stays inside the window")
         let tall = NSSize(width: 280, height: 700)
-        Check.equal(DropdownPlacement.topLeft(anchor: NSRect(x: 100, y: 400, width: 80, height: 30), size: tall, screen: screen).y,
+        Check.equal(DropdownPlacement.topLeft(anchor: NSRect(x: 100, y: 400, width: 80, height: 30), size: tall, screen: screen, window: screen).y,
                     700, "without room on either side it still fits the screen")
     }
     Check.suite("Task cards — click and drag lifecycle") {
