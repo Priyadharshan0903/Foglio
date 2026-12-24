@@ -44,6 +44,9 @@ final class AppState {
     }
     var search: String = ""
 
+    /// Project shown in Tasks, chosen in the sidebar or the task filters.
+    var taskProject: String?
+
     // Notes UI state, mirroring the design's `folder` / `activeNote` /
     // `activeBlock` (Day Log.dc.html:644). `folderFilter == nil` is "All notes".
     var folderFilter: Folder?
@@ -87,6 +90,7 @@ final class AppState {
 
     func resetForWorkspace(teamID: UUID?) {
         search = ""
+        taskProject = nil
         folderFilter = nil
         activeNoteId = nil
         activeBlock = nil

@@ -16,13 +16,12 @@ struct TasksView: View {
     @State private var completingTaskIDs: Set<UUID> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var managingStatuses = false
-    @State private var selectedProject: String?
     @State private var selectedPriority: TaskPriority?
     @State private var sort: TaskSort = .manual
     private var projects: [String] { Array(Set(store.tasks.compactMap(\.project).filter { !$0.isEmpty })).sorted() }
     private var theme: Theme { state.theme }
     private var scopedTasks: [TaskItem] {
-        store.manuallyOrderedTasks.filter { (selectedProject == nil || $0.project == selectedProject) && (selectedPriority == nil || $0.taskPriority == selectedPriority) }
+        store.manuallyOrderedTasks.filter { (state.taskProject == nil || $0.project == state.taskProject) && (selectedPriority == nil || $0.taskPriority == selectedPriority) }
     }
     private var visible: [TaskItem] {
         sort.ordered(TaskListQuery.filtered(scopedTasks, status: status, list: selectedList, search: state.search, preservingOrder: sort == .manual))
@@ -45,7 +44,7 @@ struct TasksView: View {
             }
             if state.taskLayout == .board { board } else { list }
         }
-        .background(theme.bg).tint(theme.accentDeep)
+        .background(theme.page).tint(theme.accentDeep)
         // Track completion above the status groups: a moved card gets a new
         // SwiftUI identity in its destination column (in both layouts).
         .onChange(of: Set(store.tasks.filter(\.done).map(\.id))) { previous, current in
@@ -84,7 +83,7 @@ struct TasksView: View {
         TaskListQuery.counts(scopedTasks, list: selectedList, search: state.search)
     }
     private var hasFilters: Bool {
-        selectedList != nil || selectedPriority != nil || selectedProject != nil || !state.search.isEmpty
+        selectedList != nil || selectedPriority != nil || state.taskProject != nil || !state.search.isEmpty
     }
     private var header: some View {
         HStack(spacing: 14) {
@@ -98,7 +97,7 @@ struct TasksView: View {
                 Button("Clear filters") {
                     selectedList = nil
                     selectedPriority = nil
-                    selectedProject = nil
+                    state.taskProject = nil
                     state.search = ""
                     status = .all
                 }.buttonStyle(.flat).foregroundStyle(theme.muted).font(Typo.sans(12))
@@ -131,12 +130,12 @@ struct TasksView: View {
 
     private func filterButtons(compact: Bool) -> some View {
         HStack(spacing: 2) {
-            ThemedDropdown(title: "Project", theme: theme, value: compact ? nil : selectedProject ?? "Project",
-                           symbol: "square.stack", placeholder: selectedProject == nil,
+            ThemedDropdown(title: "Project", theme: theme, value: compact ? nil : state.taskProject ?? "Project",
+                           symbol: "square.stack", placeholder: state.taskProject == nil,
                            search: projects.count > 7 ? "Find project" : nil, options: [
-                DropdownOption("All projects", selected: selectedProject == nil) { selectedProject = nil }
+                DropdownOption("All projects", selected: state.taskProject == nil) { state.taskProject = nil }
             ] + projects.map { value in
-                DropdownOption(value, selected: value == selectedProject) { selectedProject = value }
+                DropdownOption(value, selected: value == state.taskProject) { state.taskProject = value }
             }).frame(maxWidth: compact ? 32 : 145)
             ThemedDropdown(title: "Priority", theme: theme, value: compact ? nil : selectedPriority?.label ?? "Priority",
                            symbol: selectedPriority?.symbol ?? "chart.bar", placeholder: selectedPriority == nil, options: [
@@ -437,7 +436,7 @@ struct TasksView: View {
     private func create(in workflow: TaskBoardStatus) {
         taskEdit = TaskPresentation(task: TaskItem(lane: selectedList ?? store.defaultLane,
                                                   done: workflow.category == .done, workflow: workflow.category, statusID: workflow.id,
-                                                  priority: selectedPriority, project: selectedProject), isNew: true)
+                                                  priority: selectedPriority, project: state.taskProject), isNew: true)
     }
     private func delete(_ task: TaskItem) {
         deletedTask = store.tasks.first { $0.id == task.id } ?? task

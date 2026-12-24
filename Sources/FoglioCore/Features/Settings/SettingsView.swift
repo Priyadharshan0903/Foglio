@@ -38,7 +38,7 @@ struct SettingsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(32)
             }.id(pane).frame(maxWidth: .infinity, maxHeight: .infinity)
-        }.background(theme.bg).tint(theme.accentDeep)
+        }.background(theme.page).tint(theme.accentDeep)
             .preferredColorScheme(theme.isDark ? .dark : .light)
             #if FOGLIO_DEV
             .onChange(of: workspaces?.settingsRequest) { _, _ in pane = .organizations }

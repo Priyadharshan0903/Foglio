@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The main window contains a title bar, sidebar and the selected section.
+/// The sidebar and the selected section, raised as a single page.
 struct MainWindowView: View {
     @Bindable var state: AppState
     let store: Store
@@ -14,37 +14,35 @@ struct MainWindowView: View {
     /// Whether this view currently owns an `NSCursor` push — see `searchField`.
     @State private var cursorPushed = false
 
-    /// A fixed height so `AppDelegate` can vertically center the native
-    /// traffic lights against it deterministically, instead of guessing from
-    /// text-driven intrinsic sizing.
-    static let headerHeight: CGFloat = 38
+    static let headerHeight: CGFloat = 44
 
     private var theme: Theme { state.theme }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            #if FOGLIO_DEV
-            if let workspaces, let message = workspaces.message, state.section != .settings {
-                HStack {
-                    WorkspaceNotice(message: message)
-                    Spacer()
-                    Button("Dismiss") { workspaces.message = nil }.buttonStyle(.flat).foregroundStyle(theme.accentDeep)
-                }.padding(10).background(theme.accentSoft)
-            }
-            #endif
-            Divider().overlay(theme.line)
-            HStack(spacing: 0) {
-                rail
+        HStack(spacing: 0) {
+            Sidebar(state: state, store: store)
+            VStack(spacing: 0) {
+                header
                 Divider().overlay(theme.line)
+                #if FOGLIO_DEV
+                if let workspaces, let message = workspaces.message, state.section != .settings {
+                    HStack {
+                        WorkspaceNotice(message: message)
+                        Spacer()
+                        Button("Dismiss") { workspaces.message = nil }.buttonStyle(.flat).foregroundStyle(theme.accentDeep)
+                    }.padding(10).background(theme.accentSoft)
+                }
+                #endif
                 content
             }
+            .background(theme.page)
+            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(theme.line).allowsHitTesting(false))
+            .padding([.vertical, .trailing], 8)
         }
-        .background(theme.bg)
-        // The window uses fullSizeContentView so the header *is* the titlebar,
-        // with the traffic lights sitting in it — as the design draws it
-        // (:98). Without this SwiftUI keeps the titlebar safe area and pushes
-        // the header down below an empty strip.
+        .background(theme.chrome)
+        // The page runs to the top of the window, so the native window
+        // controls sit in the sidebar instead of a separate title bar.
         .ignoresSafeArea(.container, edges: .top)
         .environment(\.theme, theme)
         .preferredColorScheme(state.theme.isDark ? .dark : .light)
@@ -54,27 +52,9 @@ struct MainWindowView: View {
     // MARK: - Header
 
     private var header: some View {
-        HStack(spacing: 14) {
-            // Space for the native traffic lights, which sit over the content
-            // because the window uses a transparent full-size titlebar.
-            Color.clear.frame(width: 62, height: 1)
-
-            Text(state.section.label)
-                .font(Typo.sans(12.5, .medium))
-                .foregroundStyle(theme.text)
-
-            Text(dateLabel)
-                .font(Typo.sans(12))
-                .foregroundStyle(theme.muted)
-
+        HStack(spacing: 12) {
+            Text(state.section.label).font(Typo.sans(13, .semibold)).foregroundStyle(theme.text)
             Spacer(minLength: 12)
-
-            #if FOGLIO_DEV
-            if let workspaces, workspaces.activeTeam != nil {
-                WorkspaceConnection(session: workspaces)
-                Text("Notes & tasks on this Mac").font(Typo.sans(11.5)).foregroundStyle(theme.muted)
-            }
-            #endif
             if [.notes, .tasks].contains(state.section) {
                 searchField
             } else {
@@ -88,9 +68,8 @@ struct MainWindowView: View {
                 .buttonStyle(.flat)
             }
         }
-        .padding(.horizontal, 15)
+        .padding(.leading, 20).padding(.trailing, 10)
         .frame(height: Self.headerHeight)
-        .background(theme.surface)
     }
 
     private var searchField: some View {
@@ -165,66 +144,6 @@ struct MainWindowView: View {
         .applying(CGAffineTransform(scaleX: 13.0 / 24, y: 13.0 / 24))
         .stroke(theme.muted, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
         .frame(width: 13, height: 13)
-    }
-
-    private var dateLabel: String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_GB")
-        f.dateFormat = "EEE d MMM"
-        return f.string(from: Date())
-    }
-
-    // MARK: - Rail
-
-    private var teamActive: Bool {
-        #if FOGLIO_DEV
-        workspaces?.activeTeam != nil
-        #else
-        false
-        #endif
-    }
-
-    private var rail: some View {
-        VStack(spacing: 6) {
-            #if FOGLIO_DEV
-            if let workspaces {
-                WorkspaceSwitcher(session: workspaces)
-                Divider().overlay(theme.line).padding(.vertical, 6)
-            }
-            #endif
-            ForEach(Section.primaryItems) { item in
-                if item != .calendar || !teamActive { navigationRow(item) }
-            }
-            Spacer()
-            navigationRow(.settings)
-        }
-        .padding(.horizontal, 10).padding(.vertical, 16)
-        .frame(width: teamActive ? 164 : 140)
-        .frame(maxHeight: .infinity)
-        .background(theme.surface)
-    }
-
-    private func navigationRow(_ item: Section) -> some View {
-        let active = state.section == item
-        return Button {
-            state.search = ""
-            state.endNoteSelection()
-            state.section = item
-        } label: {
-            HStack(spacing: 9) {
-                IconView(icon: item.icon, size: 16)
-                Text(item.label).font(Typo.sans(12, active ? .semibold : .regular)).lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(active ? theme.accentDeep : theme.muted)
-            .padding(.horizontal, 9).padding(.vertical, 10)
-            .background(active ? theme.accentSoft : .clear)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .hoverHighlight(theme, active: !active)
-        }
-        .buttonStyle(.flat)
-        .accessibilityLabel(item.label)
-        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     // MARK: - Content

@@ -145,7 +145,8 @@ struct WorkspaceSwitcher: View {
                 }.lineLimit(1)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 10)).foregroundStyle(theme.muted)
-            }.padding(9).background(theme.field, in: RoundedRectangle(cornerRadius: 8)).hoverHighlight(theme)
+            }.padding(.horizontal, 9).padding(.vertical, 7)
+                .background(theme.selected, in: RoundedRectangle(cornerRadius: 7)).contentShape(Rectangle())
         }
         .menuStyle(.button).buttonStyle(.flat).menuIndicator(.hidden)
         .disabled(session.busy).accessibilityLabel("Switch workspace").accessibilityValue("\(title), \(subtitle)")

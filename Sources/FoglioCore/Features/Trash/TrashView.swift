@@ -47,7 +47,7 @@ struct TrashView: View {
             .padding(.horizontal, 32)
             .padding(.top, 26).padding(.bottom, 40)
         }
-        .background(theme.bg)
+        .background(theme.page)
         .confirmationDialog(
             "Permanently delete all notes in Recently deleted?",
             isPresented: $confirmingEmpty,

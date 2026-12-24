@@ -1,0 +1,91 @@
+import AppKit
+import SwiftUI
+@testable import FoglioCore
+
+/// Every page in a light and a dark palette, with isolated fictional data.
+/// Set FOGLIO_PAGE_PREVIEWS to an output folder, and optionally
+/// FOGLIO_PAGE_PREVIEW_ONLY to a page name.
+@MainActor
+func renderPagePreviewsIfRequested() {
+    let environment = ProcessInfo.processInfo.environment
+    guard let path = environment["FOGLIO_PAGE_PREVIEWS"] else { return }
+    let only = environment["FOGLIO_PAGE_PREVIEW_ONLY"]
+    Typo.registerBundledFonts()
+    let output = URL(fileURLWithPath: path)
+    try! FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+    let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("foglio-pages-\(UUID())")
+    let suite = "FoglioPages-\(UUID())"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { try? FileManager.default.removeItem(at: root); defaults.removePersistentDomain(forName: suite) }
+    let store = Store(root: root); store.load()
+    let calendar = CalendarSource(defaults: defaults, cacheRoot: root.appendingPathComponent("calendar"))
+    let state = AppState(defaults: defaults)
+    PageFixture.fill(store)
+
+    func render<Content: View>(_ name: String, width: CGFloat = 1240, height: CGFloat = 780, _ content: Content) {
+        if let only, !name.hasPrefix(only) { return }
+        let host = NSHostingView(rootView: content)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false; window.contentView = host
+        host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.35)); host.layoutSubtreeIfNeeded()
+        if let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            try! bitmap.representation(using: .png, properties: [:])!.write(to: output.appendingPathComponent(name + ".png"))
+        }
+        window.close()
+    }
+    func page(_ name: String, _ section: FoglioCore.Section, prepare: () -> Void = {}) {
+        for mode in [ThemeMode.dark, .light] {
+            state.section = section; state.themeMode = mode; prepare()
+            render("\(name)-\(mode.rawValue)", MainWindowView(state: state, store: store, calendar: calendar))
+        }
+        render("\(name)-compact", width: 900, height: 700, MainWindowView(state: state, store: store, calendar: calendar))
+    }
+
+    page("notes", .notes)
+    page("board", .tasks) { state.taskLayout = .board }
+    page("list", .tasks) { state.taskLayout = .list }
+    page("calendar", .calendar)
+    page("settings", .settings)
+}
+
+@MainActor
+enum PageFixture {
+    static func fill(_ store: Store) {
+        let today = Calendar.current.startOfDay(for: Clock.now())
+        func day(_ offset: Int) -> Date { Calendar.current.date(byAdding: .day, value: offset, to: today)! }
+        let list = store.defaultLane
+        let review = try! store.addStatus(name: "In review", category: .inProgress)
+        let launch = TaskItem(label: "Launch the spring collection", lane: list,
+                              meta: "Publish six product pages with final photography and pricing.\n\n- [x] Confirm pricing\n- [ ] Approve photography",
+                              createdAt: day(-12), workflow: .inProgress, priority: .high, project: "Studio launch",
+                              assignee: "Mira", labels: ["Release"], dueDate: day(9), estimate: 5)
+        store.addTask(launch)
+        let rows: [(String, String, TaskPriority, String, String?, String, Int?, Int)] = [
+            ("Review homepage copy", "in_progress", .urgent, "Studio launch", "Mira", "Copy", 0, -4),
+            ("Send proofs to the printer", "todo", .high, "Letterpress", nil, "Print", 0, -3),
+            ("Approve product photography", review.id, .high, "Studio launch", "Jonah", "Design", 2, -9),
+            ("Update the returns policy", "todo", .normal, "Operations", nil, "Docs", 4, -2),
+            ("Compare shipping rates", "in_progress", .normal, "Operations", "Priya", "Finance", 7, -6),
+            ("Archive last season’s files", "backlog", .low, "Operations", nil, "Docs", nil, -1),
+            ("Order paper samples", "todo", .normal, "Letterpress", "Jonah", "Print", 12, -1),
+            ("Confirm launch date", "done", .normal, "Studio launch", "Mira", "Release", -2, -14)
+        ]
+        for row in rows.reversed() {
+            let task = TaskItem(label: row.0, lane: list, createdAt: day(row.7), priority: row.2, project: row.3,
+                                assignee: row.4, labels: [row.5], dueDate: row.6.map(day), estimate: 2,
+                                parentID: row.3 == "Studio launch" ? launch.id : nil)
+            store.addTask(task); store.setStatus(taskId: task.id, statusID: row.1)
+        }
+        var blocked = store.tasks.first { $0.id == launch.id }!
+        blocked.blockedBy = [store.tasks.first { $0.label.hasPrefix("Approve") }!.id]
+        store.update(blocked)
+        let studio = store.addFolder(named: "Studio")!
+        for (title, body, folder, pin) in [
+            ("Supplier call", "Lead times moved to three weeks. Request the second quote in writing.\n\n- [x] Send the revised order\n- [ ] Request sample pack", Folder.scratch, nil as String?),
+            ("Release checklist", "Freeze on Tuesday and publish on Wednesday.\n\n```swift\nlet pages = products.filter(\\.isReady)\npublish(pages)\n```", studio, nil),
+            ("Launch plan", "Six product pages, one announcement and a mailing on the same day.\n\n## This week\n\n- [x] Agree the product list\n- [ ] Finish product pages\n- [ ] Schedule the mailing", studio, launch.label)
+        ] { store.upsert(Note(title: title, body: body, folder: folder, pin: pin)) }
+    }
+}

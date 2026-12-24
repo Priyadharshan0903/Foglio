@@ -57,7 +57,7 @@ struct CalendarView: View {
                 grid
             }
         }
-        .background(theme.bg)
+        .background(theme.page)
         .task(id: anchor) { await calendar.refresh(range: week) }
         .sheet(item: $selected) { event in
             EventDetailSheet(
