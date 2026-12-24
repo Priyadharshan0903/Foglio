@@ -1,4 +1,4 @@
-.PHONY: build run test mcp bundle app dev dev-app dev-backend dev-test dev-invite dev-stop dmg install prepare-update install-built update-app clean
+.PHONY: build run test mcp bundle app dev dev-app dev-backend dev-db dev-db-stop dev-test dev-invite dev-stop dmg install prepare-update install-built update-app clean
 
 DEV_COMPOSE = docker compose -f compose.yaml -f compose.dev.yaml
 
@@ -47,8 +47,17 @@ dev-backend:
 dev-invite:
 	@./scripts/dev-invite.sh
 
+dev-db:
+	@$(DEV_COMPOSE) ps --services --status running | grep -qx api || $(MAKE) dev-backend
+	@$(DEV_COMPOSE) up --detach --no-recreate adminer
+	@curl --noproxy '*' --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 --max-time 4 http://127.0.0.1:8790/ >/dev/null
+	@echo "Adminer at http://127.0.0.1:8790/?pgsql=postgres&username=foglio&db=foglio"
+
+dev-db-stop:
+	@$(DEV_COMPOSE) stop adminer
+
 dev-stop:
-	@$(DEV_COMPOSE) down
+	@$(DEV_COMPOSE) --profile db-ui down
 
 # A release build wrapped in a drag-to-install disk image.
 dmg:
