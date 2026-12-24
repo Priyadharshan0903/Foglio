@@ -47,3 +47,17 @@ A user is identified by the pair of issuer and subject. Email can change. Roles 
 The local Compose override enables `FOGLIO_LOCAL_DEV=1` on the API. This is a loopback-only development mode. Never enable it on a public or shared deployment. The client generates a random 32-byte credential and sends it as a hex bearer token. The server maps its SHA-256 digest to a device user and checks membership for each operation. A new device is registered on its first successful write. BizAuth sign-in is pending.
 
 Creating an organization also creates its first team. Owners and admins can create teams and issue single-use codes for teams they belong to. The server stores SHA-256 digests of random 32-byte invite codes. Accepting a code within seven days grants organization membership and access to that team in a single transaction. Existing roles are preserved. Email delivery and public invite links are pending.
+
+## Organization member API
+
+These routes use the same development credential and transaction as the rest of the workspace API. The URL identifies the target. The caller always comes from the bearer credential.
+
+| Method and path | Access | Result |
+| --- | --- | --- |
+| `GET /v1/orgs/{org}/members` | Any member of that organization | `200` with `members` ordered by join time and user ID. Each item contains `userId`, `role`, `joinedAt` and `isCurrentUser`. |
+| `PATCH /v1/orgs/{org}/members/{user}` | Owners and admins can promote members. Only owners can demote admins. | Send `{"role":"admin"}` or `{"role":"member"}`. Success returns `204`. |
+| `DELETE /v1/orgs/{org}/members/{user}` | Owners can remove admins or members. Admins can remove members. | Send an empty body. Success returns `204` and revokes all team memberships in that organization. |
+
+Owners are protected. A caller cannot change their own role or remove themselves. A nonmember gets `403`. Only an authorized manager can learn that a target has no membership through a `404` response. Refresh the directory after a successful change.
+
+Migration 00003 adds `org_member_events`. The workspace API writes an event in the same transaction as each new organization grant, role change or removal. Existing grants are left in place without backfilling history. Repeating a grant or requesting the same role produces no extra event. SQL edits made outside the API bypass this history.

@@ -1,0 +1,38 @@
+-- name: ListOrgMembers :many
+SELECT m.user_id, m.role, m.joined_at, (m.user_id = viewer.user_id)::boolean AS is_current_user
+FROM org_members viewer
+JOIN org_members m ON m.org_id = viewer.org_id
+WHERE viewer.org_id = sqlc.arg(org_id) AND viewer.user_id = sqlc.arg(actor_id)
+ORDER BY m.joined_at, m.user_id;
+
+-- name: LockOrgMembers :many
+SELECT m.user_id, m.role
+FROM org_members m
+WHERE m.org_id = sqlc.arg(org_id)
+  AND m.user_id IN (sqlc.arg(actor_id), sqlc.arg(target_id))
+  AND EXISTS (
+      SELECT 1 FROM org_members a
+      WHERE a.org_id = m.org_id AND a.user_id = sqlc.arg(actor_id) AND a.role IN ('owner', 'admin')
+  )
+ORDER BY m.user_id
+FOR UPDATE OF m;
+
+-- name: ChangeOrgRole :execrows
+WITH changed AS (
+    UPDATE org_members AS m SET role = sqlc.arg(new_role)
+    WHERE m.org_id = sqlc.arg(org_id) AND m.user_id = sqlc.arg(target_id)
+      AND m.role = sqlc.arg(previous_role) AND m.role <> 'owner'
+    RETURNING m.org_id, m.user_id, m.role
+)
+INSERT INTO org_member_events (org_id, actor_id, user_id, previous_role, new_role)
+SELECT org_id, sqlc.arg(actor_id)::uuid, user_id, sqlc.arg(previous_role)::text, role
+FROM changed;
+
+-- name: RemoveOrgMember :execrows
+WITH removed AS (
+    DELETE FROM org_members AS m
+    WHERE m.org_id = sqlc.arg(org_id) AND m.user_id = sqlc.arg(target_id) AND m.role <> 'owner'
+    RETURNING m.org_id, m.user_id, m.role
+)
+INSERT INTO org_member_events (org_id, actor_id, user_id, previous_role)
+SELECT org_id, sqlc.arg(actor_id)::uuid, user_id, role FROM removed;
