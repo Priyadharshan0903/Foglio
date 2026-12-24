@@ -39,6 +39,7 @@ struct ThemedDatePicker: View {
     @Binding var isPresented: Bool
     let theme: Theme
     private let dates = DatePickerCalendar()
+    @Environment(\.quietFields) private var quiet
 
     var body: some View {
         Button { isPresented.toggle() } label: {
@@ -50,8 +51,8 @@ struct ThemedDatePicker: View {
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.down").font(.system(size: 9)).foregroundStyle(theme.muted)
-            }.font(Typo.sans(12, .medium)).padding(.horizontal, 8).frame(height: 34)
-                .background(isPresented ? theme.accentSoft : theme.field, in: RoundedRectangle(cornerRadius: 6))
+            }.font(Typo.sans(12, .medium)).padding(.horizontal, 8).frame(height: quiet ? 30 : 34)
+                .background(isPresented ? theme.accentSoft : quiet ? .clear : theme.field, in: RoundedRectangle(cornerRadius: 6))
                 .hoverHighlight(theme, cornerRadius: 6, active: !isPresented)
                 .overlay { RoundedRectangle(cornerRadius: 6).stroke(isPresented ? theme.accentDeep : .clear) }
                 .contentShape(Rectangle())

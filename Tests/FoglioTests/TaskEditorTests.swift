@@ -158,88 +158,58 @@ func taskEditorTests() {
         Check.expect(AppState(defaults: defaults).closeTaskOnOutsideClick, "opting back in survives a relaunch")
     }
 
-    Check.suite("Task editor — outside-click boundaries") {
-        let parent = NSRect(x: 100, y: 100, width: 1000, height: 800)
-        let editor = NSRect(x: 260, y: 220, width: 680, height: 620)
-        func context(_ point: NSPoint, related: Bool = true, front: Bool = true, nested: Bool = false) -> TaskOutsideClickContext {
-            TaskOutsideClickContext(point: point, parentFrame: parent, editorFrame: editor,
-                                    isParentOrEditor: related, isFrontSheet: front, hasNestedSheet: nested)
-        }
-        for point in [NSPoint(x: 120, y: 120), NSPoint(x: 250, y: 500), NSPoint(x: 1000, y: 500)] {
-            Check.expect(context(point).shouldDismiss, "clicks around the card in the parent window request dismissal")
-        }
-        for point in [NSPoint(x: 260, y: 220), NSPoint(x: 300, y: 800), NSPoint(x: 500, y: 500)] {
-            Check.expect(!context(point).shouldDismiss, "title, toolbar, and editor clicks keep the card open")
-        }
-        let outside = NSPoint(x: 120, y: 120)
-        Check.expect(!context(outside, related: false).shouldDismiss, "menus and auxiliary windows cannot dismiss the card")
-        Check.expect(!context(outside, front: false).shouldDismiss, "a different foreground sheet cannot dismiss this card")
-        Check.expect(!context(outside, nested: true).shouldDismiss, "attachment pickers and confirmation sheets protect the draft")
-        Check.expect(!context(NSPoint(x: 50, y: 50)).shouldDismiss, "clicking elsewhere on the desktop does not discard a task")
-    }
+    Check.suite("Task editor — one draft at a time") {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("foglio-editor-\(UUID())")
+        let suite = "FoglioEditorTest-\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { try? FileManager.default.removeItem(at: root); defaults.removePersistentDomain(forName: suite) }
+        let store = Store(root: root); store.load()
+        for name in ["First", "Second"] { store.addTask(TaskItem(label: name, lane: store.defaultLane)) }
+        let first = store.tasks.first { $0.label == "First" }!, second = store.tasks.first { $0.label == "Second" }!
+        let state = AppState(defaults: defaults)
+        let frame = CGRect(x: 300, y: 120, width: 240, height: 90)
+        state.taskFrames[first.id] = frame
+        state.openTask(first)
+        Check.equal(state.taskSource, frame, "the editor opens from the task's own card")
+        state.taskDraftChanged = true
+        state.openTask(second); state.createTask(in: store)
+        Check.equal(state.taskEdit?.id, first.id, "nothing replaces the task being edited")
+        Check.expect(state.taskDraftChanged, "a blocked request keeps the draft marked as unsaved")
+        state.closeTask()
+        Check.expect(state.taskEdit == nil && !state.taskDraftChanged, "closing clears the draft")
+        state.openTask(first, fromPage: false)
+        Check.expect(state.taskSource == nil, "search results open the editor in place")
+        state.closeTask()
 
-    // Requires a WindowServer session. Keep the native dispatch check runnable
-    // on a desktop, while the boundary and preference tests also run headlessly.
-    guard !NSScreen.screens.isEmpty else {
-        print("  skip native task-sheet dispatch: no WindowServer screen available")
-        return
-    }
-    Check.suite("Task editor — native sheet outside clicks") {
-        _ = NSApplication.shared
-        let parent = NSWindow(contentRect: NSRect(x: -5000, y: -5000, width: 1000, height: 800),
-                              styleMask: [.titled], backing: .buffered, defer: false)
-        let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 680, height: 620),
-                             styleMask: [.titled], backing: .buffered, defer: false)
-        let other = NSWindow(contentRect: NSRect(x: -5000, y: -5000, width: 200, height: 200),
-                             styleMask: [.titled], backing: .buffered, defer: false)
-        for window in [parent, sheet, other] { window.isReleasedWhenClosed = false }
-        let watcher = TaskOutsideClickView()
-        sheet.contentView = watcher
-        var closes = 0
-        watcher.enabled = true
-        watcher.onOutside = { closes += 1 }
-        parent.orderFront(nil)
-        parent.beginSheet(sheet)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        defer {
-            watcher.stopMonitoring()
-            parent.endSheet(sheet)
-            for window in [sheet, parent, other] { window.close() }
+        // Hosted in the real window content, without showing it.
+        state.section = .tasks
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1240, height: 780), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let calendar = CalendarSource(defaults: defaults, cacheRoot: root.appendingPathComponent("calendar"))
+        window.contentView = NSHostingView(rootView: MainWindowView(state: state, store: store, calendar: calendar))
+        defer { window.close() }
+        func settle(_ seconds: Double = 0.3, until done: () -> Bool = { false }) {
+            let end = Date().addingTimeInterval(seconds)
+            repeat { window.contentView?.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.02)) } while !done() && Date() < end
         }
-        Check.expect(sheet.sheetParent === parent, "the test uses an attached native sheet")
-        @MainActor func click(_ window: NSWindow, _ point: NSPoint, type: NSEvent.EventType = .leftMouseDown) -> NSEvent {
-            NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0,
-                              windowNumber: window.windowNumber, context: nil, eventNumber: 0,
-                              clickCount: 1, pressure: 1)!
-        }
-        let outside = click(parent, NSPoint(x: 20, y: 20))
-        let inside = click(sheet, NSPoint(x: 340, y: 310))
-        Check.expect(watcher.handle(inside) != nil, "clicking inside the editor does not close it")
-        Check.equal(closes, 0, "editor controls preserve the draft")
-        Check.expect(watcher.handle(click(other, NSPoint(x: 20, y: 20))) != nil,
-                     "auxiliary windows such as formatting popovers are ignored")
-        Check.expect(watcher.handle(outside) == nil, "the outside click is consumed instead of reaching the board")
-        Check.equal(closes, 1, "a click on the parent background requests dismissal")
-        NSApplication.shared.sendEvent(outside)
-        Check.equal(closes, 2, "the installed event monitor receives an actual parent-window event")
-
-        watcher.enabled = false
-        Check.expect(watcher.handle(outside) != nil, "opting out leaves outside clicks alone")
-        NSApplication.shared.sendEvent(outside)
-        Check.equal(closes, 2, "disabled monitoring does not request dismissal")
-        watcher.enabled = true
-        let alert = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 150),
-                             styleMask: [.titled], backing: .buffered, defer: false)
-        alert.isReleasedWhenClosed = false
-        sheet.beginCriticalSheet(alert)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        Check.expect(sheet.attachedSheet === alert, "a picker or confirmation can attach to the editor")
-        Check.expect(watcher.handle(outside) != nil, "nested pickers and confirmations prevent outside dismissal")
-        Check.equal(closes, 2, "an outside click cannot interrupt the nested sheet")
-        sheet.endSheet(alert)
-        alert.close()
-        watcher.stopMonitoring()
-        NSApplication.shared.sendEvent(outside)
-        Check.equal(closes, 2, "dismantling the editor removes its monitor")
+        settle()
+        let card = state.taskFrames[second.id]
+        Check.expect((card?.minX ?? 0) >= AppState.sidebarWidths.min && (card?.width ?? 0) > 100, "cards report where they are in the window")
+        state.openTask(second)
+        settle(2) { store.editingTaskIds.contains(second.id) }
+        Check.expect(store.editingTaskIds.contains(second.id), "agents can't edit a task while its editor is open")
+        state.requestTaskClose()
+        settle(2) { state.taskEdit == nil && store.editingTaskIds.isEmpty }
+        Check.expect(state.taskEdit == nil, "an unchanged task closes without asking")
+        Check.expect(store.editingTaskIds.isEmpty, "agents can edit the task again once it closes")
+        // The editor merges labels that differ only by case, so this opens with a change.
+        var draft = second; draft.labels = ["Plan", "plan"]
+        state.openTask(draft)
+        settle(2) { state.taskDraftChanged }
+        Check.expect(state.taskDraftChanged, "an edited draft counts as unsaved")
+        state.requestTaskClose(); settle()
+        Check.equal(state.taskEdit?.id, second.id, "unsaved changes are confirmed before closing")
+        if let sheet = window.attachedSheet { window.endSheet(sheet) }
+        state.closeTask(); settle()
     }
 }

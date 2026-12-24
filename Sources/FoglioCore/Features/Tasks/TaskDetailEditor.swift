@@ -10,6 +10,8 @@ struct TaskDetailEditor: View {
     let onClose: () -> Void
     let onDelete: () -> Void
     @Binding var closeOnOutsideClick: Bool
+    let closeRequests: Int
+    let onDraftChange: (Bool) -> Void
     @State private var name: String
     @State private var details: String
     @State private var statusID: String
@@ -31,10 +33,12 @@ struct TaskDetailEditor: View {
     @FocusState private var cardFocused: Bool
 
     init(task: TaskItem, isNew: Bool, store: Store, theme: Theme,
-         closeOnOutsideClick: Binding<Bool> = .constant(true),
+         closeOnOutsideClick: Binding<Bool> = .constant(true), closeRequests: Int = 0,
+         onDraftChange: @escaping (Bool) -> Void = { _ in },
          onClose: @escaping () -> Void, onDelete: @escaping () -> Void) {
         self.task = task; self.isNew = isNew; self.store = store; self.theme = theme
         self.onClose = onClose; self.onDelete = onDelete
+        self.closeRequests = closeRequests; self.onDraftChange = onDraftChange
         _closeOnOutsideClick = closeOnOutsideClick
         _name = State(initialValue: task.label); _details = State(initialValue: task.meta)
         _statusID = State(initialValue: store.status(for: task).id); _lane = State(initialValue: task.lane)
@@ -69,38 +73,30 @@ struct TaskDetailEditor: View {
             || labelValues != (task.labels ?? []) || hasDueDate != (task.dueDate != nil)
             || (hasDueDate && dueDate != task.dueDate) || estimate != (task.estimate ?? 0) || parentID != task.parentID || blockedBy != Set(task.blockedBy ?? [])
     }
-    private var size: CGSize {
-        let screen = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1280, height: 1000)
-        return CGSize(width: min(1000, max(740, screen.width - 100)), height: min(684, max(540, screen.height - 100)))
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
             HStack(alignment: .top, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     TextField("Task title", text: $name, axis: .vertical)
-                        .textFieldStyle(.plain).font(Typo.sans(23, .semibold)).foregroundStyle(theme.text)
-                        .lineLimit(1...4).focused($nameFocused).padding(.horizontal, 28).padding(.vertical, 20)
+                        .textFieldStyle(.plain).font(Typo.sans(21, .semibold)).foregroundStyle(theme.text)
+                        .lineLimit(1...4).focused($nameFocused).padding(.horizontal, 28).padding(.top, 22).padding(.bottom, 14)
                     RichTextEditor(id: task.id, markdown: $details, controller: controller, theme: theme, baseURL: store.root,
                                    placeholder: "Add a description…", accessibilityName: "Task description")
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                properties.frame(width: 308).frame(maxHeight: .infinity, alignment: .top)
-                    .background(theme.bg.opacity(0.72))
+                properties.frame(width: 296).frame(maxHeight: .infinity, alignment: .top)
                     .overlay(alignment: .leading) { Rectangle().fill(theme.line).frame(width: 1) }
             }
             footer
         }
-        .frame(width: size.width, height: size.height).background(theme.surface).tint(theme.accentDeep)
+        // The panel behind is glass. The page colour keeps long text readable.
+        .background(theme.page.opacity(Glass.available ? 0.8 : 1)).tint(theme.accentDeep)
+        .environment(\.quietFields, true)
         .focusable().focused($cardFocused).focusEffectDisabled().defaultFocus($cardFocused, !isNew)
-        .background {
-            TaskOutsideClickMonitor(enabled: closeOnOutsideClick && !confirmingClose && !datePickerPresented, onOutside: requestClose)
-                .allowsHitTesting(false).accessibilityHidden(true)
-        }
-        .interactiveDismissDisabled()
+        .onChange(of: closeRequests) { _, _ in if !confirmingClose && !datePickerPresented { requestClose() } }
+        .onChange(of: hasChanges, initial: true) { _, changed in onDraftChange(changed) }
         .onAppear { store.editingTaskIds.insert(task.id) }
         .onDisappear { store.editingTaskIds.remove(task.id) }
-        .preferredColorScheme(theme.isDark ? .dark : .light)
         .onExitCommand(perform: requestClose).task {
             if isNew { nameFocused = true } else { cardFocused = true }
         }
@@ -112,16 +108,18 @@ struct TaskDetailEditor: View {
     }
     private var header: some View {
         HStack(spacing: 10) {
-            Image(systemName: "square.stack").foregroundStyle(theme.muted)
-            Text(lane.label).font(Typo.sans(12)).foregroundStyle(theme.muted)
-            Text("/").foregroundStyle(theme.muted)
-            if isNew { Text("New task").font(Typo.sans(12)).foregroundStyle(theme.muted) }
+            if !project.isEmpty { ProjectMark(name: project); Text(project).lineLimit(1) } else { Text(lane.label).lineLimit(1) }
+            Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold)).accessibilityHidden(true)
+            if isNew { Text("New task").foregroundStyle(theme.text) }
             else {
                 Button {
                     NSPasteboard.general.clearContents(); NSPasteboard.general.setString(task.ticketID, forType: .string)
                 } label: {
-                    Label(task.ticketID, systemImage: "doc.on.doc").font(Typo.mono(12)).foregroundStyle(theme.accentDeep)
-                }.buttonStyle(.flat).help("Copy ticket ID")
+                    HStack(spacing: 6) {
+                        Text(task.ticketID).monospacedDigit().foregroundStyle(theme.text)
+                        Image(systemName: "doc.on.doc").font(.system(size: 10))
+                    }.padding(.horizontal, 6).frame(height: 24).hoverHighlight(theme, cornerRadius: 5)
+                }.buttonStyle(.flat).help("Copy ticket ID").accessibilityLabel("Copy ticket ID \(task.ticketID)")
             }
             Spacer()
             ThemedDropdown(title: "Task editor options", theme: theme, symbol: "ellipsis", options: [
@@ -131,12 +129,12 @@ struct TaskDetailEditor: View {
                 Image(systemName: "xmark").font(.system(size: 11)).foregroundStyle(theme.muted)
                     .frame(width: 28, height: 28).hoverHighlight(theme, cornerRadius: 5)
             }.buttonStyle(.flat).help("Close").accessibilityLabel("Close task editor")
-        }.padding(.horizontal, 24).padding(.vertical, 12)
+        }.font(Typo.sans(12)).foregroundStyle(theme.muted).padding(.leading, 28).padding(.trailing, 12).frame(height: 44)
             .overlay(alignment: .bottom) { Rectangle().fill(theme.line).frame(height: 1) }
     }
     private var properties: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 2) {
                 heading("Properties")
                 let status = store.statuses.first { $0.id == statusID } ?? store.status(for: task)
                 property("Status") {
@@ -188,7 +186,7 @@ struct TaskDetailEditor: View {
                     Text("Created " + task.createdAt.formatted(date: .abbreviated, time: .omitted))
                         .font(Typo.sans(11)).foregroundStyle(theme.muted).padding(.top, 10)
                 }
-            }.padding(18)
+            }.padding(.horizontal, 16).padding(.vertical, 18)
         }
     }
     private func points(_ n: Int) -> String {
@@ -258,12 +256,12 @@ struct TaskDetailEditor: View {
         }
     }
     private func heading(_ title: String) -> some View {
-        Text(title).font(Typo.sans(13, .semibold)).foregroundStyle(theme.text)
-            .accessibilityAddTraits(.isHeader).padding(.bottom, 5)
+        Text(title).font(Typo.sans(11.5, .medium)).foregroundStyle(theme.muted)
+            .accessibilityAddTraits(.isHeader).padding(.bottom, 6)
     }
     private func property<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        HStack(spacing: 10) {
-            Text(title).font(Typo.sans(12)).foregroundStyle(theme.muted).frame(width: 76, alignment: .leading)
+        HStack(spacing: 6) {
+            Text(title).font(Typo.sans(12)).foregroundStyle(theme.muted).frame(width: 78, alignment: .leading)
             content()
         }
     }
@@ -277,15 +275,11 @@ struct TaskDetailEditor: View {
             if let saveError { Text(saveError).font(Typo.sans(11)).foregroundStyle(theme.clay).lineLimit(2) }
             else if !valid { Text(validationHint).font(Typo.sans(11)).foregroundStyle(theme.muted) }
             Spacer()
-            Button("Cancel", action: requestClose).buttonStyle(.flat).font(Typo.sans(12)).foregroundStyle(theme.muted)
-                .padding(.horizontal, 10).frame(height: 32).hoverHighlight(theme)
-            Text("⇧⌘↩").font(Typo.sans(11)).foregroundStyle(theme.muted).accessibilityHidden(true)
-            Button(isNew ? "Create task" : "Save changes", action: save)
-                .buttonStyle(.flat).font(Typo.sans(12, .semibold)).foregroundStyle(valid ? theme.onAccent : theme.muted)
-                .padding(.horizontal, 14).frame(height: 32).background(valid ? theme.accent : theme.field)
-                .clipShape(RoundedRectangle(cornerRadius: 7)).disabled(!valid)
-                .keyboardShortcut(.return, modifiers: [.command, .shift]).help("Save (⌘⇧Return)")
-        }.padding(16).overlay(alignment: .top) { Rectangle().fill(theme.line).frame(height: 1) }
+            Button("Cancel", action: requestClose).buttonStyle(.secondaryAction)
+            Button(isNew ? "Create task" : "Save changes", action: save).buttonStyle(.primaryAction).disabled(!valid)
+                .keyboardShortcut(.return, modifiers: [.command, .shift]).help("Save (⇧⌘Return)")
+        }.padding(.leading, 20).padding(.trailing, 12).frame(height: 52)
+            .overlay(alignment: .top) { Rectangle().fill(theme.line).frame(height: 1) }
     }
     private func requestClose() {
         if hasChanges { confirmingClose = true } else { onClose() }

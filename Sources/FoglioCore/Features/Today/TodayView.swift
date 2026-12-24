@@ -124,7 +124,7 @@ struct TodayView: View {
                 }.frame(height: 36)
             }.buttonStyle(.flat).help("Open task")
         }
-        .padding(.trailing, 8).hoverHighlight(theme, cornerRadius: 6)
+        .padding(.trailing, 8).hoverHighlight(theme, cornerRadius: 6).tracksTaskFrame(task.id, in: state)
         .overlay(alignment: .bottom) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
     }
 
@@ -201,7 +201,7 @@ struct TodayView: View {
                                     .lineLimit(2).multilineTextAlignment(.leading)
                                 Spacer(minLength: 0)
                             }.padding(.vertical, 5).hoverHighlight(theme, cornerRadius: 5)
-                        }.buttonStyle(.flat).help("Open \(task.ticketID)")
+                        }.buttonStyle(.flat).tracksTaskFrame(task.id, in: state).help("Open \(task.ticketID)")
                     }
                 }
             }

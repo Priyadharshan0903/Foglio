@@ -72,6 +72,10 @@ func renderPagePreviewsIfRequested() {
     page("search", .today) { state.searching = true }
     page("notes", .notes)
     page("board", .tasks) { state.taskLayout = .board }
+    page("editor", .tasks) {
+        if let task = store.tasks.first(where: { !($0.blockedBy ?? []).isEmpty }) { state.openTask(task) }
+    }
+    state.closeTask()
     page("list", .tasks) { state.taskLayout = .list }
     page("timeline", .tasks) { state.taskLayout = .timeline }
     page("calendar", .calendar)

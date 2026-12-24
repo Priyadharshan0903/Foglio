@@ -21,6 +21,15 @@ struct DropdownOption {
     }
 }
 
+/// Fields in a property list have no fill until hovered.
+private struct QuietFieldsKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var quietFields: Bool {
+        get { self[QuietFieldsKey.self] }
+        set { self[QuietFieldsKey.self] = newValue }
+    }
+}
+
 struct ThemedDropdown: View {
     let title: String
     let theme: Theme
@@ -33,6 +42,7 @@ struct ThemedDropdown: View {
     var multiple = false
     var options: [DropdownOption]
     @State private var presented = false
+    @Environment(\.quietFields) private var quiet
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -50,9 +60,9 @@ struct ThemedDropdown: View {
                 }
             }
             .foregroundStyle(placeholder ? theme.muted : theme.text)
-            .padding(.horizontal, 8).frame(height: field ? 34 : 28)
+            .padding(.horizontal, 8).frame(height: field ? (quiet ? 30 : 34) : 28)
             .frame(maxWidth: field ? .infinity : nil, alignment: .leading)
-            .background(presented ? theme.accentSoft : field ? theme.field : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .background(presented ? theme.accentSoft : field && !quiet ? theme.field : .clear, in: RoundedRectangle(cornerRadius: 6))
             .hoverHighlight(theme, cornerRadius: 6, active: !presented)
             .overlay { RoundedRectangle(cornerRadius: 6).stroke(focused || presented ? theme.accentDeep : .clear) }
         }.buttonStyle(.flat).focused($focused).focusEffectDisabled()

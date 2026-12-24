@@ -62,17 +62,33 @@ final class AppState {
     /// Project shown in Tasks, chosen in the sidebar or the task filters.
     var taskProject: String?
 
-    /// The task editor, opened from any page.
-    var taskEdit: TaskPresentation?
+    /// The task editor, opened from any page. Only one is open at a time, so
+    /// nothing can replace a draft that is still being written.
+    private(set) var taskEdit: TaskPresentation? { didSet { taskDraftChanged = false } }
+    /// Where the open task came from in the window, so the editor can grow from it.
+    @ObservationIgnored private(set) var taskSource: CGRect?
+    @ObservationIgnored var taskFrames: [UUID: CGRect] = [:]
+    /// Whether the open editor has unsaved changes.
+    @ObservationIgnored var taskDraftChanged = false
+    /// Bumped to ask the editor to close. It confirms first when there are changes.
+    private(set) var taskCloseRequests = 0
     /// Kept until dismissed so a deletion can be undone from any page.
     var deletedTask: TaskItem?
 
-    func openTask(_ task: TaskItem) { taskEdit = TaskPresentation(task: task, isNew: false) }
+    /// `fromPage` is false when the task was not opened from its own card or row.
+    func openTask(_ task: TaskItem, fromPage: Bool = true) {
+        guard taskEdit == nil else { return }
+        taskSource = fromPage ? taskFrames[task.id] : nil
+        taskEdit = TaskPresentation(task: task, isNew: false)
+    }
+    func requestTaskClose() { taskCloseRequests += 1 }
+    func closeTask() { taskEdit = nil }
 
     @MainActor
     func createTask(in store: Store, status: TaskBoardStatus? = nil, lane: Lane? = nil, priority: TaskPriority? = nil,
                     quick: QuickTask? = nil) {
-        guard let status = status ?? store.statuses.first(where: { $0.id == "todo" }) ?? store.statuses.first else { return }
+        guard taskEdit == nil, let status = status ?? store.statuses.first(where: { $0.id == "todo" }) ?? store.statuses.first else { return }
+        taskSource = nil
         taskEdit = TaskPresentation(task: TaskItem(label: quick?.title ?? "", lane: lane ?? store.defaultLane, done: status.category == .done,
                                                    workflow: status.category, statusID: status.id,
                                                    priority: quick?.priority ?? priority, project: section == .tasks ? taskProject : nil,

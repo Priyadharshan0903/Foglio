@@ -14,6 +14,7 @@ struct TaskCardDragSource: NSViewRepresentable {
         let view = TaskCardDragView()
         view.taskID = taskID
         view.onOpen = onOpen
+        view.showsCursor = context.environment.isEnabled
         view.onDragChanged = onDragChanged
         view.onLift = onLift
         return view
@@ -22,6 +23,7 @@ struct TaskCardDragSource: NSViewRepresentable {
     func updateNSView(_ view: TaskCardDragView, context: Context) {
         view.taskID = taskID
         view.onOpen = onOpen
+        view.showsCursor = context.environment.isEnabled
         view.onDragChanged = onDragChanged
         view.onLift = onLift
     }
@@ -62,9 +64,11 @@ final class TaskCardDragView: NSView, NSDraggingSource {
     override func mouseEntered(with event: NSEvent) { updateCursor() }
     override func mouseMoved(with event: NSEvent) { updateCursor() }
     override func mouseExited(with event: NSEvent) {
-        if !isGrabbed { NSCursor.arrow.set() }
+        if !isGrabbed && showsCursor { NSCursor.arrow.set() }
     }
-    private func updateCursor() { (isGrabbed ? NSCursor.closedHand : NSCursor.openHand).set() }
+    /// Off while something covers the page, which tracking areas can't tell.
+    var showsCursor = true
+    private func updateCursor() { guard showsCursor else { return }; (isGrabbed ? NSCursor.closedHand : NSCursor.openHand).set() }
 
     override func mouseDown(with event: NSEvent) {
         pressPoint = convert(event.locationInWindow, from: nil)

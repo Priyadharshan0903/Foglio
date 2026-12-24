@@ -81,13 +81,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             onFind: { [weak self] in
                 guard let self else { return }
                 self.showMainWindow()
+                guard self.pageAvailable else { return }
                 guard [.notes, .tasks].contains(self.state.section) else { self.openSearch(); return }
                 self.state.searching = false
                 self.state.searchFocusRequests += 1
             },
             onSearch: { [weak self] in self?.openSearch() },
             onSection: { [weak self] index in
-                guard let self, self.canCapture else { return }
+                guard let self, self.pageAvailable else { return }
                 let sections = Section.primaryItems(teamActive: self.store !== self.personal)
                 guard sections.indices.contains(index) else { return }
                 self.state.taskProject = nil
@@ -98,6 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             onToggleSource: { [weak self] in
                 guard let self else { return }
                 self.showMainWindow()
+                guard self.pageAvailable else { return }
                 self.state.section = .notes
                 self.state.sourceMode.toggle()
             }
@@ -117,28 +119,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         catch { state.newNoteShortcutError = error.localizedDescription }
     }
 
+    private var pageAvailable: Bool { canCapture && state.taskEdit == nil }
+
     private func openSearch() {
         showMainWindow()
-        guard canCapture, window?.attachedSheet == nil else { return }
+        guard pageAvailable, window?.attachedSheet == nil else { return }
         state.searching.toggle()
     }
 
     /// Bring the window forward on a given section.
     private func go(_ section: Section) {
+        // An open task stays in front until it is saved or closed.
+        guard state.taskEdit == nil else { showMainWindow(); return }
         if state.section != section { state.search = "" }
         state.section = section
         showMainWindow()
     }
 
     private func openQuickNote() {
-        guard canCapture else { showMainWindow(); return }
+        guard pageAvailable else { showMainWindow(); return }
         state.openQuickNote(in: store)
         showMainWindow()
     }
 
     /// New note from the menu or the user-configurable global shortcut.
     private func newScratchNote() {
-        guard canCapture else { showMainWindow(); return }
+        guard pageAvailable else { showMainWindow(); return }
         let note = store.newNote(in: state.folderFilter ?? .scratch)
         state.search = ""
         state.section = .notes
@@ -190,6 +196,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
+    /// Quitting must not drop a task that is still being written.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard state.taskDraftChanged else { return .terminateNow }
+        showMainWindow()
+        state.requestTaskClose()
+        return .terminateCancel
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         agentConnector?.stop()
         if store !== personal { personal.flushPendingSaves() }
@@ -205,6 +219,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 Task { await self.calendar.refresh() }
             }
         }
+    }
+
+    /// Closing the window closes an open task first.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard state.taskEdit != nil else { return true }
+        state.requestTaskClose()
+        return false
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -247,6 +268,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             guard let self else { return false }
             if self.state.searching {
                 self.state.searching = false
+                return true
+            }
+            if self.state.taskEdit != nil {
+                self.state.requestTaskClose()
                 return true
             }
             if self.state.selectingNotes {
