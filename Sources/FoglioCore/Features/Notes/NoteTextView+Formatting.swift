@@ -99,13 +99,14 @@ extension NoteTextView {
     }
 
     func removeLink() {
-        guard let storage = textStorage, selectedRange().length > 0 else { return }
-        let selection = selectedRange()
+        // Without a selection, the link around the caret is removed.
+        let caret = selectedRange(), selection = caret.length > 0 ? caret : currentLink?.range ?? caret
+        guard let storage = textStorage, selection.length > 0 else { return }
         let copy = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: selection))
         for key in [NSAttributedString.Key.noteLink, .link] { copy.removeAttribute(key, range: NSRange(location: 0, length: copy.length)) }
         restyle(copy)
         replace(selection, with: copy)
-        setSelectedRange(selection)
+        setSelectedRange(caret)
     }
 
     func execute(_ command: EditorCommand) {
@@ -143,7 +144,7 @@ extension NoteTextView {
         typingAttributes = NoteDocument.attributes(for: currentStyle, color: ink)
     }
 
-    private func insertBlock(_ markdown: String) {
+    func insertBlock(_ markdown: String) {
         let ns = string as NSString
         let selection = selectedRange()
         let paragraph = ns.paragraphRange(for: selection)
@@ -154,25 +155,13 @@ extension NoteTextView {
     }
 
     private func chooseAttachments() {
-        guard let root = attachmentBaseURL else {
-            onEditorError?("Open a saved document before attaching a file.")
-            return
-        }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
         panel.message = "Add files or images to this document."
         let completion: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard response == .OK, let self else { return }
-            do {
-                let markdown = try panel.urls.map { source -> String in
-                    let path = try LibraryAttachments.copy(source, into: root)
-                    let label = source.lastPathComponent.replacingOccurrences(of: "]", with: "").replacingOccurrences(of: "[", with: "")
-                    let image = ["png", "jpg", "jpeg", "gif", "heic", "tiff", "webp"].contains(source.pathExtension.lowercased())
-                    return (image ? "!" : "") + "[\(label)](\(path))"
-                }.joined(separator: "\n")
-                self.insertBlock(markdown)
-            } catch { self.onEditorError?(error.localizedDescription) }
+            attach(panel.urls)
         }
         if let window { panel.beginSheetModal(for: window, completionHandler: completion) }
         else { panel.begin(completionHandler: completion) }

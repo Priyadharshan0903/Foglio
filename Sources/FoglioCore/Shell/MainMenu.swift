@@ -59,9 +59,18 @@ enum MainMenu {
         editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        let plain = NSMenuItem(title: "Paste and Match Style", action: #selector(NSTextView.pasteAsPlainText(_:)), keyEquivalent: "v")
+        plain.keyEquivalentModifierMask = [.command, .option, .shift]
+        editMenu.addItem(plain)
         editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editMenu.addItem(.separator())
         editMenu.addItem(action(title: "Find…", key: "f", modifiers: .command, handler: onFind))
+        for (title, key, modifiers, tag) in [("Find Next", "g", NSEvent.ModifierFlags.command, NSTextFinder.Action.nextMatch),
+                                             ("Find Previous", "g", [.command, .shift], .previousMatch)] {
+            let item = NSMenuItem(title: title, action: #selector(NSTextView.performTextFinderAction(_:)), keyEquivalent: key)
+            item.keyEquivalentModifierMask = modifiers; item.tag = tag.rawValue
+            editMenu.addItem(item)
+        }
         editMenu.addItem(action(title: "Search Everything…", key: "f", modifiers: [.command, .shift], handler: onSearch))
         editMenu.addItem(action(title: "Insert Link…", key: "k", modifiers: .command) {
             if let editor = NSApp.keyWindow?.firstResponder as? NoteTextView {

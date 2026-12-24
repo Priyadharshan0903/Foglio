@@ -80,6 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             onTasks: { [weak self] in self?.go(.tasks) },
             onFind: { [weak self] in
                 guard let self else { return }
+                if let editor = NoteTextView.editing(in: NSApp.keyWindow) { return editor.showFind() }
                 self.showMainWindow()
                 guard self.pageAvailable else { return }
                 guard [.notes, .tasks].contains(self.state.section) else { self.openSearch(); return }
