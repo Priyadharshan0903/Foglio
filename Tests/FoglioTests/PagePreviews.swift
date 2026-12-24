@@ -200,14 +200,14 @@ enum PageFixture {
         let launch = TaskItem(label: "Launch the spring collection", lane: list,
                               meta: "Publish six product pages with final photography and pricing.\n\n- [x] Confirm pricing\n- [ ] Approve photography",
                               createdAt: day(-12), workflow: .inProgress, priority: .high, project: "Studio launch",
-                              assignee: "Mira", labels: ["Release"], dueDate: day(9), estimate: 5)
+                              assignee: "Mira", labels: ["Release"], dueDate: day(9), estimate: 5, type: .story)
         store.addTask(launch)
         let rows: [(String, String, TaskPriority, String, String?, String, Int?, Int)] = [
             ("Review homepage copy", "in_progress", .urgent, "Studio launch", "Mira", "Copy", 0, -4),
             ("Send proofs to the printer", "todo", .high, "Letterpress", nil, "Print", 0, -3),
             ("Approve product photography", review.id, .high, "Studio launch", "Jonah", "Design", 2, -9),
             ("Update the returns policy", "todo", .normal, "Operations", nil, "Docs", 4, -2),
-            ("Compare shipping rates", "in_progress", .normal, "Operations", "Priya", "Finance", 7, -6),
+            ("Fix shipping rate totals", "in_progress", .normal, "Operations", "Priya", "Finance", 7, -6),
             ("Archive last season’s files", "backlog", .low, "Operations", nil, "Docs", nil, -1),
             ("Order paper samples", "todo", .normal, "Letterpress", "Jonah", "Print", 12, -1),
             ("Confirm launch date", "done", .normal, "Studio launch", "Mira", "Release", -2, -14)
@@ -215,7 +215,8 @@ enum PageFixture {
         for row in rows.reversed() {
             let task = TaskItem(label: row.0, lane: list, createdAt: day(row.7), priority: row.2, project: row.3,
                                 assignee: row.4, labels: [row.5], dueDate: row.6.map(day), estimate: 2,
-                                parentID: row.3 == "Studio launch" ? launch.id : nil)
+                                parentID: row.3 == "Studio launch" ? launch.id : nil,
+                                type: row.0.hasPrefix("Fix") ? .bug : row.0.hasPrefix("Update") ? .story : nil)
             store.addTask(task); store.setStatus(taskId: task.id, statusID: row.1)
         }
         var blocked = store.tasks.first { $0.id == launch.id }!

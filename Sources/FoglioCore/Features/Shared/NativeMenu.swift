@@ -19,7 +19,7 @@ enum NativeMenu {
             item.representedObject = target
             item.state = option.selected ? .on : .off
             item.isEnabled = option.enabled
-            item.image = option.symbol?.image()
+            item.image = option.image ?? option.symbol?.image()
             menu.addItem(item)
         }
         return menu

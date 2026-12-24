@@ -112,6 +112,7 @@ final class AgentService {
                 (lane == nil || task.lane == lane) && (status == nil || store.status(for: task).id == status?.id)
                 && task.matches(query)
                 && (a["project"] == nil || task.project?.caseInsensitiveCompare(a["project"]!.string!) == .orderedSame)
+                && (a["type"] == nil || task.taskType.rawValue == a["type"]!.string!)
                 && (a["priority"] == nil || task.taskPriority.rawValue == Int(a["priority"]!.number!))
             }
             let orderRevision = taskOrderRevision
@@ -273,6 +274,10 @@ final class AgentService {
     }
     private func applyProperties(_ a: [String: JSON], to task: inout TaskItem) throws {
         if let p = a["priority"]?.number { task.priority = TaskPriority(rawValue: Int(p)) }
+        if let raw = a["type"]?.string {
+            guard let type = TaskType(rawValue: raw) else { throw ConnectorError("invalid_arguments", "Unknown type. Use story, task, or bug.") }
+            task.type = type
+        }
         for key in ["project", "assignee"] {
             if let raw = a[key]?.string {
                 let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -311,7 +316,7 @@ final class AgentService {
     private func taskJSON(_ task: TaskItem, orderRevision: String? = nil) -> JSON {
         ["id": .string(task.id.uuidString), "title": .string(task.label), "description": .string(task.meta),
          "ticket_id": .string(task.ticketID), "list": .string(task.lane.id), "status": .string(store.status(for: task).id),
-         "status_name": .string(store.status(for: task).name),
+         "status_name": .string(store.status(for: task).name), "type": .string(task.taskType.rawValue),
          "priority": .number(Double(task.taskPriority.rawValue)), "priority_name": .string(task.taskPriority.label),
          "project": task.project.map(JSON.string) ?? .null, "assignee": task.assignee.map(JSON.string) ?? .null,
          "labels": .array((task.labels ?? []).map(JSON.string)),

@@ -83,3 +83,49 @@ struct AssigneeMark: View {
             .help(name).accessibilityLabel("Assigned to \(name)")
     }
 }
+
+/// The colored square for a story, task or bug.
+struct TypeMark: View {
+    let type: TaskType
+    var body: some View {
+        Image(nsImage: type.image).help(type.label)
+            .accessibilityElement(children: .ignore).accessibilityLabel(type.label)
+    }
+}
+
+extension TaskType {
+    /// White on a color that is strong enough for both light and dark pages.
+    private var fill: NSColor {
+        switch self {
+        case .story: NSColor(Color(hex: 0x2B8A57))
+        case .task: NSColor(Color(hex: 0x2F7CD3))
+        case .bug: NSColor(Color(hex: 0xD6452A))
+        }
+    }
+    /// One image for rows, cards and native menus.
+    @MainActor var image: NSImage {
+        if let image = Self.images[self] { return image }
+        let glyph: Lucide? = switch self { case .story: .bookmark; case .task: .check; case .bug: nil }
+        let mark = glyph?.image(.small), fill = fill
+        let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
+            fill.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: 3.5, yRadius: 3.5).fill()
+            guard let mark else {
+                NSColor.white.setFill()
+                NSBezierPath(ovalIn: rect.insetBy(dx: 4.5, dy: 4.5)).fill()
+                return true
+            }
+            let tinted = NSImage(size: mark.size, flipped: false) { bounds in
+                mark.draw(in: bounds)
+                NSColor.white.setFill(); bounds.fill(using: .sourceAtop)
+                return true
+            }
+            // Drawn twice, because the thin outline fades at this size.
+            for _ in 0..<2 { tinted.draw(in: rect.insetBy(dx: 2.5, dy: 2.5)) }
+            return true
+        }
+        Self.images[self] = image
+        return image
+    }
+    @MainActor private static var images: [TaskType: NSImage] = [:]
+}

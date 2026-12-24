@@ -81,18 +81,24 @@ final class AppState {
         taskSource = fromPage ? taskFrames[task.id] : nil
         taskEdit = TaskPresentation(task: task, isNew: false)
     }
+    /// Replaces the open task with a related one, in the same editor.
+    func showRelatedTask(_ task: TaskItem) {
+        guard taskEdit != nil else { return }
+        taskSource = nil
+        taskEdit = TaskPresentation(task: task, isNew: false)
+    }
     func requestTaskClose() { taskCloseRequests += 1 }
     func closeTask() { taskEdit = nil }
 
     @MainActor
     func createTask(in store: Store, status: TaskBoardStatus? = nil, lane: Lane? = nil, priority: TaskPriority? = nil,
-                    quick: QuickTask? = nil) {
+                    type: TaskType? = nil, quick: QuickTask? = nil) {
         guard taskEdit == nil, let status = status ?? store.statuses.first(where: { $0.id == "todo" }) ?? store.statuses.first else { return }
         taskSource = nil
         taskEdit = TaskPresentation(task: TaskItem(label: quick?.title ?? "", lane: lane ?? store.defaultLane, done: status.category == .done,
                                                    workflow: status.category, statusID: status.id,
                                                    priority: quick?.priority ?? priority, project: section == .tasks ? taskProject : nil,
-                                                   dueDate: quick?.dueDate), isNew: true)
+                                                   dueDate: quick?.dueDate, type: type), isNew: true)
     }
 
     @MainActor

@@ -17,11 +17,13 @@ struct TasksView: View {
     @State private var renamingStatus: TaskBoardStatus?
     @State private var columnMoveError: String?
     @State private var selectedPriority: TaskPriority?
+    @State private var selectedType: TaskType?
     @State private var sort: TaskSort = .manual
     private var projects: [String] { Array(Set(store.tasks.compactMap(\.project).filter { !$0.isEmpty })).sorted() }
     private var theme: Theme { state.theme }
     private var scopedTasks: [TaskItem] {
-        store.manuallyOrderedTasks.filter { (state.taskProject == nil || $0.project == state.taskProject) && (selectedPriority == nil || $0.taskPriority == selectedPriority) }
+        store.manuallyOrderedTasks.filter { (state.taskProject == nil || $0.project == state.taskProject) && (selectedPriority == nil || $0.taskPriority == selectedPriority)
+            && (selectedType == nil || $0.taskType == selectedType) }
     }
     private var visible: [TaskItem] {
         sort.ordered(TaskListQuery.filtered(scopedTasks, status: status, list: selectedList, search: state.search, preservingOrder: sort == .manual))
@@ -76,11 +78,12 @@ struct TasksView: View {
         TaskListQuery.counts(scopedTasks, list: selectedList, search: state.search)
     }
     private var hasFilters: Bool {
-        selectedList != nil || selectedPriority != nil || state.taskProject != nil || !state.search.isEmpty
+        selectedList != nil || selectedPriority != nil || selectedType != nil || state.taskProject != nil || !state.search.isEmpty
     }
     private func clearFilters() {
         selectedList = nil
         selectedPriority = nil
+        selectedType = nil
         state.taskProject = nil
         state.search = ""
         status = .all
@@ -100,7 +103,7 @@ struct TasksView: View {
             ]).accessibilityLabel("Task view")
             Spacer(minLength: 0)
             PageFilterField(state: state, placeholder: "Filter tasks")
-            Button { state.createTask(in: store, lane: selectedList, priority: selectedPriority) } label: {
+            Button { state.createTask(in: store, lane: selectedList, priority: selectedPriority, type: selectedType) } label: {
                 Label("New task", icon: .plus)
             }.buttonStyle(.primaryAction).fixedSize()
         }
@@ -131,6 +134,12 @@ struct TasksView: View {
             ] + projects.map { value in
                 DropdownOption(value, selected: value == state.taskProject) { state.taskProject = value }
             }).frame(maxWidth: compact ? 32 : 145)
+            ThemedDropdown(title: "Type", theme: theme, value: compact ? nil : selectedType?.label ?? "Type",
+                           symbol: .shapes, image: selectedType?.image, placeholder: selectedType == nil, options: [
+                DropdownOption("Any type", selected: selectedType == nil) { selectedType = nil }
+            ] + TaskType.allCases.map { type in
+                DropdownOption(type.label, image: type.image, selected: type == selectedType) { selectedType = type }
+            })
             ThemedDropdown(title: "Priority", theme: theme, value: compact ? nil : selectedPriority?.label ?? "Priority",
                            symbol: selectedPriority?.symbol ?? .chart, placeholder: selectedPriority == nil, options: [
                 DropdownOption("Any priority", selected: selectedPriority == nil) { selectedPriority = nil }
@@ -280,7 +289,7 @@ struct TasksView: View {
                 TaskTitle(task: task, theme: theme, font: Theme.font(.document), lineLimit: 3,
                           animateCompletion: completingTaskIDs.contains(task.id))
                 HStack(spacing: 7) {
-                    LucideIcon(.squareCheck).foregroundStyle(Mark.blue.color(theme))
+                    TypeMark(type: task.taskType)
                     Text(task.ticketID).font(Theme.font(.label, .medium)).monospacedDigit().foregroundStyle(theme.muted).lineLimit(1)
                     Spacer(minLength: 0)
                     // Only what needs attention; the rest is in the task itself.
@@ -365,6 +374,7 @@ struct TasksView: View {
         return Button { state.openTask(task) } label: {
             HStack(spacing: 10) {
                 PriorityMark(priority: task.taskPriority)
+                TypeMark(type: task.taskType)
                 Text(task.ticketID).font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted).lineLimit(1)
                     .frame(minWidth: 50, alignment: .leading).fixedSize()
                 statusIcon(store.status(for: task))
@@ -433,6 +443,11 @@ struct TasksView: View {
                 Button(priority.label) { var updated = task; updated.priority = priority; store.update(updated) }
             }
         }
+        Menu("Set type") {
+            ForEach(TaskType.allCases) { type in
+                Button(type.label) { var updated = task; updated.type = type; store.update(updated) }.disabled(task.taskType == type)
+            }
+        }
         Button("Copy ticket ID") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(task.ticketID, forType: .string) }
         Menu("Move to list") {
             ForEach(store.lanes) { lane in Button(lane.label) { store.move(taskId: task.id, to: lane) }.disabled(task.lane == lane) }
@@ -447,7 +462,7 @@ struct TasksView: View {
                            after: after) { sort = .manual }
     }
     private func create(in workflow: TaskBoardStatus) {
-        state.createTask(in: store, status: workflow, lane: selectedList, priority: selectedPriority)
+        state.createTask(in: store, status: workflow, lane: selectedList, priority: selectedPriority, type: selectedType)
     }
     private func delete(_ task: TaskItem) { state.deleteTask(task, in: store) }
 

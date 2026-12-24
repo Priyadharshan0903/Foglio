@@ -12,6 +12,7 @@ enum Lucide: String, CaseIterable {
     case arrowUpDown = "arrow-up-down"
     case ban
     case bold
+    case bookmark
     case building = "building-2"
     case calendar
     case chart = "chart-no-axes-column-increasing"
@@ -68,9 +69,9 @@ enum Lucide: String, CaseIterable {
     case rotateCw = "rotate-cw"
     case search
     case settings
+    case shapes
     case shift = "arrow-big-up"
     case smile
-    case squareCheck = "square-check"
     case squarePen = "square-pen"
     case stickyNote = "sticky-note"
     case strikethrough

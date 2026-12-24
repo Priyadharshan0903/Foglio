@@ -248,8 +248,11 @@ struct TaskItem: Identifiable, Equatable, Codable {
     var estimate: Int?
     var parentID: UUID?
     var blockedBy: [UUID]?
+    /// Absent in older libraries and archives, which means a plain task.
+    var type: TaskType?
     var ticketID: String { ticketNumber.map { "\(ticketKey ?? "FOG")-\($0)" } ?? "" }
     var taskPriority: TaskPriority { priority ?? .none }
+    var taskType: TaskType { type ?? .task }
     var summary: String { Note(body: meta).snippet }
     func matches(_ query: String) -> Bool {
         query.isEmpty || ([label, meta, ticketID, project ?? "", assignee ?? ""] + (labels ?? []))
