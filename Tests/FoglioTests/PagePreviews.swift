@@ -4,10 +4,16 @@ import SwiftUI
 
 /// Every page in a light and a dark palette, with isolated fictional data.
 /// Set FOGLIO_PAGE_PREVIEWS to an output folder, and optionally
-/// FOGLIO_PAGE_PREVIEW_ONLY to a page name.
+/// FOGLIO_PAGE_PREVIEW_ONLY to a page name. FOGLIO_SAMPLE_LIBRARY writes the
+/// same content to an empty folder, for trying the app with sample data.
 @MainActor
 func renderPagePreviewsIfRequested() {
     let environment = ProcessInfo.processInfo.environment
+    if let sample = environment["FOGLIO_SAMPLE_LIBRARY"], !FileManager.default.fileExists(atPath: sample) {
+        let store = Store(root: URL(fileURLWithPath: sample)); store.load()
+        PageFixture.fill(store); store.flushPendingSaves()
+        try! PageFixture.meetings.write(toFile: sample + "/meetings.ics", atomically: true, encoding: .utf8)
+    }
     guard let path = environment["FOGLIO_PAGE_PREVIEWS"] else { return }
     let only = environment["FOGLIO_PAGE_PREVIEW_ONLY"]
     Typo.registerBundledFonts()
