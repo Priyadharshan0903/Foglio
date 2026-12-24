@@ -59,7 +59,7 @@ struct PageFilterField: View {
     var body: some View {
         HStack(spacing: 7) {
             Image(systemName: "line.3.horizontal.decrease").font(.system(size: 11)).foregroundStyle(theme.muted).accessibilityHidden(true)
-            TextField(placeholder, text: $state.search).textFieldStyle(.plain)
+            TextField(placeholder, text: $state.search, prompt: Text(placeholder).foregroundStyle(theme.muted)).textFieldStyle(.plain)
                 .font(Typo.sans(12)).foregroundStyle(theme.text).focused($focused).onSubmit { focused = false }
             // Without this a filter can be left applied with no obvious way back.
             if !state.search.isEmpty {
@@ -83,6 +83,7 @@ struct PageTabs<Value: Hashable>: View {
     let tabs: [(value: Value, label: String, symbol: String?, count: Int?)]
     @Environment(\.theme) private var theme
     @FocusState private var focused: Value?
+    @Namespace private var namespace
 
     var body: some View {
         HStack(spacing: 2) {
@@ -95,7 +96,7 @@ struct PageTabs<Value: Hashable>: View {
                         if let count = tab.count { Text("\(count)").font(Typo.sans(11)).monospacedDigit().foregroundStyle(theme.muted) }
                     }
                     .foregroundStyle(active ? theme.text : theme.muted).padding(.horizontal, 9).frame(height: 26)
-                    .background(active ? theme.selected : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .background { if active { Color.clear.selectionHighlight(theme, in: namespace) } }
                     .hoverHighlight(theme, cornerRadius: 6, active: !active)
                     .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(focused == tab.value ? theme.accentDeep : .clear, lineWidth: 1.5) }
                 }
@@ -104,6 +105,7 @@ struct PageTabs<Value: Hashable>: View {
                 .accessibilityAddTraits(active ? .isSelected : [])
             }
         }
+        .motion(value: selection)
         .accessibilityElement(children: .contain)
         .onMoveCommand { direction in
             guard let index = tabs.firstIndex(where: { $0.value == focused ?? selection }) else { return }

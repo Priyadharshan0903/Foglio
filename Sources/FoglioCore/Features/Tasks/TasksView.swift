@@ -30,7 +30,9 @@ struct TasksView: View {
             header
             filters
             if laneEdit != nil { listNameField.padding(.horizontal, 24).padding(.bottom, 12) }
-            if state.taskLayout == .board { board } else { list }
+            Group {
+                if state.taskLayout == .board { board.transition(.opacity) } else { list.transition(.opacity) }
+            }.motion(Motion.fade, value: state.taskLayout)
         }
         .background(theme.page).tint(theme.accentDeep).environment(\.theme, theme)
         // Track completion above the status groups: a moved card gets a new
@@ -204,6 +206,7 @@ struct TasksView: View {
                         card(task).frame(height: task.id == draggedTaskID ? 0 : nil)
                             .opacity(task.id == draggedTaskID ? 0 : 1).clipped()
                             .padding(.bottom, task.id == draggedTaskID ? 0 : 8)
+                            .transition(.scale(scale: 0.96).combined(with: .opacity))
                     }
                     if showsSlot && beforeID == nil {
                         TaskDropPlaceholder(height: draggedTaskSize.height, theme: theme).padding(.bottom, 8)
@@ -221,6 +224,8 @@ struct TasksView: View {
                     }
                 }.padding(4)
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: beforeID)
+                    // Drops already land in place, so only other changes animate.
+                    .animation(reduceMotion || draggedTaskID != nil ? nil : Motion.move, value: ids)
                     .background(TaskDragAutoScroll(isDragging: draggedTaskID != nil)
                         .allowsHitTesting(false).accessibilityHidden(true))
             }

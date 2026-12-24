@@ -7,6 +7,7 @@ struct StatusMark: View {
     @Environment(\.theme) private var theme
     var body: some View {
         Image(systemName: status.symbol).font(.system(size: size))
+            .contentTransition(.symbolEffect(.replace)).motion(value: status.id)
             .foregroundStyle(color).frame(width: size + 3, height: size + 3)
             .accessibilityLabel(status.label)
     }

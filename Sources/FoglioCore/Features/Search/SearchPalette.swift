@@ -8,19 +8,20 @@ struct SearchPalette: View {
     let teamActive: Bool
     /// Other workspaces to switch to. Empty outside Foglio Dev.
     let workspaces: [SearchResult]
+    /// Called once the panel has finished closing.
+    let onClosed: () -> Void
     @State private var query = ""
     private var theme: Theme { state.theme }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            Color.black.opacity(theme.isDark ? 0.45 : 0.22).contentShape(Rectangle())
-                .onTapGesture { state.searching = false }.accessibilityHidden(true)
-            SearchPanel(query: $query, theme: theme,
-                        results: SearchIndex.results(for: query, in: store, teamActive: teamActive, workspaces: workspaces),
+        let results = SearchIndex.results(for: query, in: store, teamActive: teamActive, workspaces: workspaces)
+        MorphPanel(presented: state.searching, source: state.sidebarVisible ? state.searchAnchor : nil, width: 580, top: 88,
+                   onBackdrop: { state.searching = false }, onClosed: onClosed) {
+            SearchPanel(query: $query, presented: state.searching, theme: theme, results: results,
                         choose: choose, close: { state.searching = false })
-                .padding(.top, 88)
         }
         .tint(theme.accentDeep)
+        .onChange(of: state.searching) { _, open in if open { query = "" } }
     }
 
     private func choose(_ result: SearchResult) {
@@ -40,6 +41,7 @@ struct SearchPalette: View {
 /// The search field and its results, with the row the arrow keys are on.
 private struct SearchPanel: View {
     @Binding var query: String
+    let presented: Bool
     let theme: Theme
     let results: [SearchResult]
     let choose: (SearchResult) -> Void
@@ -51,7 +53,8 @@ private struct SearchPanel: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").foregroundStyle(theme.muted)
-                TextField("Search or type a new task", text: $query).textFieldStyle(.plain).focused($focused)
+                TextField("Search", text: $query, prompt: Text("Search or type a new task").foregroundStyle(theme.muted))
+                    .textFieldStyle(.plain).focused($focused)
                     .onSubmit(chooseCurrent)
                     .onChange(of: query) { _, _ in cursor = 0 }
             }
@@ -72,13 +75,10 @@ private struct SearchPanel: View {
                     }.padding(8)
                 }
                 .frame(maxHeight: 430).fixedSize(horizontal: false, vertical: true)
+                .motion(Motion.fade, value: results.map(\.id))
                 .onChange(of: cursor) { _, next in if results.indices.contains(next) { proxy.scrollTo(results[next].id) } }
             }
         }
-        .frame(width: 580)
-        .background(theme.raised).clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(theme.line) }
-        .shadow(theme.shadowFloat)
         .onKeyPress(keys: [.upArrow, .downArrow]) { key in
             guard !results.isEmpty else { return .handled }
             cursor = (cursor + (key.key == .downArrow ? 1 : -1) + results.count) % results.count
@@ -87,6 +87,7 @@ private struct SearchPanel: View {
         .onExitCommand(perform: close)
         .accessibilityElement(children: .contain).accessibilityLabel("Search").accessibilityAddTraits(.isModal)
         .onAppear { focused = true }
+        .onChange(of: presented) { _, open in if open { focused = true } }
     }
 
     private func chooseCurrent() {
