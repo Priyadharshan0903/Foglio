@@ -56,14 +56,14 @@ struct SettingsCard<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 5) {
-                Text(title).font(Typo.sans(14, .semibold)).foregroundStyle(theme.text)
+                Text(title).font(Theme.font(.heading, .semibold)).foregroundStyle(theme.text)
                     .accessibilityAddTraits(.isHeader)
-                if let hint { Text(hint).font(Typo.sans(12)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true) }
+                if let hint { Text(hint).font(Theme.font(.label)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true) }
             }
             content()
         }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.surface).clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay { RoundedRectangle(cornerRadius: 12).stroke(theme.line, lineWidth: 1) }
+            .background(theme.surface).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.panel))
+            .overlay { RoundedRectangle(cornerRadius: Theme.Radius.panel).stroke(theme.line, lineWidth: 1) }
     }
 }
 
@@ -77,8 +77,8 @@ struct SettingsRow<Control: View>: View {
     }
     private var label: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(Typo.sans(12.5, .medium)).foregroundStyle(theme.text)
-            Text(hint).font(Typo.sans(11.5)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)
+            Text(title).font(Theme.font(.body, .medium)).foregroundStyle(theme.text)
+            Text(hint).font(Theme.font(.label)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)
         }.frame(minWidth: 200, idealWidth: 200, maxWidth: .infinity, alignment: .leading)
     }
     var body: some View {
@@ -117,7 +117,7 @@ struct SettingsFocus: ViewModifier {
     @FocusState private var focused: Bool
     func body(content: Content) -> some View {
         content.focused($focused).focusEffectDisabled().overlay {
-            RoundedRectangle(cornerRadius: 6).stroke(focused ? theme.accentDeep : Color.clear, lineWidth: 2)
+            RoundedRectangle(cornerRadius: Theme.Radius.control).stroke(focused ? theme.accentDeep : Color.clear, lineWidth: 2)
                 .allowsHitTesting(false)
         }
     }

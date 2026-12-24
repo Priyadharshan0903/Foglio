@@ -24,7 +24,7 @@ struct OrganizationsPage: View {
                     }
                     HStack(spacing: 8) {
                         WorkspaceConnection(session: session)
-                        Text("· Local server").font(Typo.sans(11.5)).foregroundStyle(theme.muted)
+                        Text("· Local server").font(Theme.font(.label)).foregroundStyle(theme.muted)
                         Button { session.message = nil; Task { await session.refresh() } } label: {
                             Image(systemName: "arrow.clockwise").frame(width: 24, height: 24).hoverHighlight(theme)
                         }.buttonStyle(.flat).foregroundStyle(theme.accentDeep).modifier(SettingsFocus(theme: theme))
@@ -35,7 +35,7 @@ struct OrganizationsPage: View {
                 if session.organizations.isEmpty && session.connection == .connected {
                     SettingsCard("Personal", hint: "You haven’t joined an organization yet.", theme: theme) {
                         Label("Your personal notes, tasks and calendar stay separate from teams.", systemImage: "lock")
-                            .font(Typo.sans(12)).foregroundStyle(theme.muted)
+                            .font(Theme.font(.label)).foregroundStyle(theme.muted)
                     }
                 }
                 ForEach(session.organizations) { organization in
@@ -57,8 +57,8 @@ struct OrganizationsPage: View {
                 Divider().overlay(theme.line)
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(team.name).font(Typo.sans(13, .medium)).foregroundStyle(theme.text)
-                        Text(team.ticketKey).font(Typo.mono(11)).foregroundStyle(theme.muted)
+                        Text(team.name).font(Theme.font(.body, .medium)).foregroundStyle(theme.text)
+                        Text(team.ticketKey).font(Theme.code(.caption)).foregroundStyle(theme.muted)
                     }
                     Spacer(minLength: 4)
                     if org.canManage {
@@ -74,7 +74,7 @@ struct OrganizationsPage: View {
                     }
                     if session.activeTeam == team {
                         Label("Active", systemImage: "checkmark.circle.fill")
-                            .font(Typo.sans(12, .medium)).foregroundStyle(theme.accentDeep)
+                            .font(Theme.font(.label, .medium)).foregroundStyle(theme.accentDeep)
                     } else {
                         Button("Switch") { Task { await session.perform(.list, selecting: team.id) } }
                             .buttonStyle(OrganizationButton(theme: theme)).modifier(SettingsFocus(theme: theme))
@@ -84,9 +84,9 @@ struct OrganizationsPage: View {
                 if let invite, invite.team.id == team.id {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Share this single-use code with someone on this local server. It expires in seven days.")
-                            .font(Typo.sans(12)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)
-                        Text(invite.code).font(Typo.mono(11.5)).textSelection(.enabled).foregroundStyle(theme.text)
-                            .padding(10).background(theme.field, in: RoundedRectangle(cornerRadius: 6))
+                            .font(Theme.font(.label)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)
+                        Text(invite.code).font(Theme.code(.label)).textSelection(.enabled).foregroundStyle(theme.text)
+                            .padding(10).background(theme.field, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
                         HStack(spacing: 16) {
                             Button(copied ? "Copied" : "Copy code") {
                                 NSPasteboard.general.clearContents()
@@ -99,7 +99,7 @@ struct OrganizationsPage: View {
             }
             if org.canManage {
                 Button { show(.team(org)) } label: {
-                    Label("Create team", systemImage: "plus").font(Typo.sans(12, .semibold))
+                    Label("Create team", systemImage: "plus").font(Theme.font(.label, .semibold))
                         .foregroundStyle(theme.accentDeep).padding(.vertical, 5)
                 }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme))
                     .accessibilityLabel("Create a team in \(org.name)")

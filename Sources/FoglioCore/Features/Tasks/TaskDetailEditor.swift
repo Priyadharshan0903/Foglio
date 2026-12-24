@@ -79,7 +79,7 @@ struct TaskDetailEditor: View {
             HStack(alignment: .top, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     TextField("Task title", text: $name, axis: .vertical)
-                        .textFieldStyle(.plain).font(Typo.sans(21, .semibold)).foregroundStyle(theme.text)
+                        .textFieldStyle(.plain).font(Theme.font(.title, .semibold)).foregroundStyle(theme.text)
                         .lineLimit(1...4).focused($nameFocused).padding(.horizontal, 28).padding(.top, 22).padding(.bottom, 14)
                     RichTextEditor(id: task.id, markdown: $details, controller: controller, theme: theme, baseURL: store.root,
                                    placeholder: "Add a description…", accessibilityName: "Task description")
@@ -109,7 +109,7 @@ struct TaskDetailEditor: View {
     private var header: some View {
         HStack(spacing: 10) {
             if !project.isEmpty { ProjectMark(name: project); Text(project).lineLimit(1) } else { Text(lane.label).lineLimit(1) }
-            Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold)).accessibilityHidden(true)
+            Image(systemName: "chevron.right").font(Theme.symbol(.small, .semibold)).accessibilityHidden(true)
             if isNew { Text("New task").foregroundStyle(theme.text) }
             else {
                 Button {
@@ -117,8 +117,8 @@ struct TaskDetailEditor: View {
                 } label: {
                     HStack(spacing: 6) {
                         Text(task.ticketID).monospacedDigit().foregroundStyle(theme.text)
-                        Image(systemName: "doc.on.doc").font(.system(size: 10))
-                    }.padding(.horizontal, 6).frame(height: 24).hoverHighlight(theme, cornerRadius: 5)
+                        Image(systemName: "doc.on.doc").font(Theme.symbol(.small))
+                    }.padding(.horizontal, 6).frame(height: Theme.Size.control).hoverHighlight(theme, cornerRadius: Theme.Radius.small)
                 }.buttonStyle(.flat).help("Copy ticket ID").accessibilityLabel("Copy ticket ID \(task.ticketID)")
             }
             Spacer()
@@ -126,10 +126,10 @@ struct TaskDetailEditor: View {
                 DropdownOption("Close on outside click", selected: closeOnOutsideClick) { closeOnOutsideClick.toggle() }
             ])
             Button(action: requestClose) {
-                Image(systemName: "xmark").font(.system(size: 11)).foregroundStyle(theme.muted)
-                    .frame(width: 28, height: 28).hoverHighlight(theme, cornerRadius: 5)
+                Image(systemName: "xmark").font(Theme.symbol(.regular)).foregroundStyle(theme.muted)
+                    .iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small)
             }.buttonStyle(.flat).help("Close").accessibilityLabel("Close task editor")
-        }.font(Typo.sans(12)).foregroundStyle(theme.muted).padding(.leading, 28).padding(.trailing, 12).frame(height: 44)
+        }.font(Theme.font(.label)).foregroundStyle(theme.muted).padding(.leading, 28).padding(.trailing, 12).frame(height: Theme.Size.bar)
             .overlay(alignment: .bottom) { Rectangle().fill(theme.line).frame(height: 1) }
     }
     private var properties: some View {
@@ -184,7 +184,7 @@ struct TaskDetailEditor: View {
                 relationships
                 if !isNew {
                     Text("Created " + task.createdAt.formatted(date: .abbreviated, time: .omitted))
-                        .font(Typo.sans(11)).foregroundStyle(theme.muted).padding(.top, 10)
+                        .font(Theme.font(.caption)).foregroundStyle(theme.muted).padding(.top, 10)
                 }
             }.padding(.horizontal, 16).padding(.vertical, 18)
         }
@@ -252,16 +252,16 @@ struct TaskDetailEditor: View {
     private func relatedTasks(_ items: [TaskItem]) -> some View {
         ForEach(items) { item in
             Label(taskName(item), systemImage: item.done ? "checkmark.circle" : "circle")
-                .font(Typo.sans(11.5)).foregroundStyle(theme.muted).lineLimit(2)
+                .font(Theme.font(.label)).foregroundStyle(theme.muted).lineLimit(2)
         }
     }
     private func heading(_ title: String) -> some View {
-        Text(title).font(Typo.sans(11.5, .medium)).foregroundStyle(theme.muted)
+        Text(title).font(Theme.font(.label, .medium)).foregroundStyle(theme.muted)
             .accessibilityAddTraits(.isHeader).padding(.bottom, 6)
     }
     private func property<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         HStack(spacing: 6) {
-            Text(title).font(Typo.sans(12)).foregroundStyle(theme.muted).frame(width: 78, alignment: .leading)
+            Text(title).font(Theme.font(.label)).foregroundStyle(theme.muted).frame(width: 78, alignment: .leading)
             content()
         }
     }
@@ -269,16 +269,16 @@ struct TaskDetailEditor: View {
         HStack(spacing: 12) {
             if !isNew {
                 Button(action: onDelete) {
-                    Image(systemName: "trash").foregroundStyle(theme.clay).frame(width: 28, height: 28).hoverHighlight(theme)
+                    Image(systemName: "trash").foregroundStyle(theme.clay).iconButtonFrame().hoverHighlight(theme)
                 }.buttonStyle(.flat).help("Delete task").accessibilityLabel("Delete task")
             }
-            if let saveError { Text(saveError).font(Typo.sans(11)).foregroundStyle(theme.clay).lineLimit(2) }
-            else if !valid { Text(validationHint).font(Typo.sans(11)).foregroundStyle(theme.muted) }
+            if let saveError { Text(saveError).font(Theme.font(.caption)).foregroundStyle(theme.clay).lineLimit(2) }
+            else if !valid { Text(validationHint).font(Theme.font(.caption)).foregroundStyle(theme.muted) }
             Spacer()
             Button("Cancel", action: requestClose).buttonStyle(.secondaryAction)
             Button(isNew ? "Create task" : "Save changes", action: save).buttonStyle(.primaryAction).disabled(!valid)
                 .keyboardShortcut(.return, modifiers: [.command, .shift]).help("Save (⇧⌘Return)")
-        }.padding(.leading, 20).padding(.trailing, 12).frame(height: 52)
+        }.padding(.leading, 20).padding(.trailing, 12).frame(height: Theme.Size.bar)
             .overlay(alignment: .top) { Rectangle().fill(theme.line).frame(height: 1) }
     }
     private func requestClose() {

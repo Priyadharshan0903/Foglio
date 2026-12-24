@@ -100,8 +100,8 @@ struct TaskDropPlaceholder: View {
     let height: CGFloat
     let theme: Theme
     var body: some View {
-        RoundedRectangle(cornerRadius: 8).fill(theme.accentSoft.opacity(0.45))
-            .overlay(RoundedRectangle(cornerRadius: 8)
+        RoundedRectangle(cornerRadius: Theme.Radius.card).fill(theme.accentSoft.opacity(0.45))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card)
                 .strokeBorder(theme.accentDeep.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
             .frame(height: max(44, height))
             .anchorPreference(key: TaskDropPlaceholderBoundsKey.self, value: .bounds) { $0 }
@@ -178,8 +178,8 @@ struct TaskColumnDropDecoration: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background(active ? theme.accentSoft : theme.field.opacity(0.5))
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(active ? theme.accentDeep : .clear, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(active ? theme.accentDeep : .clear, lineWidth: 1))
             .overlay {
                 if active {
                     GeometryReader { geometry in

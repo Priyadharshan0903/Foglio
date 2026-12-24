@@ -60,12 +60,12 @@ struct EventDetailSheet: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(event.title)
-                    .font(Typo.sans(17, .semibold))
+                    .font(Theme.font(.heading, .semibold))
                     .foregroundStyle(theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                 if !event.relative.isEmpty {
                     Text(event.relative)
-                        .font(Typo.sans(12))
+                        .font(Theme.font(.label))
                         .foregroundStyle(theme.accentDeep)
                 }
             }
@@ -74,7 +74,7 @@ struct EventDetailSheet: View {
 
             Button(action: onClose) {
                 Text("×")
-                    .font(.system(size: 17))
+                    .font(Theme.symbol(.large))
                     .foregroundStyle(theme.muted)
                     .frame(width: 22, height: 22)
             }
@@ -95,11 +95,11 @@ struct EventDetailSheet: View {
     private func row(_ label: String, value: String, mono: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             Text(label)
-                .font(Typo.sans(11))
+                .font(Theme.font(.caption))
                 .foregroundStyle(theme.muted)
                 .frame(width: 70, alignment: .leading)
             Text(value)
-                .font(mono ? Typo.mono(12.5) : Typo.sans(12.5))
+                .font(mono ? Theme.code(.body) : Theme.font(.body))
                 .foregroundStyle(theme.text)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
@@ -110,7 +110,7 @@ struct EventDetailSheet: View {
     private var guests: some View {
         HStack(alignment: .top, spacing: 14) {
             Text("Guests (\(event.attendees.count))")
-                .font(Typo.sans(11))
+                .font(Theme.font(.caption))
                 .foregroundStyle(theme.muted)
                 .frame(width: 70, alignment: .leading)
 
@@ -125,7 +125,7 @@ struct EventDetailSheet: View {
                         withAnimation(.easeInOut(duration: 0.15)) { showAllGuests.toggle() }
                     } label: {
                         Text(showAllGuests ? "Show fewer" : "+\(event.attendees.count - guestPreviewCount) more")
-                            .font(Typo.sans(11, .medium))
+                            .font(Theme.font(.caption, .medium))
                             .foregroundStyle(theme.accentDeep)
                     }
                     .buttonStyle(.flat)
@@ -141,12 +141,12 @@ struct EventDetailSheet: View {
     private func guestChip(_ name: String) -> some View {
         HStack(spacing: 6) {
             Text(String(name.prefix(1)).uppercased())
-                .font(Typo.sans(9.5, .semibold))
+                .font(Theme.font(.micro, .semibold))
                 .foregroundStyle(theme.accentDeep)
                 .frame(width: 18, height: 18)
                 .background(theme.accentSoft)
                 .clipShape(Circle())
-            Text(name).font(Typo.sans(11.5)).foregroundStyle(theme.text)
+            Text(name).font(Theme.font(.label)).foregroundStyle(theme.text)
         }
         .padding(.leading, 3).padding(.trailing, 8).padding(.vertical, 3)
         .background(theme.field)
@@ -173,13 +173,13 @@ struct EventDetailSheet: View {
 
     private func pill(_ text: String, filled: Bool) -> some View {
         Text(text)
-            .font(Typo.sans(12, filled ? .semibold : .medium))
+            .font(Theme.font(.label, filled ? .semibold : .medium))
             .foregroundStyle(filled ? theme.onAccent : theme.text)
             .padding(.horizontal, 14).padding(.vertical, 8)
             .background(filled ? theme.accent : .clear)
-            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
                     .strokeBorder(filled ? .clear : theme.line, lineWidth: 1)
             )
     }

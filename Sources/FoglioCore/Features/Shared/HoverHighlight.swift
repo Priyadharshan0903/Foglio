@@ -22,7 +22,7 @@ private struct HoverHighlight: ViewModifier {
 }
 
 extension View {
-    func hoverHighlight(_ theme: Theme, cornerRadius: CGFloat = 8, active: Bool = true) -> some View {
+    func hoverHighlight(_ theme: Theme, cornerRadius: CGFloat = Theme.Radius.card, active: Bool = true) -> some View {
         modifier(HoverHighlight(theme: theme, cornerRadius: cornerRadius, active: active))
     }
 }

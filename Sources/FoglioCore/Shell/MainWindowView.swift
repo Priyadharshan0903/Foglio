@@ -105,11 +105,11 @@ struct MainWindowView: View {
         HStack(spacing: 14) {
             Text("Deleted “\(task.label)”").foregroundStyle(theme.text).lineLimit(1).frame(maxWidth: 320, alignment: .leading)
             Button("Undo") { store.addTask(task); state.deletedTask = nil }.foregroundStyle(theme.accentDeep)
-            Button { state.deletedTask = nil } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .medium)) }
+            Button { state.deletedTask = nil } label: { Image(systemName: "xmark").font(Theme.symbol(.small, .medium)) }
                 .foregroundStyle(theme.muted).help("Dismiss").accessibilityLabel("Dismiss")
         }
-        .buttonStyle(.flat).font(Typo.sans(12.5, .medium)).padding(.horizontal, 16).frame(height: 40)
-        .fixedSize().glassPanel(theme, cornerRadius: 20)
+        .buttonStyle(.flat).font(Theme.font(.body, .medium)).padding(.horizontal, 16).frame(height: 40)
+        .fixedSize().glassPanel(theme, cornerRadius: Theme.Radius.pill)
         .accessibilityElement(children: .contain)
     }
 

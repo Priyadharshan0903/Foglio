@@ -41,7 +41,7 @@ struct Sidebar: View {
                     action: { open(item) }) { IconView(icon: item.icon, size: 16) }
             }
             if projects.isEmpty { Spacer(minLength: 0) } else {
-                Text("Projects").font(Typo.sans(11, .medium)).foregroundStyle(theme.muted)
+                Text("Projects").font(Theme.font(.caption, .medium)).foregroundStyle(theme.muted)
                     .padding(.horizontal, 9).padding(.top, 18).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
                 ScrollView {
                     VStack(spacing: 2) {
@@ -59,7 +59,7 @@ struct Sidebar: View {
             if let workspaces, teamActive {
                 VStack(alignment: .leading, spacing: 4) {
                     WorkspaceConnection(session: workspaces)
-                    Text("Saved on this Mac only").font(Typo.sans(11)).foregroundStyle(theme.muted)
+                    Text("Saved on this Mac only").font(Theme.font(.caption)).foregroundStyle(theme.muted)
                 }.padding(.horizontal, 9).padding(.vertical, 10)
             }
             #endif
@@ -90,18 +90,18 @@ struct Sidebar: View {
         Button(action: action) {
             HStack(spacing: 9) {
                 leading()
-                Text(label).font(Typo.sans(13, active ? .medium : .regular)).lineLimit(1)
+                Text(label).font(Theme.font(.body, active ? .medium : .regular)).lineLimit(1)
                 Spacer(minLength: 4)
-                if count > 0 { Text("\(count)").font(Typo.sans(11)).monospacedDigit().foregroundStyle(theme.muted)
+                if count > 0 { Text("\(count)").font(Theme.font(.caption)).monospacedDigit().foregroundStyle(theme.muted)
                     .contentTransition(.numericText()).motion(value: count) }
             }
             .foregroundStyle(active ? theme.text : theme.muted)
-            .padding(.horizontal, 9).frame(height: 30)
+            .padding(.horizontal, 9).frame(height: Theme.Size.row)
             .background {
                 // One highlight that slides between rows.
                 if active { Color.clear.selectionHighlight(theme, in: selection) }
             }
-            .hoverHighlight(theme, cornerRadius: 7, active: !active)
+            .hoverHighlight(theme, cornerRadius: Theme.Radius.control, active: !active)
         }
         .buttonStyle(.flat).help(label)
         .accessibilityLabel(count > 0 ? "\(label), \(count) open" : label)

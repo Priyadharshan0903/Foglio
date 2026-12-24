@@ -60,15 +60,15 @@ struct TaskTimeline: View {
     let store: Store
     let onOpen: (TaskItem) -> Void
     @Environment(\.theme) private var theme
-    private let day: CGFloat = 24, row: CGFloat = 34, header: CGFloat = 34, names: CGFloat = 230
+    private let day: CGFloat = 24, row = Theme.Size.listRow, header = Theme.Size.row, names: CGFloat = 230
 
     var body: some View {
         let model = TimelineModel(tasks: tasks)
         VStack(spacing: 0) {
             if model.groups.isEmpty {
                 VStack(spacing: 6) {
-                    Text("Nothing to place on the timeline").font(Typo.sans(15, .semibold)).foregroundStyle(theme.text)
-                    Text("Open and recently finished tasks appear here once they have a due date.").font(Typo.sans(13)).foregroundStyle(theme.muted)
+                    Text("Nothing to place on the timeline").font(Theme.font(.heading, .semibold)).foregroundStyle(theme.text)
+                    Text("Open and recently finished tasks appear here once they have a due date.").font(Theme.font(.body)).foregroundStyle(theme.muted)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 GeometryReader { geometry in
@@ -85,8 +85,8 @@ struct TaskTimeline: View {
                 }
                 if model.undated > 0 {
                     Text("\(model.undated) \(model.undated == 1 ? "task has" : "tasks have") no due date and \(model.undated == 1 ? "is" : "are") not shown.")
-                        .font(Typo.sans(12)).foregroundStyle(theme.muted).frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 20).frame(height: 34)
+                        .font(Theme.font(.label)).foregroundStyle(theme.muted).frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20).frame(height: Theme.Size.listRow)
                         .overlay(alignment: .top) { Rectangle().fill(theme.line).frame(height: 1) }
                 }
             }
@@ -101,14 +101,14 @@ struct TaskTimeline: View {
             ForEach(model.groups) { group in
                 HStack(spacing: 8) {
                     if !group.project.isEmpty { ProjectMark(name: group.project) }
-                    Text(group.project.isEmpty ? "No project" : group.project).font(Typo.sans(12.5, .semibold)).foregroundStyle(theme.text).lineLimit(1)
-                    Text("\(group.rows.count)").font(Typo.sans(11.5)).monospacedDigit().foregroundStyle(theme.muted)
+                    Text(group.project.isEmpty ? "No project" : group.project).font(Theme.font(.body, .semibold)).foregroundStyle(theme.text).lineLimit(1)
+                    Text("\(group.rows.count)").font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted)
                 }.padding(.horizontal, 20).frame(height: row).accessibilityAddTraits(.isHeader)
                 ForEach(group.rows) { item in
                     Button { onOpen(item.task) } label: {
                         HStack(spacing: 8) {
-                            StatusMark(status: store.status(for: item.task), size: 12)
-                            Text(item.task.label).font(Typo.sans(12.5)).foregroundStyle(item.task.done ? theme.muted : theme.text).lineLimit(1)
+                            StatusMark(status: store.status(for: item.task))
+                            Text(item.task.label).font(Theme.font(.body)).foregroundStyle(item.task.done ? theme.muted : theme.text).lineLimit(1)
                             Spacer(minLength: 0)
                         }.padding(.leading, 20).padding(.trailing, 10).frame(height: row).hoverHighlight(theme, cornerRadius: 0)
                     }.buttonStyle(.flat).help("Open \(item.task.ticketID)")
@@ -123,8 +123,8 @@ struct TaskTimeline: View {
         return VStack(alignment: .leading, spacing: 0) {
             dates(model).frame(width: width, height: header)
                 .overlay(alignment: .leading) {
-                    Text("Today").font(Typo.sans(10.5, .semibold)).foregroundStyle(theme.isDark ? theme.bg : .white)
-                        .padding(.horizontal, 6).frame(height: 18).background(Mark.coral.color(theme), in: RoundedRectangle(cornerRadius: 5))
+                    Text("Today").font(Theme.font(.micro, .semibold)).foregroundStyle(theme.isDark ? theme.bg : .white)
+                        .padding(.horizontal, 6).frame(height: 18).background(Mark.coral.color(theme), in: RoundedRectangle(cornerRadius: Theme.Radius.small))
                         .fixedSize().frame(width: 1).id("today").padding(.leading, today)
                 }
                 .accessibilityHidden(true).modifier(StaysAtTop())
@@ -151,7 +151,7 @@ struct TaskTimeline: View {
                 context.fill(Path(CGRect(x: x, y: 0, width: 1, height: size.height)), with: .color(theme.line))
                 // The Today label would cover a date this close to it.
                 if abs(CGFloat(model.today - index) - 1) < 2 { continue }
-                context.draw(Text(date, format: .dateTime.day().month(.abbreviated)).font(Typo.sans(11.5)).foregroundStyle(theme.muted),
+                context.draw(Text(date, format: .dateTime.day().month(.abbreviated)).font(Theme.font(.label)).foregroundStyle(theme.muted),
                              at: CGPoint(x: x + 8, y: size.height / 2), anchor: .leading)
             }
             context.fill(Path(CGRect(x: 0, y: size.height - 1, width: size.width, height: 1)), with: .color(theme.line))
@@ -173,7 +173,7 @@ struct TaskTimeline: View {
 
     private func bar(_ item: TimelineModel.Row) -> some View {
         let color = item.task.project.map { $0.isEmpty ? theme.muted : Mark.named($0).color(theme) } ?? theme.muted
-        let shape = RoundedRectangle(cornerRadius: 5)
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.small)
         return Button { onOpen(item.task) } label: {
             shape.fill(color.opacity(item.task.done ? 0.10 : 0.26))
                 .overlay { shape.strokeBorder(color.opacity(item.task.done ? 0.25 : 0.55)) }

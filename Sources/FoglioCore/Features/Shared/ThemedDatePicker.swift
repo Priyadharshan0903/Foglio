@@ -44,17 +44,17 @@ struct ThemedDatePicker: View {
     var body: some View {
         Button { isPresented.toggle() } label: {
             HStack(spacing: 7) {
-                Image(systemName: "calendar").font(.system(size: 12)).frame(width: 15)
+                Image(systemName: "calendar").font(Theme.symbol(.regular)).frame(width: 15)
                     .foregroundStyle(selection == nil ? theme.muted : theme.text)
                 Text(selection.map { dates.string($0, template: "yMMMd") } ?? "No due date")
                     .foregroundStyle(selection == nil ? theme.muted : theme.text)
                     .lineLimit(1)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.down").font(.system(size: 9)).foregroundStyle(theme.muted)
-            }.font(Typo.sans(12, .medium)).padding(.horizontal, 8).frame(height: quiet ? 30 : 34)
-                .background(isPresented ? theme.accentSoft : quiet ? .clear : theme.field, in: RoundedRectangle(cornerRadius: 6))
-                .hoverHighlight(theme, cornerRadius: 6, active: !isPresented)
-                .overlay { RoundedRectangle(cornerRadius: 6).stroke(isPresented ? theme.accentDeep : .clear) }
+                Image(systemName: "chevron.down").font(Theme.symbol(.small)).foregroundStyle(theme.muted)
+            }.font(Theme.font(.label, .medium)).padding(.horizontal, 8).frame(height: Theme.Size.row)
+                .background(isPresented ? theme.accentSoft : quiet ? .clear : theme.field, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
+                .hoverHighlight(theme, cornerRadius: Theme.Radius.control, active: !isPresented)
+                .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).stroke(isPresented ? theme.accentDeep : .clear) }
                 .contentShape(Rectangle())
         }.buttonStyle(.flat).modifier(DatePickerFocus(theme: theme)).accessibilityLabel("Due date")
             .accessibilityValue(selection.map { dates.string($0, template: "yMMMMd") } ?? "Not set")
@@ -84,7 +84,7 @@ struct ThemedDateCalendar: View {
     var body: some View {
         VStack(spacing: 14) {
             HStack {
-                Text(dates.string(month, template: "yMMMM")).font(Typo.sans(14, .semibold))
+                Text(dates.string(month, template: "yMMMM")).font(Theme.font(.heading, .semibold))
                     .foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
                 Spacer()
                 navigation("Previous month", symbol: "chevron.left", offset: -1)
@@ -92,7 +92,7 @@ struct ThemedDateCalendar: View {
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
                 ForEach(0..<7, id: \.self) { index in
-                    Text(dates.weekdays[index]).font(Typo.sans(10, .medium)).foregroundStyle(theme.muted)
+                    Text(dates.weekdays[index]).font(Theme.font(.micro, .medium)).foregroundStyle(theme.muted)
                         .frame(height: 22).accessibilityHidden(true)
                 }
                 ForEach(dates.days(in: month), id: \.self) { date in day(date) }
@@ -105,10 +105,10 @@ struct ThemedDateCalendar: View {
             }
             HStack {
                 Text(selection.map { dates.string($0, template: "yMMMd") } ?? "No due date")
-                    .font(Typo.sans(11)).foregroundStyle(theme.muted)
+                    .font(Theme.font(.caption)).foregroundStyle(theme.muted)
                 Spacer()
                 Button("Clear date") { selection = nil; onClose() }
-                    .font(Typo.sans(11, .medium)).foregroundStyle(theme.accentDeep)
+                    .font(Theme.font(.caption, .medium)).foregroundStyle(theme.accentDeep)
                     .buttonStyle(.flat).modifier(DatePickerFocus(theme: theme)).disabled(selection == nil)
                     .opacity(selection == nil ? 0.45 : 1)
             }
@@ -130,9 +130,9 @@ struct ThemedDateCalendar: View {
             // Arrow-key navigation continues in the newly displayed month.
             focusedDay = month
         } label: {
-            Image(systemName: symbol).font(.system(size: 11, weight: .medium))
-                .foregroundStyle(theme.text).frame(width: 26, height: 26)
-                .hoverHighlight(theme, cornerRadius: 5)
+            Image(systemName: symbol).font(Theme.symbol(.regular, .medium))
+                .foregroundStyle(theme.text).iconButtonFrame()
+                .hoverHighlight(theme, cornerRadius: Theme.Radius.small)
         }.buttonStyle(.flat).modifier(DatePickerFocus(theme: theme)).help(label).accessibilityLabel(label)
     }
     private func day(_ date: Date) -> some View {
@@ -140,27 +140,27 @@ struct ThemedDateCalendar: View {
         let isToday = dates.calendar.isDate(date, inSameDayAs: today)
         let inMonth = dates.calendar.isDate(date, equalTo: month, toGranularity: .month)
         return Button { select(date) } label: {
-            Text(dates.string(date, template: "d")).font(Typo.sans(12, selected || isToday ? .semibold : .regular))
+            Text(dates.string(date, template: "d")).font(Theme.font(.label, selected || isToday ? .semibold : .regular))
                 .foregroundStyle(selected ? theme.onAccent : (inMonth ? theme.text : theme.muted))
-                .frame(maxWidth: .infinity).frame(height: 30)
+                .frame(maxWidth: .infinity).frame(height: Theme.Size.control)
                 .background(selected ? theme.accent : Color.clear)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 6)
+                    RoundedRectangle(cornerRadius: Theme.Radius.control)
                         .stroke(focusedDay == date || (isToday && !selected) ? theme.accentDeep : Color.clear,
                                 lineWidth: focusedDay == date ? 2 : 1)
                 }
-                .hoverHighlight(theme, cornerRadius: 6)
+                .hoverHighlight(theme, cornerRadius: Theme.Radius.control)
         }.buttonStyle(.flat).focused($focusedDay, equals: date).focusEffectDisabled()
             .accessibilityLabel(dates.string(date, template: "yMMMMEEEEd") + (isToday ? ", Today" : ""))
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
     private func shortcut(_ title: String, offset: Int) -> some View {
         Button { select(dates.addingDays(offset, to: today)) } label: {
-            Text(title).font(Typo.sans(10.5, .medium)).foregroundStyle(theme.accentDeep)
+            Text(title).font(Theme.font(.micro, .medium)).foregroundStyle(theme.accentDeep)
                 .frame(maxWidth: .infinity).padding(.vertical, 8)
-                .background(theme.accentSoft).clipShape(RoundedRectangle(cornerRadius: 5))
-                .hoverHighlight(theme, cornerRadius: 5)
+                .background(theme.accentSoft).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
+                .hoverHighlight(theme, cornerRadius: Theme.Radius.small)
         }.buttonStyle(.flat).modifier(DatePickerFocus(theme: theme))
     }
     private func select(_ date: Date) {
@@ -180,7 +180,7 @@ private struct DatePickerFocus: ViewModifier {
     @FocusState private var focused: Bool
     func body(content: Content) -> some View {
         content.focused($focused).focusEffectDisabled().overlay {
-            RoundedRectangle(cornerRadius: 6).stroke(focused ? theme.accentDeep : Color.clear, lineWidth: 2)
+            RoundedRectangle(cornerRadius: Theme.Radius.control).stroke(focused ? theme.accentDeep : Color.clear, lineWidth: 2)
                 .allowsHitTesting(false)
         }
     }

@@ -62,12 +62,12 @@ struct WorkspaceWelcome: View {
                                 Capsule().fill(theme.text).frame(width: CGFloat(width), height: 2)
                             }
                         }
-                    }.frame(width: 58, height: 58).background(theme.surface, in: RoundedRectangle(cornerRadius: 14))
-                        .overlay { RoundedRectangle(cornerRadius: 14).stroke(theme.line) }.accessibilityHidden(true)
-                    Text("Welcome to Foglio").font(Typo.sans(30, .semibold)).foregroundStyle(theme.text)
+                    }.frame(width: 58, height: 58).background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.panel))
+                        .overlay { RoundedRectangle(cornerRadius: Theme.Radius.panel).stroke(theme.line) }.accessibilityHidden(true)
+                    Text("Welcome to Foglio").font(Theme.font(.display, .semibold)).foregroundStyle(theme.text)
                         .accessibilityAddTraits(.isHeader)
                     Text("Choose where to start. You can switch anytime in the sidebar.")
-                        .font(Typo.sans(13)).foregroundStyle(theme.muted)
+                        .font(Theme.font(.body)).foregroundStyle(theme.muted)
                 }
                 VStack(spacing: 0) {
                     choice("Continue in Personal", "Keep your own notes, tasks and calendar on this Mac.", "person", session.usePersonal)
@@ -82,15 +82,15 @@ struct WorkspaceWelcome: View {
                         self.form = .join
                     }
                 }
-                .padding(6).background(theme.surface, in: RoundedRectangle(cornerRadius: 14))
-                .overlay { RoundedRectangle(cornerRadius: 14).stroke(theme.line) }
+                .padding(6).background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.panel))
+                .overlay { RoundedRectangle(cornerRadius: Theme.Radius.panel).stroke(theme.line) }
                 if let message = session.message {
                     WorkspaceNotice(message: message)
                     Button("Retry connection") { Task { await session.start() } }
                         .disabled(session.busy)
                 } else {
                     Text("In Foglio Dev, team membership connects to your local server.\nNotes and tasks stay on this Mac.")
-                        .font(Typo.sans(12)).foregroundStyle(theme.muted).multilineTextAlignment(.center)
+                        .font(Theme.font(.label)).foregroundStyle(theme.muted).multilineTextAlignment(.center)
                 }
             }
         }
@@ -102,11 +102,11 @@ struct WorkspaceWelcome: View {
     private func choice(_ title: String, _ hint: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 15) {
-                Image(systemName: symbol).font(.system(size: 16, weight: .medium)).foregroundStyle(theme.accentDeep)
-                    .frame(width: 38, height: 38).background(theme.accentSoft, in: RoundedRectangle(cornerRadius: 10))
+                Image(systemName: symbol).font(Theme.symbol(.large, .medium)).foregroundStyle(theme.accentDeep)
+                    .frame(width: 38, height: 38).background(theme.accentSoft, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(Typo.sans(14, .semibold)).foregroundStyle(theme.text)
-                    Text(hint).font(Typo.sans(12)).foregroundStyle(theme.muted)
+                    Text(title).font(Theme.font(.heading, .semibold)).foregroundStyle(theme.text)
+                    Text(hint).font(Theme.font(.label)).foregroundStyle(theme.muted)
                 }
                 Spacer()
                 Image(systemName: "chevron.right").foregroundStyle(theme.muted)
@@ -140,19 +140,19 @@ struct WorkspaceSwitcher: View {
         } label: {
             HStack(spacing: 9) {
                 Group {
-                    if let team = session.activeTeam { Text(team.name.prefix(1).uppercased()).font(Typo.sans(11, .semibold)) }
-                    else { Image(systemName: "person.fill").font(.system(size: 10)) }
+                    if let team = session.activeTeam { Text(team.name.prefix(1).uppercased()).font(Theme.font(.caption, .semibold)) }
+                    else { Image(systemName: "person.fill").font(Theme.symbol(.small)) }
                 }
                 .foregroundStyle(theme.text).frame(width: 24, height: 24)
-                .background(theme.selected, in: RoundedRectangle(cornerRadius: 6)).accessibilityHidden(true)
+                .background(theme.selected, in: RoundedRectangle(cornerRadius: Theme.Radius.control)).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(Typo.sans(13, .semibold)).foregroundStyle(theme.text)
-                    Text(subtitle).font(Typo.sans(11)).foregroundStyle(theme.muted)
+                    Text(title).font(Theme.font(.body, .semibold)).foregroundStyle(theme.text)
+                    Text(subtitle).font(Theme.font(.caption)).foregroundStyle(theme.muted)
                 }.lineLimit(1)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 10)).foregroundStyle(theme.muted)
+                Image(systemName: "chevron.up.chevron.down").font(Theme.symbol(.small)).foregroundStyle(theme.muted)
             }.padding(.horizontal, 9).padding(.vertical, 7)
-                .hoverHighlight(theme, cornerRadius: 6)
+                .hoverHighlight(theme, cornerRadius: Theme.Radius.control)
         }
         .menuStyle(.button).buttonStyle(.flat).menuIndicator(.hidden)
         .disabled(session.busy).accessibilityLabel("Switch workspace").accessibilityValue("\(title), \(subtitle)")
@@ -169,7 +169,7 @@ struct WorkspaceConnection: View {
             Circle().fill(session.connection == .connected ? theme.ok : theme.muted)
                 .frame(width: 7, height: 7).accessibilityHidden(true)
             Text(session.refreshing ? "Checking…" : session.connection.rawValue)
-                .font(Typo.sans(11.5, .medium)).foregroundStyle(theme.text)
+                .font(Theme.font(.label, .medium)).foregroundStyle(theme.text)
         }.accessibilityElement(children: .combine).help("Team membership on the local Foglio server")
     }
 }
