@@ -1,7 +1,7 @@
 -- name: CheckSchema :exec
 -- Check the serving role's access without reading personal or team records.
-SELECT u.id, o.id, om.role, t.ticket_key, tm.team_id
-FROM users u, organizations o, org_members om, teams t, team_members tm, team_invites ti
+SELECT u.id, o.id, om.role, t.ticket_key, tm.team_id, ev.id
+FROM users u, organizations o, org_members om, teams t, team_members tm, team_invites ti, org_member_events ev
 LIMIT 0;
 
 -- name: ListTeamsForUser :many
@@ -30,11 +30,21 @@ WHERE m.user_id = $1 ORDER BY lower(o.name), o.id;
 INSERT INTO organizations (name) VALUES ($1) RETURNING id;
 
 -- name: AddOrganizationOwner :exec
-INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'owner');
+WITH added AS (
+    INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'owner')
+    RETURNING org_id, user_id, role
+)
+INSERT INTO org_member_events (org_id, actor_id, user_id, new_role)
+SELECT org_id, user_id, user_id, role FROM added;
 
 -- name: JoinOrganization :exec
-INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'member')
-ON CONFLICT (org_id, user_id) DO NOTHING;
+WITH added AS (
+    INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'member')
+    ON CONFLICT (org_id, user_id) DO NOTHING
+    RETURNING org_id, user_id, role
+)
+INSERT INTO org_member_events (org_id, actor_id, user_id, new_role)
+SELECT org_id, user_id, user_id, role FROM added;
 
 -- name: CreateTeam :one
 INSERT INTO teams (org_id, name, ticket_key)

@@ -3,6 +3,24 @@
 Foglio is a native macOS app with a local MCP connector and a repository-owned
 landing page. Keep these surfaces consistent when implementing a change.
 
+## Code comments and validation
+
+- Omit unnecessary comments. When a function needs context, put a short comment
+  immediately above its declaration explaining the reason, constraint, or
+  non-obvious behavior. Avoid inline and line-by-line narration.
+- Treat comments as claims to verify. Read the implementation and its callers,
+  validate inputs and edge cases, and run focused tests before relying on a
+  comment. Correct stale or misleading comments in code you change.
+
+## Backend pull requests
+
+Use [GitHub Stacks](https://github.com/Priyadharshan0903/Foglio/stacks)
+for backend PRs. Start a backend stack from `main` with `gh stack init`,
+separate from the UI stack. Use `gh stack add` for each dependent layer.
+Keep each layer reviewable and tested against its base. Check the branch
+order with `gh stack view` and use `gh stack submit` when authorized to
+publish the PRs.
+
 ## Change workflow
 
 1. Read the affected app/model code and tests before editing. Preserve library
