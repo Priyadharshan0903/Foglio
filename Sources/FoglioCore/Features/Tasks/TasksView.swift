@@ -309,57 +309,98 @@ struct TasksView: View {
     }
 
     private var list: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(store.statuses) { workflow in
-                    let tasks = visible.filter { store.status(for: $0).id == workflow.id }
-                    if !tasks.isEmpty {
-                        // Keep row identities scoped to their status group so
-                        // moving a UUID refreshes its captured completion state.
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            HStack(spacing: 8) {
-                                statusIcon(workflow)
-                                Text(workflow.label).font(Typo.sans(12, .semibold)).foregroundStyle(theme.text)
-                                Text("\(tasks.count)").font(Typo.sans(11.5)).monospacedDigit().foregroundStyle(theme.muted)
-                            }.padding(.horizontal, 24).padding(.vertical, 12).background(theme.field)
-                            ForEach(tasks) { task in
-                                Button { state.openTask(task) } label: {
-                                    HStack(spacing: 12) {
-                                        statusIcon(store.status(for: task))
-                                        Text(task.ticketID).font(Typo.mono(11)).foregroundStyle(theme.muted).frame(width: 72, alignment: .leading)
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            TaskTitle(task: task, theme: theme, font: Typo.sans(13), lineLimit: 2,
-                                                      animateCompletion: completingTaskIDs.contains(task.id))
-                                            if let project = task.project { Text(project).font(Typo.sans(11)).foregroundStyle(theme.muted) }
-                                        }
-                                        if task.taskPriority != .none { Text(task.taskPriority.label).font(Typo.sans(11)).foregroundStyle(theme.accentDeep) }
-                                        if let date = task.dueDate { Text(date, format: .dateTime.month(.abbreviated).day()).font(Typo.sans(11)).foregroundStyle(theme.muted) }
-                                        Spacer(minLength: 12)
-                                        Text(task.lane.label).lineLimit(1).font(Typo.sans(11)).foregroundStyle(theme.muted)
-                                        Image(systemName: "chevron.right").font(.system(size: 9)).foregroundStyle(theme.muted)
-                                    }
-                                    .padding(.horizontal, 24).padding(.vertical, 13).hoverHighlight(theme, cornerRadius: 0)
-                                    .overlay(alignment: .bottom) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
-                                }.buttonStyle(.flat)
-                                    .overlay {
-                                        TaskCardDragSource(taskID: task.id, onOpen: { state.openTask(task) },
-                                                           onDragChanged: { draggedTaskID = $0 })
-                                            .accessibilityHidden(true)
-                                    }
-                                    .contextMenu { taskActions(task) }
-                                    .modifier(TaskInsertionTarget(taskID: task.id, draggedID: draggedTaskID, theme: theme) { id, after in
-                                        place(id, beside: task, after: after)
-                                    })
-                            }
+        GeometryReader { geometry in
+            let wide = geometry.size.width >= 760
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
+                    ForEach(store.statuses) { workflow in
+                        let tasks = visible.filter { store.status(for: $0).id == workflow.id }
+                        if !tasks.isEmpty {
+                            SwiftUI.Section {
+                                // Keep row identities scoped to their status group so
+                                // moving a UUID refreshes its captured completion state.
+                                LazyVStack(alignment: .leading, spacing: 0) {
+                                    ForEach(tasks) { task in listRow(task, wide: wide) }
+                                }.padding(.bottom, 10)
+                            } header: { listHeader(workflow, count: tasks.count) }
                         }
                     }
-                }
-                if visible.isEmpty {
-                    Text(state.search.isEmpty ? "No tasks in this view. Add a task to get started." : "No matching tasks. Try another search or list.")
-                        .font(Typo.sans(13)).foregroundStyle(theme.muted).padding(32)
-                }
+                    if visible.isEmpty { emptyList }
+                }.padding(.horizontal, 11).padding(.bottom, 16)
             }
         }
+    }
+
+    private func listHeader(_ workflow: TaskBoardStatus, count: Int) -> some View {
+        HStack(spacing: 8) {
+            statusIcon(workflow)
+            Text(workflow.label).font(Typo.sans(12.5, .semibold)).foregroundStyle(theme.text)
+            Text("\(count)").font(Typo.sans(11.5)).monospacedDigit().foregroundStyle(theme.muted)
+            Spacer()
+            Button { create(in: workflow) } label: {
+                Image(systemName: "plus").font(.system(size: 12)).foregroundStyle(theme.muted)
+                    .frame(width: 26, height: 24).hoverHighlight(theme, cornerRadius: 5)
+            }.buttonStyle(.flat).help("Add task to \(workflow.label)").accessibilityLabel("Add task to \(workflow.label)")
+        }
+        .padding(.leading, 10).padding(.trailing, 6).frame(height: 32)
+        // Opaque beneath the tint, because rows scroll under a pinned header.
+        .background(theme.track, in: RoundedRectangle(cornerRadius: 7)).background(theme.page)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func listRow(_ task: TaskItem, wide: Bool) -> some View {
+        let children = store.tasks.filter { $0.parentID == task.id }
+        let blocked = store.tasks.contains { (task.blockedBy ?? []).contains($0.id) && !$0.done }
+        return Button { state.openTask(task) } label: {
+            HStack(spacing: 10) {
+                PriorityMark(priority: task.taskPriority)
+                Text(task.ticketID).font(Typo.sans(11.5)).monospacedDigit().foregroundStyle(theme.muted).lineLimit(1)
+                    .frame(minWidth: 50, alignment: .leading).fixedSize()
+                statusIcon(store.status(for: task))
+                TaskTitle(task: task, theme: theme, font: Typo.sans(13, .medium), lineLimit: 1,
+                          animateCompletion: completingTaskIDs.contains(task.id)).layoutPriority(1)
+                if blocked { chip("Blocked", symbol: "nosign", color: Mark.coral.color(theme)).fixedSize() }
+                if !children.isEmpty { chip("\(children.filter(\.done).count) of \(children.count)", symbol: "checklist").fixedSize() }
+                Spacer(minLength: 8)
+                if wide {
+                    ForEach((task.labels ?? []).prefix(2), id: \.self) { chip($0) }
+                    if store.lanes.count > 1 && selectedList == nil {
+                        Text(task.lane.label).font(Typo.sans(11.5)).foregroundStyle(theme.muted).lineLimit(1)
+                    }
+                    if let project = task.project, !project.isEmpty, state.taskProject == nil {
+                        HStack(spacing: 6) { ProjectMark(name: project); Text(project).lineLimit(1) }
+                            .font(Typo.sans(11.5)).foregroundStyle(theme.muted).frame(width: 112, alignment: .leading)
+                    }
+                }
+                Group { if let name = task.assignee, !name.isEmpty { AssigneeMark(name: name) } else { Color.clear } }
+                    .frame(width: 20, height: 20)
+                Group { if task.dueDate != nil { DueLabel(task: task) } else { Color.clear } }
+                    .frame(width: 48, height: 16, alignment: .trailing)
+            }
+            .padding(.horizontal, 10).frame(height: 38).hoverHighlight(theme, cornerRadius: 6)
+            .overlay(alignment: .bottom) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
+        }.buttonStyle(.flat)
+            .overlay {
+                TaskCardDragSource(taskID: task.id, onOpen: { state.openTask(task) }, onDragChanged: { draggedTaskID = $0 })
+                    .accessibilityHidden(true)
+            }
+            .contextMenu { taskActions(task) }.help("Open \(task.label)")
+            .modifier(TaskInsertionTarget(taskID: task.id, draggedID: draggedTaskID, theme: theme) { id, after in
+                place(id, beside: task, after: after)
+            })
+    }
+
+    private var emptyList: some View {
+        let filtered = hasFilters || status != .all
+        return VStack(spacing: 6) {
+            Text(filtered ? "No matching tasks" : "No tasks yet").font(Typo.sans(15, .semibold)).foregroundStyle(theme.text)
+            Text(filtered ? "Change or clear the filters to see more." : "Add the first task to get started.")
+                .font(Typo.sans(13)).foregroundStyle(theme.muted)
+            Group {
+                if filtered { Button("Clear filters", action: clearFilters).buttonStyle(.secondaryAction) }
+                else { Button("New task") { state.createTask(in: store) }.buttonStyle(.primaryAction) }
+            }.padding(.top, 10)
+        }.frame(maxWidth: .infinity).padding(.top, 120)
     }
 
     @ViewBuilder private func taskActions(_ task: TaskItem) -> some View {
