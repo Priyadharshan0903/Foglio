@@ -31,15 +31,14 @@ struct RichTextEditor: View {
             .overlay(alignment: .topLeading) {
                 GeometryReader { geometry in
                     Color.clear.frame(width: 1, height: 1)
-                        .position(x: min(max(1, controller.slashPosition.x), geometry.size.width),
-                                  y: min(max(1, controller.slashPosition.y), geometry.size.height))
-                        .popover(isPresented: $controller.slashRequested, arrowEdge: .bottom) {
+                        .dropdown(isPresented: $controller.slashRequested) {
                             DropdownPanel(title: "Insert", theme: theme, search: "Find a command",
                                           options: EditorCommand.allCases.map { command in
                                 command.option { controller.textView?.chooseSlashCommand(command) }
                             }, close: { controller.slashRequested = false })
-                                .presentationBackground(theme.raised)
                         }
+                        .position(x: min(max(1, controller.slashPosition.x), geometry.size.width),
+                                  y: min(max(1, controller.slashPosition.y), geometry.size.height))
                 }
                 if controller.hasSelection && controller.selectionPoint.y >= 42
                     && ![.codeBlock, .literal].contains(controller.selectedStyle) {
@@ -82,11 +81,7 @@ struct RichEditorToolbar: View {
             tool(.undo, help: "Undo (⌘Z)", enabled: controller.canUndo) { controller.undo() }
             tool(.redo, help: "Redo (⇧⌘Z)", enabled: controller.canRedo) { controller.redo() }
         }
-        .padding(.horizontal, 24).padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .top) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
-        .overlay(alignment: .bottom) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
-        .popover(isPresented: $controller.linkRequested, arrowEdge: .bottom) {
+        .dropdown(isPresented: $controller.linkRequested) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Insert link").font(Theme.font(.heading, .semibold))
                 TextField("Link text", text: $linkLabel).textFieldStyle(.plain)
@@ -98,16 +93,17 @@ struct RichEditorToolbar: View {
                     Button("Remove link") { controller.textView?.removeLink(); controller.linkRequested = false }
                         .buttonStyle(.flat).foregroundStyle(theme.muted).disabled(!controller.hasSelection)
                     Spacer()
-                    Button("Insert", action: applyLink).buttonStyle(.flat)
-                        .foregroundStyle(theme.onAccent).padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(InlineMarkdown.safeURL(linkURL) != nil ? theme.accent : theme.muted)
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control)).disabled(InlineMarkdown.safeURL(linkURL) == nil)
+                    Button("Insert", action: applyLink).buttonStyle(.primaryAction).disabled(InlineMarkdown.safeURL(linkURL) == nil)
                 }
             }
             .font(Theme.font(.label)).foregroundStyle(theme.text).padding(16).frame(width: 320)
-            .background(theme.surface).preferredColorScheme(theme.isDark ? .dark : .light)
+            .preferredColorScheme(theme.isDark ? .dark : .light)
             .onAppear { linkLabel = controller.selectedText; linkURL = ""; linkFocused = true }
         }
+        .padding(.horizontal, 24).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .top) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
     }
 
     private var separator: some View {

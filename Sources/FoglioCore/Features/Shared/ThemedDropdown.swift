@@ -30,6 +30,8 @@ extension EnvironmentValues {
     }
 }
 
+/// A button that offers choices. A short list opens the system menu. With
+/// `search`, it opens a panel to find, add or combine choices.
 struct ThemedDropdown: View {
     let title: String
     let theme: Theme
@@ -42,11 +44,12 @@ struct ThemedDropdown: View {
     var multiple = false
     var options: [DropdownOption]
     @State private var presented = false
+    @State private var anchor = MenuAnchor.Reference()
     @Environment(\.quietFields) private var quiet
     @FocusState private var focused: Bool
 
     var body: some View {
-        Button { presented.toggle() } label: {
+        Button(action: open) {
             HStack(spacing: 7) {
                 if let symbol {
                     LucideIcon(symbol).frame(width: 15)
@@ -68,17 +71,28 @@ struct ThemedDropdown: View {
         }.buttonStyle(.flat).focused($focused).focusEffectDisabled()
             .accessibilityLabel(title).accessibilityValue(value ?? "")
             .help(value.map { title + " · " + $0 } ?? title)
-            .popover(isPresented: $presented, arrowEdge: .bottom) {
-                DropdownPanel(title: title, theme: theme, search: search, add: add, multiple: multiple,
+            .background(MenuAnchor(reference: anchor).accessibilityHidden(true))
+            .dropdown(isPresented: Binding { presented && search != nil } set: { presented = $0 }) {
+                DropdownPanel(title: title, theme: theme, search: search ?? "", add: add, multiple: multiple,
                               options: options, close: { presented = false })
             }
+    }
+
+    private func open() {
+        presented.toggle()
+        guard presented, search == nil else { return }
+        // The menu runs until it closes, so the button finishes its press first.
+        DispatchQueue.main.async {
+            if let view = anchor.view, view.window != nil { NativeMenu.open(NativeMenu.make(options, theme: theme), below: view) }
+            presented = false
+        }
     }
 }
 
 struct DropdownPanel: View {
     let title: String
     let theme: Theme
-    var search: String?
+    let search: String
     var add: ((String) -> Void)?
     var multiple = false
     let options: [DropdownOption]
@@ -86,7 +100,6 @@ struct DropdownPanel: View {
     @State private var query = ""
     @State private var cursor = 0
     @FocusState private var searching: Bool
-    @FocusState private var listening: Bool
 
     func rows(matching query: String) -> [DropdownOption] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -117,18 +130,13 @@ struct DropdownPanel: View {
     var body: some View {
         let choices = rows(matching: query)
         VStack(alignment: .leading, spacing: 6) {
-            if let search {
-                HStack(spacing: 7) {
-                    LucideIcon(.search).foregroundStyle(theme.muted)
-                    TextField(search, text: $query).textFieldStyle(.plain).focused($searching)
-                        .accessibilityLabel(search)
-                        .onSubmit { if choices.indices.contains(cursor) { choose(choices[cursor]) } }
-                        .onChange(of: query) { _, _ in cursor = choices.firstIndex(where: \.enabled) ?? 0 }
-                }.padding(8).background(theme.field, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
-            } else {
-                Text(title).font(Theme.font(.label, .medium)).foregroundStyle(theme.muted)
-                    .padding(.horizontal, 8).padding(.top, 5)
-            }
+            HStack(spacing: 7) {
+                LucideIcon(.search).foregroundStyle(theme.muted)
+                TextField(search, text: $query).textFieldStyle(.plain).focused($searching)
+                    .accessibilityLabel(search)
+                    .onSubmit { if choices.indices.contains(cursor) { choose(choices[cursor]) } }
+                    .onChange(of: query) { _, _ in cursor = choices.firstIndex(where: \.enabled) ?? 0 }
+            }.padding(8).background(theme.field, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
             if choices.isEmpty {
                 Text(query.isEmpty ? "No options available" : "No matches")
                     .foregroundStyle(theme.muted).padding(9)
@@ -153,21 +161,16 @@ struct DropdownPanel: View {
                 }.padding(.horizontal, 8).padding(.vertical, 4)
             }
         }
-        .font(Theme.font(.body)).foregroundStyle(theme.text).padding(7).frame(width: search == nil ? 234 : 284)
-        .popoverSurface(theme).tint(theme.accentDeep).preferredColorScheme(theme.isDark ? .dark : .light)
-        .focusable(search == nil).focused($listening).focusEffectDisabled()
+        .font(Theme.font(.body)).foregroundStyle(theme.text).padding(7).frame(width: 284)
+        .tint(theme.accentDeep).preferredColorScheme(theme.isDark ? .dark : .light)
+        .accessibilityElement(children: .contain).accessibilityLabel(title)
         .onAppear {
             cursor = choices.firstIndex(where: { $0.selected && $0.enabled }) ?? choices.firstIndex(where: \.enabled) ?? 0
-            if search != nil { searching = true } else { listening = true }
+            searching = true
         }
         .onKeyPress(keys: [.upArrow, .downArrow]) { key in
             let direction = key.key == .downArrow ? 1 : -1
             if let next = Self.nextIndex(in: choices, from: cursor, direction: direction) { cursor = next }
-            return .handled
-        }
-        .onKeyPress(.return) {
-            guard search == nil, choices.indices.contains(cursor) else { return .ignored }
-            choose(choices[cursor])
             return .handled
         }
         .onExitCommand(perform: close)

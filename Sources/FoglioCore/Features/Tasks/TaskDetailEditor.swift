@@ -151,7 +151,7 @@ struct TaskDetailEditor: View {
                 }
                 property("List") {
                     ThemedDropdown(title: "List", theme: theme, value: lane.label, symbol: .list,
-                                   field: true, search: store.lanes.count > 7 ? "Find list" : nil, options: store.lanes.map { list in
+                                   field: true, options: store.lanes.map { list in
                         DropdownOption(list.label, .list, selected: list == lane) { lane = list }
                     })
                 }
