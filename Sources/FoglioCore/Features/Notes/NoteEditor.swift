@@ -108,7 +108,7 @@ struct NoteEditor: View {
                 }
             }
             Button("Add checklist items to Tasks") { addChecklistTasks() }
-                .disabled(!note.blocks.contains { block in
+                .disabled(!checklist.contains { block in
                     if case .todo(let text, false) = block { return !text.isEmpty && !store.hasTask(labelled: text) }
                     return false
                 })
@@ -127,8 +127,15 @@ struct NoteEditor: View {
         store.upsert(current)
     }
 
+    /// Nested items count too, although a parsed note keeps them as text.
+    private var checklist: [Block] {
+        note.blocks.flatMap { block -> [Block] in
+            if case .paragraph(let text) = block { Markdown.parse(text.trimmingCharacters(in: .whitespaces)) } else { [block] }
+        }
+    }
+
     private func addChecklistTasks() {
-        for block in note.blocks {
+        for block in checklist {
             guard case .todo(let text, false) = block, !text.isEmpty, !store.hasTask(labelled: text) else { continue }
             store.addTask(TaskItem(label: text, lane: store.defaultLane,
                                   meta: "From \(note.title.isEmpty ? "Untitled note" : note.title)"))

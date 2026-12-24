@@ -35,6 +35,9 @@ enum NativeMenu {
             case "⌥": modifiers.insert(.option)
             case "⌃": modifiers.insert(.control)
             case "↩": key = "\r"
+            case "⇥": key = "\t"
+            case "↑": key = String(UnicodeScalar(NSUpArrowFunctionKey)!)
+            case "↓": key = String(UnicodeScalar(NSDownArrowFunctionKey)!)
             default: key.append(character.lowercased())
             }
         }

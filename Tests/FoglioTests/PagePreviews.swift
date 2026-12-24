@@ -226,7 +226,7 @@ enum PageFixture {
         for (title, body, folder, pin) in [
             ("Supplier call", "Lead times moved to three weeks. Request the second quote in writing.\n\n- [x] Send the revised order\n- [ ] Request sample pack", Folder.scratch, nil as String?),
             ("Release checklist", "Freeze on Tuesday and publish on Wednesday.\n\n```swift\nlet pages = products.filter(\\.isReady)\npublish(pages)\n```", studio, nil),
-            ("Launch plan", "Six product pages, one announcement and a mailing on the same day.\n\n## This week\n\n- [x] Agree the product list\n- [ ] Finish product pages\n- [ ] Schedule the mailing", studio, launch.label)
+            ("Launch plan", "Six product pages, one announcement and a mailing on the same day.\n\n## This week\n\n- [x] Agree the product list\n- [ ] Finish product pages\n    - [x] Copy\n    - [ ] Photography\n- [ ] Schedule the mailing\n\n## Order\n\n1. Product pages\n    1. Prices ==checked twice==\n    2. Stock levels\n2. Announcement\n    - Website\n    - Newsletter", studio, launch.label)
         ] { store.upsert(Note(title: title, body: body, folder: folder, pin: pin)) }
     }
 }

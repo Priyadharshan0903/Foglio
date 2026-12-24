@@ -48,9 +48,78 @@ func editorUndoTests() {
         step(view) { view.applyStyle(.bullet); view.applyStyle(.numbered) }
         Check.equal(markdown(view), "1. One\n2. Two\nThree", "a second style applies to the same paragraphs")
     }
+    Check.suite("Editor lists — nesting") {
+        for body in ["- One\n  - Two\n    - Three\n- Four", "1. One\n   1. Two\n   2. Three\n2. Four", "- [ ] One\n\t- [x] Two\n\t\t- Three",
+                     "- One\n\n    - Two after a blank line", "Text\n    - quoted, not a list", "- One\n  continued\n  - Two"] {
+            Check.equal(markdown(editor(body)), body, "a nested list opens and saves unchanged")
+        }
+        let view = editor("- One\n- Two\n- Three")
+        view.setSelectedRange(NSRange(location: 8, length: 0))
+        step(view) { view.insertTab(nil) }
+        Check.equal(markdown(view), "- One\n    - Two\n- Three", "Tab nests an item under the one above")
+        Check.equal(view.selectedRange().location, 8, "the caret stays in the item")
+        step(view) { view.insertTab(nil) }
+        Check.equal(markdown(view), "- One\n    - Two\n- Three", "an item cannot skip a level")
+        view.setSelectedRange(NSRange(location: 11, length: 0))
+        step(view) { view.insertNewline(nil); type(view, "New") }
+        Check.equal(markdown(view), "- One\n    - Two\n    - New\n- Three", "Return continues at the same level")
+        step(view) { view.insertNewline(nil); view.insertNewline(nil) }
+        Check.equal(markdown(view), "- One\n    - Two\n    - New\n- \n- Three", "Return on an empty nested item moves it out")
+        while view.undoManager!.canUndo { view.undo(nil) }
+        Check.equal(markdown(view), "- One\n- Two\n- Three", "nesting can be undone")
+
+        let family = editor("- A\n    - B\n        - C\n- D")
+        family.setSelectedRange(NSRange(location: family.string.utf16.count, length: 0))
+        step(family) { family.insertTab(nil) }
+        family.setSelectedRange(NSRange(location: 6, length: 0))
+        step(family) { family.insertBacktab(nil) }
+        Check.equal(markdown(family), "- A\n- B\n    - C\n    - D", "items nested under a moved item go with it")
+
+        let numbers = editor("1. One\n2. Two\n3. Three")
+        numbers.setSelectedRange(NSRange(location: 9, length: 0))
+        step(numbers) { numbers.insertTab(nil) }
+        Check.equal(markdown(numbers), "1. One\n    1. Two\n2. Three", "a nested numbered list starts at 1 and the outer one continues")
+        step(numbers) { numbers.insertBacktab(nil) }
+        Check.equal(markdown(numbers), "1. One\n2. Two\n3. Three", "Shift-Tab restores the numbering")
+        let imported = editor("- One\n  - Two\n  - Three")
+        imported.setSelectedRange(NSRange(location: imported.string.utf16.count, length: 0))
+        step(imported) { imported.insertNewline(nil); type(imported, "Four") }
+        Check.equal(markdown(imported), "- One\n  - Two\n  - Three\n  - Four", "new items follow the indentation already in the file")
+    }
+    Check.suite("Editor lines — move, highlight and clear") {
+        let view = editor("One\n- Two\n# Three")
+        view.setSelectedRange(NSRange(location: view.string.utf16.count, length: 0))
+        step(view) { view.moveLines(up: true) }
+        Check.equal(markdown(view), "One\n# Three\n- Two", "a line moves up with its style")
+        step(view) { view.moveLines(up: true); view.moveLines(up: true) }
+        Check.equal(markdown(view), "# Three\nOne\n- Two", "the first line stays first")
+        Check.equal(view.selectedRange().location, 5, "the caret moves with the line")
+        let table = editor("Top\n| A | B |\n| --- | --- |\n| 1 | 2 |\nEnd")
+        table.setSelectedRange(NSRange(location: 0, length: 0))
+        step(table) { table.moveLines(up: false) }
+        Check.equal(markdown(table), "| A | B |\n| --- | --- |\n| 1 | 2 |\nTop\nEnd", "a line moves around a table, not into it")
+        let numbered = editor("1. One\n2. Two")
+        numbered.setSelectedRange(NSRange(location: 0, length: 0))
+        step(numbered) { numbered.moveLines(up: false) }
+        Check.equal(markdown(numbered), "1. Two\n2. One", "moved items are renumbered")
+
+        for body in ["Some ==marked== text", "a == b and c == d", "x==y"] { Check.equal(markdown(editor(body)), body, "highlights and comparisons are kept") }
+        Check.expect(editor("a == b and c == d").string.contains("=="), "a comparison is not a highlight")
+        let lines = editor("One ==two==\nThree")
+        Check.expect(lines.textStorage!.attribute(.backgroundColor, at: 7, effectiveRange: nil) == nil, "a highlight stops at its last letter")
+        lines.setSelectedRange(NSRange(location: 0, length: lines.string.utf16.count))
+        step(lines) { lines.toggleInline(.highlight) }
+        Check.equal(markdown(lines), "==One two==\n==Three==", "a highlight over several lines closes on each line")
+        let marked = editor("Plain")
+        marked.setSelectedRange(NSRange(location: 0, length: 5))
+        step(marked) { marked.toggleInline(.highlight); marked.toggleInline(.bold) }
+        Check.equal(markdown(marked), "**==Plain==**", "highlight combines with bold")
+        step(marked) { marked.clearFormatting() }
+        Check.equal(markdown(marked), "Plain", "clear formatting leaves the text")
+    }
     Check.suite("Editor undo — random edits return exactly") {
         let bodies = ["", "First line\nSecond line", "# Title\n\n- One\n- Two\n\n1. A\n2. B\n3. C\n\n> Quote\n\nEnd",
-                      "Before\n```swift\nlet a = 1\n```\nAfter\n- [ ] Open\n- [x] Closed", "| A | B |\n| --- | --- |\n| 1 | 2 |\nAfter **bold** and [link](https://example.com)"]
+                      "- One\n    - Two\n        1. Three\n        2. Four\n    - Five\n- [ ] Six\n    - [x] Seven", "Before\n```swift\nlet a = 1\n```\nAfter\n- [ ] Open\n- [x] Closed", "| A | B |\n| --- | --- |\n| 1 | 2 |\nAfter **bold** and [link](https://example.com)"]
         let styles: [NoteStyle] = [.body, .title, .heading, .bullet, .numbered, .checklist, .quote]
         var failures: [String] = [], changed = 0
         for seed in 1...120 {
@@ -65,7 +134,7 @@ func editorUndoTests() {
             for _ in 0..<14 {
                 let length = view.string.utf16.count, start = random(length + 1)
                 view.setSelectedRange(NSRange(location: start, length: random(3) == 0 ? random(min(12, length - start) + 1) : 0))
-                let action = random(11)
+                let action = random(15)
                 log.append("\(action)@\(view.selectedRange())")
                 step(view) {
                     switch action {
@@ -78,6 +147,10 @@ func editorUndoTests() {
                     case 7: view.toggleChecklistAtCaret()
                     case 8: view.insertMarkdown("**Pasted** text\n- item")
                     case 9: view.execute([.divider, .codeBlock, .table][random(3)])
+                    case 11: view.nestSelection(by: random(2) == 0 ? 1 : -1)
+                    case 12: view.moveLines(up: random(2) == 0)
+                    case 13: view.clearFormatting()
+                    case 14: view.insertTab(nil)
                     default: view.editTable([.addRow, .addColumn, .deleteRow][random(3)])
                     }
                 }

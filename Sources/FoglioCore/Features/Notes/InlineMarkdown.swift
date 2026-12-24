@@ -1,14 +1,25 @@
 import AppKit
 
 enum InlineFormat: String, CaseIterable {
-    case bold, italic, underline, strike, code
+    case bold, italic, underline, strike, highlight, code
     var label: String {
         switch self {
         case .bold: "Bold"
         case .italic: "Italic"
         case .underline: "Underline"
         case .strike: "Strikethrough"
+        case .highlight: "Highlight"
         case .code: "Inline code"
+        }
+    }
+    var shortcut: String {
+        switch self {
+        case .bold: "⌘B"
+        case .italic: "⌘I"
+        case .underline: "⌘U"
+        case .strike: "⇧⌘S"
+        case .highlight: "⇧⌘H"
+        case .code: "⌘E"
         }
     }
     var symbol: Lucide {
@@ -17,6 +28,7 @@ enum InlineFormat: String, CaseIterable {
         case .italic: .italic
         case .underline: .underline
         case .strike: .strikethrough
+        case .highlight: .highlighter
         case .code: .code
         }
     }
@@ -84,13 +96,15 @@ enum InlineMarkdown {
                 continue
             }
             let tokens: [(String, String, InlineFormat)] = [
-                ("**", "**", .bold), ("__", "__", .bold), ("~~", "~~", .strike),
+                ("**", "**", .bold), ("__", "__", .bold), ("~~", "~~", .strike), ("==", "==", .highlight),
                 ("<u>", "</u>", .underline), ("\u{0060}", "\u{0060}", .code), ("*", "*", .italic), ("_", "_", .italic),
             ]
             var consumed = false
             for (open, close, format) in tokens where rest.hasPrefix(open) {
                 let beginning = text.index(cursor, offsetBy: open.count)
                 guard let end = text.range(of: close, range: beginning..<text.endIndex), end.lowerBound > beginning else { continue }
+                // Comparisons such as “a == b” are not highlights.
+                if format == .highlight, text[beginning].isWhitespace || text[text.index(before: end.lowerBound)].isWhitespace { continue }
                 var attrs = attributes
                 attrs[format.key] = open
                 flush()
@@ -145,6 +159,8 @@ enum InlineMarkdown {
         if attrs[InlineFormat.code.key] != nil {
             font = Typo.monoNSFont(13)
             attrs[.backgroundColor] = color.withAlphaComponent(0.09)
+        } else if attrs[InlineFormat.highlight.key] != nil {
+            attrs[.backgroundColor] = NSColor(srgbRed: 1, green: 0.78, blue: 0.16, alpha: 0.38)
         } else { attrs.removeValue(forKey: .backgroundColor) }
         let bold = attrs[InlineFormat.bold.key] != nil || attrs[.noteTableHeader] as? Bool == true
         if bold {
@@ -185,6 +201,6 @@ enum InlineMarkdown {
             if "\\*_\u{0060}~[]".contains(character) { output += "\\" }
             output.append(character)
         }
-        return output
+        return output.replacingOccurrences(of: "==", with: "\\==")
     }
 }

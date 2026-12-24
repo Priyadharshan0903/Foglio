@@ -128,7 +128,7 @@ struct RichEditorToolbar: View {
             ])
         } else {
             ThemedDropdown(title: "Text style", theme: theme, value: styleLabel, symbol: .type,
-                           options: commands([.body, .heading1, .heading2, .heading3, .heading4, .quote]))
+                           options: commands([.body, .heading1, .heading2, .heading3, .heading4, .quote, .clearFormatting]))
         }
         separator
         InlineFormatBar(controller: controller, theme: theme)
@@ -136,6 +136,10 @@ struct RichEditorToolbar: View {
         if !table {
             ThemedDropdown(title: "Lists", theme: theme, symbol: .list,
                            options: commands([.bullet, .numbered, .checklist]) + [
+                DropdownOption("Nest item", .listIndentIncrease, enabled: controller.selectedStyle.isList, hint: "⇥") { controller.textView?.nestSelection(by: 1) },
+                DropdownOption("Unnest item", .listIndentDecrease, enabled: controller.selectedStyle.isList, hint: "⇧⇥") { controller.textView?.nestSelection(by: -1) },
+                DropdownOption("Move line up", .arrowUp, hint: "⌃⌘↑") { controller.textView?.moveLines(up: true) },
+                DropdownOption("Move line down", .arrowDown, hint: "⌃⌘↓") { controller.textView?.moveLines(up: false) },
                 DropdownOption("Toggle checkmark", .circleCheck, enabled: controller.selectedStyle == .checklist,
                                hint: "⌘↩") { controller.toggleChecklist() },
                 DropdownOption("Remove list", .minus, enabled: [.bullet, .numbered, .checklist].contains(controller.selectedStyle)) {
@@ -143,7 +147,6 @@ struct RichEditorToolbar: View {
                 }
             ])
             tool(.listChecks, help: "Checklist (⇧⌘7)") { controller.insert(.checklist) }
-            tool(.terminal, help: "Code block (⇧⌘\\)") { controller.insert(.codeBlock) }
         }
         tool(.paperclip, help: "Attach a file or image (⇧⌘U)") { controller.insert(.attachment) }
         ThemedDropdown(title: "Insert", theme: theme, symbol: .circlePlus,
@@ -214,7 +217,7 @@ struct InlineFormatBar: View {
                         .foregroundStyle(active ? theme.accentDeep : theme.text)
                         .iconButtonFrame().background(active ? theme.accentSoft : .clear)
                         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small)).hoverHighlight(theme, cornerRadius: Theme.Radius.small, active: !active)
-                }.buttonStyle(.flat).help(format.label).accessibilityLabel(format.label)
+                }.buttonStyle(.flat).help("\(format.label) (\(format.shortcut))").accessibilityLabel(format.label)
                     .accessibilityAddTraits(active ? .isSelected : [])
             }
             Button { controller.linkRequested = true } label: {
@@ -246,8 +249,11 @@ private extension EditorCommand {
         let symbol: Lucide
         var hint: String?
         switch self {
-        case .body: symbol = .alignLeft
-        case .heading1, .heading2, .heading3, .heading4: symbol = .heading
+        case .body: symbol = .alignLeft; hint = "⌥⌘0"
+        case .heading1: symbol = .heading; hint = "⌥⌘1"
+        case .heading2: symbol = .heading; hint = "⌥⌘2"
+        case .heading3: symbol = .heading; hint = "⌥⌘3"
+        case .heading4: symbol = .heading; hint = "⌥⌘4"
         case .bullet: symbol = .list; hint = "⇧⌘8"
         case .numbered: symbol = .listOrdered; hint = "⇧⌘9"
         case .checklist: symbol = .listChecks; hint = "⇧⌘7"
@@ -260,6 +266,7 @@ private extension EditorCommand {
         case .attachment: symbol = .paperclip; hint = "⇧⌘U"
         case .emoji: symbol = .smile
         case .copyMarkdown: symbol = .copy
+        case .clearFormatting: symbol = .removeFormatting; hint = "⌘\\"
         }
         return DropdownOption(label, symbol, selected: selected, hint: hint, action: action)
     }
