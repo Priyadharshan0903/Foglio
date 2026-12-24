@@ -272,10 +272,10 @@ enum TaskPriority: Int, Codable, CaseIterable, Identifiable {
     var symbol: Lucide {
         switch self {
         case .none: .minus
-        case .urgent: .squareAlert
-        case .high: .signalHigh
-        case .normal: .signalMedium
-        case .low: .signalLow
+        case .urgent: .chevronsUp
+        case .high: .chevronUp
+        case .normal: .equal
+        case .low: .chevronDown
         }
     }
 }

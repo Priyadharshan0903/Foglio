@@ -25,7 +25,7 @@ func taskEditorTests() {
         Check.expect(DropdownPanel.nextIndex(in: [], from: 0, direction: 1) == nil, "empty searches have no cursor target")
 
         let menu = NativeMenu.make([
-            DropdownOption("Low", .signalLow, selected: true) { selected = "low" },
+            DropdownOption("Low", .chevronDown, selected: true) { selected = "low" },
             DropdownOption("Low", enabled: false) {},
             DropdownOption("Checklist", hint: "⇧⌘7") { selected = "checklist" },
             DropdownOption("Toggle", hint: "⌘↩") {}

@@ -7,15 +7,32 @@ struct StatusMark: View {
     var body: some View {
         LucideIcon(status.symbol)
             .contentTransition(.opacity).motion(value: status.id)
-            .foregroundStyle(color).frame(width: 16, height: 16)
+            .foregroundStyle(status.category.color(theme)).frame(width: 16, height: 16)
             .accessibilityElement(children: .ignore).accessibilityLabel(status.label)
     }
-    private var color: Color {
-        switch status.category {
+}
+
+extension TaskWorkflow {
+    func color(_ theme: Theme) -> Color {
+        switch self {
         case .backlog, .todo: theme.muted
-        case .inProgress: Mark.amber.color(theme)
+        case .inProgress: Mark.blue.color(theme)
         case .done: Mark.green.color(theme)
         }
+    }
+}
+
+/// A status name in the colour of its category, for column headings.
+struct StatusPill: View {
+    let status: TaskBoardStatus
+    @Environment(\.theme) private var theme
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.small), color = status.category.color(theme)
+        Text(status.label).font(Theme.font(.label, .medium)).lineLimit(1)
+            .foregroundStyle([.backlog, .todo].contains(status.category) ? theme.text : color)
+            .padding(.horizontal, 7).frame(height: 22)
+            .background(color.opacity(0.13), in: shape).overlay { shape.strokeBorder(color.opacity(0.4)) }
+            .help(status.name)
     }
 }
 
@@ -23,23 +40,17 @@ struct PriorityMark: View {
     let priority: TaskPriority
     @Environment(\.theme) private var theme
     var body: some View {
-        Group {
-            switch priority {
-            case .urgent:
-                LucideIcon(.squareAlert)
-                    .foregroundStyle(Mark.coral.color(theme))
-            case .none:
-                Color.clear
-            default:
-                // The faint bars show how far below the top level it is.
-                ZStack {
-                    LucideIcon(.signalHigh).opacity(0.22)
-                    LucideIcon(priority.symbol)
-                }.foregroundStyle(theme.text.opacity(0.8))
-            }
-        }
+        Group { if priority == .none { Color.clear } else { LucideIcon(priority.symbol).foregroundStyle(color) } }
         .frame(width: 16, height: 16).help(priority.label)
         .accessibilityElement(children: .ignore).accessibilityLabel(priority.label)
+    }
+    private var color: Color {
+        switch priority {
+        case .urgent, .high: Mark.coral.color(theme)
+        case .normal: Mark.amber.color(theme)
+        case .low: Mark.blue.color(theme)
+        case .none: theme.muted
+        }
     }
 }
 
@@ -63,11 +74,12 @@ struct DueLabel: View {
 
 struct AssigneeMark: View {
     let name: String
+    var size: CGFloat = 20
     @Environment(\.theme) private var theme
     var body: some View {
         Text(name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased())
             .font(Theme.font(.micro, .semibold)).foregroundStyle(theme.text)
-            .frame(width: 20, height: 20).background(theme.selected, in: Circle())
+            .frame(width: size, height: size).background(theme.selected, in: Circle())
             .help(name).accessibilityLabel("Assigned to \(name)")
     }
 }

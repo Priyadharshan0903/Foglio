@@ -9,6 +9,11 @@ struct TaskStatusManager: View {
     @State private var category: TaskWorkflow = .todo
     @State private var error: String?
 
+    init(store: Store, theme: Theme, renaming status: TaskBoardStatus? = nil) {
+        self.store = store; self.theme = theme
+        _editingID = State(initialValue: status?.id); _name = State(initialValue: status?.name ?? "")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
