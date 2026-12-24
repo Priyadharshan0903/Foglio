@@ -58,9 +58,17 @@ Open **http://127.0.0.1:4173** and keep the server running. The site has no npm 
 
 ## Team backend development
 
+The [team roadmap](docs/roadmap.md) links each GitHub issue to its local implementation, remaining work and acceptance checks.
+
 Run `make dev` for team onboarding. In **Settings → Organizations**, create an organization and its first team or join with a code. Use `make dev-invite` to get a local demo code. The sidebar shows the active team and organization. **Connected** confirms membership. Notes and tasks stay in separate local libraries on this Mac.
 
 The [Go service](server/README.md) stores organizations, teams, roles and invitations in PostgreSQL. Foglio Dev uses a device credential in Keychain. Personal works without an account or server. See the [HTTP contract](contracts/openapi.yaml) and [optional AWS scaffold](infra/README.md).
+
+## Editor and task controls
+
+In Notes or a task description, type `/` at the start of a line to search for a command. Select text and press **⇧⌘\** to wrap it in a code block. Place the caret inside a block to change its Markdown language, copy the code without the fences, or return to prose with **Exit code**. Line numbers appear only in the editor.
+
+Open a task to search for an assignee, project, parent or blocker. You can enter new names and select several labels or blockers. Assignee suggestions come from existing task text in the current library. Use **⇧⌘Return** to save.
 
 ## Themes and shortcuts
 

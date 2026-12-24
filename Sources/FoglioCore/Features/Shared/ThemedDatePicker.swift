@@ -42,16 +42,18 @@ struct ThemedDatePicker: View {
 
     var body: some View {
         Button { isPresented.toggle() } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "calendar").foregroundStyle(theme.accentDeep)
+            HStack(spacing: 7) {
+                Image(systemName: "calendar").font(.system(size: 12)).frame(width: 15)
+                    .foregroundStyle(selection == nil ? theme.muted : theme.text)
                 Text(selection.map { dates.string($0, template: "yMMMd") } ?? "No due date")
                     .foregroundStyle(selection == nil ? theme.muted : theme.text)
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.down").font(.system(size: 9)).foregroundStyle(theme.muted)
-            }.font(Typo.sans(12)).padding(9).background(theme.field)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay { RoundedRectangle(cornerRadius: 6).stroke(isPresented ? theme.accentDeep : theme.line, lineWidth: 1) }
+            }.font(Typo.sans(12, .medium)).padding(.horizontal, 8).frame(height: 34)
+                .background(isPresented ? theme.accentSoft : theme.field, in: RoundedRectangle(cornerRadius: 6))
+                .hoverHighlight(theme, cornerRadius: 6, active: !isPresented)
+                .overlay { RoundedRectangle(cornerRadius: 6).stroke(isPresented ? theme.accentDeep : .clear) }
                 .contentShape(Rectangle())
         }.buttonStyle(.flat).modifier(DatePickerFocus(theme: theme)).accessibilityLabel("Due date")
             .accessibilityValue(selection.map { dates.string($0, template: "yMMMMd") } ?? "Not set")

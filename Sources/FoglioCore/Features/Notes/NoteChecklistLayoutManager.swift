@@ -6,6 +6,7 @@ import AppKit
 final class NoteChecklistLayoutManager: NSLayoutManager {
     var accent: NSColor = .controlAccentColor
     var checkmarkInk: NSColor = .textBackgroundColor
+    var codeBackground: NSColor?
     var outline: NSColor = .secondaryLabelColor
 
     struct Marker {
@@ -94,13 +95,33 @@ final class NoteChecklistLayoutManager: NSLayoutManager {
 
     override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
         if let storage = textStorage {
-            enumerateLineFragments(forGlyphRange: glyphsToShow) { rect, _, _, range, _ in
+            var codeRange = NSRange()
+            var number = 0
+            let ns = storage.string as NSString
+            enumerateLineFragments(forGlyphRange: glyphsToShow) { rect, _, container, range, _ in
                 let index = self.characterIndexForGlyph(at: range.location)
                 let style = storage.attribute(.noteStyle, at: index, effectiveRange: nil) as? String
-                let color = storage.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor ?? .labelColor
                 if style == NoteStyle.codeBlock.rawValue {
-                    color.withAlphaComponent(0.06).setFill()
-                    rect.offsetBy(dx: origin.x, dy: origin.y).fill()
+                    if !NSLocationInRange(index, codeRange) {
+                        _ = storage.attribute(.noteCodeID, at: index, longestEffectiveRange: &codeRange,
+                                              in: NSRange(location: 0, length: storage.length))
+                        number = ns.substring(with: NSRange(location: codeRange.location, length: index - codeRange.location))
+                            .reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
+                        let glyphs = self.glyphRange(forCharacterRange: codeRange, actualCharacterRange: nil)
+                        var bounds = self.boundingRect(forGlyphRange: glyphs, in: container)
+                        bounds.origin.x = 0
+                        bounds.size.width = container.containerSize.width
+                        let box = bounds.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: 0, dy: -3)
+                        (self.codeBackground ?? self.outline.withAlphaComponent(0.08)).setFill()
+                        NSBezierPath(roundedRect: box, xRadius: 6, yRadius: 6).fill()
+                    }
+                    if index == codeRange.location || (index > 0 && ns.character(at: index - 1) == 10) {
+                        let label = String(number) as NSString
+                        let attributes: [NSAttributedString.Key: Any] = [.font: Typo.monoNSFont(11), .foregroundColor: self.outline]
+                        let width = label.size(withAttributes: attributes).width
+                        label.draw(at: NSPoint(x: origin.x + 28 - width, y: origin.y + rect.minY + 1), withAttributes: attributes)
+                        number += 1
+                    }
                 } else if style == NoteStyle.quote.rawValue {
                     self.outline.withAlphaComponent(0.5).setFill()
                     NSRect(x: origin.x + 4, y: origin.y + rect.minY, width: 2, height: rect.height).fill()

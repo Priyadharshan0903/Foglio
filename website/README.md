@@ -31,6 +31,8 @@ The board drag interaction uses a full-size lifted card preview, a theme-colored
 
 ## Images and motion
 
+The Notes and task editor previews share a formatting toolbar and searchable slash commands. Regenerate both sets of previews after toolbar changes using the [native screenshot guide](../docs/images/README.md). Keep the task editor image dimensions in `index.html` aligned with the 1000 × 684 fixture.
+
 Completed task titles stay struck through in the native board and list. A fresh move into any Done-category status reveals the strike from left to right; reopening removes it, and Reduce Motion applies the final style immediately. Existing connector completion operations drive the same feedback, so no tool changes are needed.
 
 All assets live in [assets](assets/). See [the asset guide](assets/ASSETS.md) for composition, provenance, accessibility, and animation guidance. Full generation prompts are in [prompts.json](assets/prompts.json).

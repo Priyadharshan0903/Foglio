@@ -1,0 +1,183 @@
+import SwiftUI
+
+/// Keep choices in the presenting view's draft. A label is never used as
+/// the identity of a status, list or related task.
+struct DropdownOption {
+    let title: String
+    let symbol: String?
+    let selected: Bool
+    let enabled: Bool
+    let hint: String?
+    let action: () -> Void
+
+    init(_ title: String, _ symbol: String? = nil, selected: Bool = false, enabled: Bool = true,
+         hint: String? = nil, action: @escaping () -> Void) {
+        self.title = title
+        self.symbol = symbol
+        self.selected = selected
+        self.enabled = enabled
+        self.hint = hint
+        self.action = action
+    }
+}
+
+struct ThemedDropdown: View {
+    let title: String
+    let theme: Theme
+    var value: String?
+    var symbol: String?
+    var field = false
+    var placeholder = false
+    var search: String?
+    var add: ((String) -> Void)?
+    var multiple = false
+    var options: [DropdownOption]
+    @State private var presented = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        Button { presented.toggle() } label: {
+            HStack(spacing: 7) {
+                if let symbol {
+                    Image(systemName: symbol).font(.system(size: 12)).frame(width: 15)
+                }
+                if let value {
+                    Text(value).font(Typo.sans(12, .medium)).lineLimit(1)
+                        .truncationMode(.tail)
+                    if field { Spacer(minLength: 0) }
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(theme.muted)
+                }
+            }
+            .foregroundStyle(placeholder ? theme.muted : theme.text)
+            .padding(.horizontal, 8).frame(height: field ? 34 : 28)
+            .frame(maxWidth: field ? .infinity : nil, alignment: .leading)
+            .background(presented ? theme.accentSoft : field ? theme.field : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .hoverHighlight(theme, cornerRadius: 6, active: !presented)
+            .overlay { RoundedRectangle(cornerRadius: 6).stroke(focused || presented ? theme.accentDeep : .clear) }
+        }.buttonStyle(.flat).focused($focused).focusEffectDisabled()
+            .accessibilityLabel(title).accessibilityValue(value ?? "")
+            .help(value.map { title + " · " + $0 } ?? title)
+            .popover(isPresented: $presented, arrowEdge: .bottom) {
+                DropdownPanel(title: title, theme: theme, search: search, add: add, multiple: multiple,
+                              options: options, close: { presented = false })
+                    .presentationBackground(theme.raised)
+            }
+    }
+}
+
+struct DropdownPanel: View {
+    let title: String
+    let theme: Theme
+    var search: String?
+    var add: ((String) -> Void)?
+    var multiple = false
+    let options: [DropdownOption]
+    let close: () -> Void
+    @State private var query = ""
+    @State private var cursor = 0
+    @FocusState private var searching: Bool
+    @FocusState private var listening: Bool
+
+    func rows(matching query: String) -> [DropdownOption] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return options }
+        var found = options.filter { $0.title.localizedCaseInsensitiveContains(trimmed) }
+        if let add, !found.contains(where: { $0.title.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+            found.append(DropdownOption("Use “\(trimmed)”", "plus") { add(trimmed) })
+        }
+        return found
+    }
+
+    static func nextIndex(in choices: [DropdownOption], from cursor: Int, direction: Int) -> Int? {
+        guard !choices.isEmpty else { return nil }
+        for offset in 1...choices.count {
+            let next = (cursor + direction * offset + choices.count) % choices.count
+            if choices[next].enabled { return next }
+        }
+        return nil
+    }
+
+    private func choose(_ row: DropdownOption) {
+        guard row.enabled else { return }
+        if !multiple { close() }
+        row.action()
+        if multiple { query = ""; searching = true }
+    }
+
+    var body: some View {
+        let choices = rows(matching: query)
+        VStack(alignment: .leading, spacing: 6) {
+            if let search {
+                HStack(spacing: 7) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(theme.muted)
+                    TextField(search, text: $query).textFieldStyle(.plain).focused($searching)
+                        .accessibilityLabel(search)
+                        .onSubmit { if choices.indices.contains(cursor) { choose(choices[cursor]) } }
+                        .onChange(of: query) { _, _ in cursor = choices.firstIndex(where: \.enabled) ?? 0 }
+                }.padding(8).background(theme.field, in: RoundedRectangle(cornerRadius: 6))
+            } else {
+                Text(title).font(Typo.sans(11.5, .medium)).foregroundStyle(theme.muted)
+                    .padding(.horizontal, 8).padding(.top, 5)
+            }
+            if choices.isEmpty {
+                Text(query.isEmpty ? "No options available" : "No matches")
+                    .foregroundStyle(theme.muted).padding(9)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(choices.indices, id: \.self) { index in
+                                row(choices[index], index: index).id(index)
+                            }
+                        }
+                    }.frame(height: CGFloat(min(8, choices.count)) * 31)
+                        .onChange(of: cursor, initial: true) { _, i in proxy.scrollTo(i) }
+                }
+            }
+            if multiple {
+                Divider().overlay(theme.line)
+                HStack {
+                    Text("\(options.filter(\.selected).count) selected").foregroundStyle(theme.muted)
+                    Spacer()
+                    Button("Done", action: close).buttonStyle(.flat).foregroundStyle(theme.accentDeep)
+                }.padding(.horizontal, 8).padding(.vertical, 4)
+            }
+        }
+        .font(Typo.sans(12.5)).foregroundStyle(theme.text).padding(7).frame(width: search == nil ? 234 : 284)
+        .background(theme.raised).tint(theme.accentDeep).preferredColorScheme(theme.isDark ? .dark : .light)
+        .focusable(search == nil).focused($listening).focusEffectDisabled()
+        .onAppear {
+            cursor = choices.firstIndex(where: { $0.selected && $0.enabled }) ?? choices.firstIndex(where: \.enabled) ?? 0
+            if search != nil { searching = true } else { listening = true }
+        }
+        .onKeyPress(keys: [.upArrow, .downArrow]) { key in
+            let direction = key.key == .downArrow ? 1 : -1
+            if let next = Self.nextIndex(in: choices, from: cursor, direction: direction) { cursor = next }
+            return .handled
+        }
+        .onKeyPress(.return) {
+            guard search == nil, choices.indices.contains(cursor) else { return .ignored }
+            choose(choices[cursor])
+            return .handled
+        }
+        .onExitCommand(perform: close)
+    }
+
+    private func row(_ option: DropdownOption, index: Int) -> some View {
+        Button { choose(option) } label: {
+            HStack(spacing: 8) {
+                if let symbol = option.symbol {
+                    Image(systemName: symbol).frame(width: 16).foregroundStyle(option.selected ? theme.accentDeep : theme.muted)
+                }
+                Text(option.title).lineLimit(1)
+                Spacer(minLength: 4)
+                if let hint = option.hint { Text(hint).font(Typo.sans(11)).foregroundStyle(theme.muted) }
+                if option.selected { Image(systemName: "checkmark").foregroundStyle(theme.accentDeep) }
+            }.padding(.horizontal, 8).frame(height: 31)
+                .background(cursor == index && option.enabled ? theme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 5))
+        }.buttonStyle(.flat).disabled(!option.enabled).opacity(option.enabled ? 1 : 0.5)
+            .onHover { if $0 && option.enabled { cursor = index } }
+            .accessibilityAddTraits(option.selected ? .isSelected : []).help(option.title)
+    }
+}

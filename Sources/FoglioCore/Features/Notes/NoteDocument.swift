@@ -50,9 +50,11 @@ enum NoteDocument {
         }
         if style == .quote { paragraph.firstLineHeadIndent = 14; paragraph.headIndent = 14 }
         if style == .codeBlock {
-            paragraph.firstLineHeadIndent = 10
-            paragraph.headIndent = 10
-            paragraph.paragraphSpacing = 2
+            paragraph.firstLineHeadIndent = 42
+            paragraph.headIndent = 42
+            paragraph.tailIndent = -12
+            paragraph.lineSpacing = 6
+            paragraph.defaultTabInterval = 32
         }
         return [.font: font, .foregroundColor: color, .paragraphStyle: paragraph,
                 .noteStyle: style.rawValue]
@@ -68,15 +70,20 @@ enum NoteDocument {
             let line = lines[index]
             let rich: NSAttributedString
             if line.hasPrefix("\u{0060}\u{0060}\u{0060}") || line.hasPrefix("~~~") {
-                let fence = String(line.prefix(3))
-                let end = ((index + 1)..<lines.count).first { lines[$0].hasPrefix(fence) } ?? lines.count
+                let fence = line.prefix { $0 == line.first }
+                let end = ((index + 1)..<lines.count).first { i in
+                    lines[i].hasPrefix(fence) && lines[i].drop(while: { $0 == line.first }).allSatisfy(\.isWhitespace)
+                } ?? lines.count
                 let content = lines[(index + 1)..<end].joined(separator: "\n")
                 var attrs = attributes(for: .codeBlock, color: color)
                 attrs[.noteCodeID] = UUID().uuidString
                 attrs[.noteCodeFence] = line
                 attrs[.noteCodeBodyLines] = end - index - 1
                 if end < lines.count { attrs[.noteCodeClose] = lines[end] }
-                rich = NSAttributedString(string: content.isEmpty ? "\u{200B}" : content, attributes: attrs)
+                // A trailing blank line needs an attributed character of its own
+                // so the encoder can distinguish it from the paragraph after the block.
+                let placeholder = content.isEmpty || content.hasSuffix("\n") ? "\u{200B}" : ""
+                rich = NSAttributedString(string: content + placeholder, attributes: attrs)
                 index = end < lines.count ? end + 1 : end
             } else if line.contains("|"), index + 1 < lines.count, TableMarkdown.isSeparator(lines[index + 1]) {
                 var end = index + 2

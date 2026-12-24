@@ -115,7 +115,7 @@ extension NoteTextView {
         case .numbered: applyStyle(.numbered)
         case .checklist: applyStyle(.checklist)
         case .quote: applyStyle(.quote)
-        case .codeBlock: insertBlock("\u{0060}\u{0060}\u{0060}\nCode\n\u{0060}\u{0060}\u{0060}")
+        case .codeBlock: insertCodeBlock()
         case .divider: insertBlock("---")
         case .table: insertBlock("| Column 1 | Column 2 |\n| --- | --- |\n| Value | Value |")
         case .link: onLinkRequest?()
@@ -264,26 +264,17 @@ extension NoteTextView {
     private func showSlashMenu() {
         guard let pendingSlash, (string as NSString).length > pendingSlash.location,
               (string as NSString).substring(with: pendingSlash) == "/" else { return }
-        let menu = NSMenu()
-        for command in EditorCommand.allCases {
-            let item = NSMenuItem(title: command.label, action: #selector(chooseSlashCommand(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = command.rawValue
-            menu.addItem(item)
-        }
+        guard let window else { return }
         let rect = firstRect(forCharacterRange: selectedRange(), actualRange: nil)
-        if let window {
-            let point = convert(window.convertPoint(fromScreen: NSPoint(x: rect.minX, y: rect.minY)), from: nil)
-            menu.popUp(positioning: nil, at: point, in: self)
-        }
-        self.pendingSlash = nil
+        let point = convert(window.convertPoint(fromScreen: NSPoint(x: rect.minX, y: rect.minY)), from: nil)
+        onSlashRequest?(CGPoint(x: point.x - visibleRect.minX, y: point.y - visibleRect.minY))
     }
 
-    @objc private func chooseSlashCommand(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let command = EditorCommand(rawValue: raw) else { return }
-        if let pendingSlash, pendingSlash.upperBound <= string.utf16.count {
-            replace(pendingSlash, with: NSAttributedString(string: "", attributes: NoteDocument.attributes(for: .body, color: ink)))
-        }
+    func chooseSlashCommand(_ command: EditorCommand) {
+        defer { pendingSlash = nil }
+        guard let pendingSlash, pendingSlash.upperBound <= string.utf16.count,
+              (string as NSString).substring(with: pendingSlash) == "/" else { return }
+        replace(pendingSlash, with: NSAttributedString(string: "", attributes: NoteDocument.attributes(for: .body, color: ink)))
         execute(command)
     }
 }

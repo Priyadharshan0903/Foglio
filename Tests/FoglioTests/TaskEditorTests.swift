@@ -4,6 +4,26 @@ import SwiftUI
 
 @MainActor
 func taskEditorTests() {
+    Check.suite("Task dropdowns — search and keyboard navigation") {
+        var selected = ""
+        let panel = DropdownPanel(title: "Project", theme: .ember, search: "Find project",
+                                  add: { selected = $0 }, options: [
+            DropdownOption("No project", enabled: false) {},
+            DropdownOption("Studio") { selected = "studio-id" },
+            DropdownOption("Research") { selected = "research-id" }
+        ], close: {})
+        let exact = panel.rows(matching: " studio ")
+        Check.equal(exact.count, 1, "an existing project does not get a duplicate creation action")
+        exact.first?.action()
+        Check.equal(selected, "studio-id", "filtered options keep their original actions")
+        panel.rows(matching: "  New project  ").last?.action()
+        Check.equal(selected, "New project", "new values are trimmed before insertion")
+        Check.equal(DropdownPanel.nextIndex(in: panel.options, from: 2, direction: 1), 1,
+                    "down wraps and skips disabled actions")
+        Check.equal(DropdownPanel.nextIndex(in: panel.options, from: 1, direction: -1), 2,
+                    "up wraps and skips disabled actions")
+        Check.expect(DropdownPanel.nextIndex(in: [], from: 0, direction: 1) == nil, "empty searches have no cursor target")
+    }
     Check.suite("Task cards — click and drag lifecycle") {
         let card = TaskCardDragView(frame: NSRect(x: 0, y: 0, width: 280, height: 100))
         let id = UUID()

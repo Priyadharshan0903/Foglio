@@ -13,7 +13,9 @@ These are native SwiftUI snapshots from the opt-in test preview renderers. They 
 
 `FOGLIO_TASK_PREVIEWS` also emits `completion-<theme>.png` in all fourteen palettes to inspect wrapped/truncated strikes, plus narrow board and list renders in Ember and Harbor. `completion-board-*` and `completion-list-*` capture open, moving, completed, and reopened states of a model-driven status change in a mounted native view. These timed snapshots check the strike reveal across status groups; they do not exercise a live mouse drag or toggle the system Reduce Motion preference. The published board screenshot shows the resting strikethrough.
 
-From the repository root, regenerate the source previews:
+For desktop review, inspect `board-empty.png` at 1280 points and `board-compact.png` at 740 points. The `new-*`, `code-*` and `dropdown-*` previews show task creation, a numbered code block and menu content in Light and Dark Monochrome. Exercise popover positioning and keyboard focus separately in the app.
+
+Regenerate the source previews from the repository root.
 
 ```sh
 FOGLIO_LANDING_ASSETS=/tmp/foglio-documentation-landing \
