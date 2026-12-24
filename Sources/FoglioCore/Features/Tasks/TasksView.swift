@@ -92,7 +92,12 @@ struct TasksView: View {
     private var header: some View {
         PageHeader {
             if let project = state.taskProject {
-                HStack(spacing: 8) { ProjectMark(name: project); Text(project) }
+                HStack(spacing: 8) {
+                    Menu { ProjectLogoActions(name: project, store: store) } label: { ProjectMark(name: project, store: store, size: 24) }
+                        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                        .help("Project logo").accessibilityLabel("Logo for \(project)")
+                    Text(project)
+                }
             } else {
                 Text("All tasks")
             }
@@ -129,10 +134,10 @@ struct TasksView: View {
     private func filterButtons(compact: Bool) -> some View {
         HStack(spacing: 2) {
             ThemedDropdown(title: "Project", theme: theme, value: compact ? nil : state.taskProject ?? "Project",
-                           symbol: .layers, placeholder: state.taskProject == nil, options: [
+                           symbol: .layers, image: state.taskProject.map { ProjectMark.image($0, store: store) }, placeholder: state.taskProject == nil, options: [
                 DropdownOption("All projects", selected: state.taskProject == nil) { state.taskProject = nil }
             ] + projects.map { value in
-                DropdownOption(value, selected: value == state.taskProject) { state.taskProject = value }
+                DropdownOption(value, image: ProjectMark.image(value, store: store), selected: value == state.taskProject) { state.taskProject = value }
             }).frame(maxWidth: compact ? 32 : 145)
             ThemedDropdown(title: "Type", theme: theme, value: compact ? nil : selectedType?.label ?? "Type",
                            symbol: .shapes, image: selectedType?.image, placeholder: selectedType == nil, options: [
@@ -288,6 +293,8 @@ struct TasksView: View {
             VStack(alignment: .leading, spacing: 12) {
                 TaskTitle(task: task, theme: theme, font: Theme.font(.document), lineLimit: 3,
                           animateCompletion: completingTaskIDs.contains(task.id))
+                // Inside a project, its name is already in the page title.
+                if let project = task.project, !project.isEmpty, state.taskProject == nil { ProjectLabel(name: project, store: store) }
                 HStack(spacing: 7) {
                     TypeMark(type: task.taskType)
                     Text(task.ticketID).font(Theme.font(.label, .medium)).monospacedDigit().foregroundStyle(theme.muted).lineLimit(1)
@@ -389,9 +396,11 @@ struct TasksView: View {
                         Text(task.lane.label).font(Theme.font(.label)).foregroundStyle(theme.muted).lineLimit(1)
                     }
                     if let project = task.project, !project.isEmpty, state.taskProject == nil {
-                        HStack(spacing: 6) { ProjectMark(name: project); Text(project).lineLimit(1) }
-                            .font(Theme.font(.label)).foregroundStyle(theme.muted).frame(width: 112, alignment: .leading)
+                        ProjectLabel(name: project, store: store).frame(width: 112, alignment: .leading)
                     }
+                } else if let project = task.project, !project.isEmpty, state.taskProject == nil {
+                    ProjectMark(name: project, store: store).help(project)
+                        .accessibilityElement(children: .ignore).accessibilityLabel("Project \(project)")
                 }
                 Group { if let name = task.assignee, !name.isEmpty { AssigneeMark(name: name) } else { Color.clear } }
                     .frame(width: 20, height: 20)

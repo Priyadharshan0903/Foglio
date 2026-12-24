@@ -827,6 +827,16 @@ final class Store {
         return name
     }
 
+    /// Saved before it is shown, so a failed write leaves the old logo.
+    func saveProjectLogo(_ project: String, path: String?) -> Bool {
+        var workspace = taskWorkspace, logos = workspace.projectLogos ?? [:]
+        logos[project] = path
+        workspace.projectLogos = logos.isEmpty ? nil : logos
+        guard write(workspace, to: workspaceURL) else { return false }
+        taskWorkspace = workspace
+        return true
+    }
+
     private func reconcileTaskWorkspace() {
         // Always retain built-in identities for older clients and old task files.
         for status in TaskBoardStatus.starters where !statuses.contains(where: { $0.id == status.id }) {

@@ -100,7 +100,7 @@ struct TaskTimeline: View {
                 .modifier(StaysAtTop())
             ForEach(model.groups) { group in
                 HStack(spacing: 8) {
-                    if !group.project.isEmpty { ProjectMark(name: group.project) }
+                    if !group.project.isEmpty { ProjectMark(name: group.project, store: store) }
                     Text(group.project.isEmpty ? "No project" : group.project).font(Theme.font(.body, .semibold)).foregroundStyle(theme.text).lineLimit(1)
                     Text("\(group.rows.count)").font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted)
                 }.padding(.horizontal, 20).frame(height: row).accessibilityAddTraits(.isHeader)

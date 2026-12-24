@@ -23,8 +23,8 @@ extension Theme {
 enum Mark: Int, CaseIterable {
     case blue, green, violet, amber, teal, pink, coral
 
-    func color(_ theme: Theme) -> Color {
-        let (dark, light): (UInt32, UInt32) = switch self {
+    private var hex: (dark: UInt32, light: UInt32) {
+        switch self {
         case .blue: (0x79ADFF, 0x2A5FC6)
         case .green: (0x62C98D, 0x1D7846)
         case .violet: (0xB79CFF, 0x6A46C6)
@@ -33,8 +33,10 @@ enum Mark: Int, CaseIterable {
         case .pink: (0xF592BD, 0xAF376F)
         case .coral: (0xFF8063, 0xC23F22)
         }
-        return Color(hex: theme.isDark ? dark : light)
     }
+    func color(_ theme: Theme) -> Color { Color(hex: theme.isDark ? hex.dark : hex.light) }
+    /// The deeper shade, which carries white letters on any page.
+    var fill: NSColor { NSColor(Color(hex: hex.light)) }
 
     /// A project keeps its colour between launches without storing anything.
     /// `Hasher` is seeded per process, so this uses FNV-1a instead.
@@ -42,14 +44,5 @@ enum Mark: Int, CaseIterable {
         let hash = name.lowercased().utf8.reduce(UInt64(0xcbf29ce484222325)) { ($0 ^ UInt64($1)) &* 0x100000001b3 }
         // The low bits alone repeat for similar names, so fold the high bits in.
         return allCases[Int((hash ^ (hash >> 29)) % UInt64(allCases.count))]
-    }
-}
-
-struct ProjectMark: View {
-    let name: String
-    @Environment(\.theme) private var theme
-    var body: some View {
-        RoundedRectangle(cornerRadius: 2.5).fill(Mark.named(name).color(theme))
-            .frame(width: 8, height: 8).accessibilityHidden(true)
     }
 }

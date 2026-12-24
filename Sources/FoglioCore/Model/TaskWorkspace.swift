@@ -18,6 +18,8 @@ struct TaskWorkspace: Codable, Equatable {
     var lastTicketNumber: Int = 0
     /// Absent in older libraries. UUID order is shared by board, list, and MCP.
     var taskOrder: [UUID]?
+    /// Attachment paths by project name. Absent until a logo is chosen.
+    var projectLogos: [String: String]?
 }
 
 enum TaskWorkspaceError: LocalizedError {

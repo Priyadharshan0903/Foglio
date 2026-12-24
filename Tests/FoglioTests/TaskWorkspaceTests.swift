@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 @testable import FoglioCore
 
 @MainActor
@@ -7,6 +7,33 @@ func taskWorkspaceTests() {
         let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("foglio-workflow-\(UUID())")
         let store = Store(root: root); store.load()
         return (store, root)
+    }
+    Check.suite("Project logos — stored, exported and removed") {
+        let (store, root) = fresh()
+        defer { try? FileManager.default.removeItem(at: root) }
+        func files() -> [String] { (try? FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("attachments").path)) ?? [] }
+        Check.expect(!String(decoding: try! JSONEncoder().encode(store.taskWorkspace), as: UTF8.self).contains("projectLogos"), "libraries without logos are saved as before")
+        let picture = root.appendingPathComponent("picture.png"), text = root.appendingPathComponent("text.png")
+        let wide = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 900, pixelsHigh: 300, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        try! wide.representation(using: .png, properties: [:])!.write(to: picture)
+        try! Data("not an image".utf8).write(to: text)
+        try! store.setProjectLogo("Atlas", from: picture)
+        let first = store.projectLogoURL("Atlas")
+        let saved = first.flatMap { NSBitmapImageRep(data: try! Data(contentsOf: $0)) }
+        Check.expect(saved?.pixelsWide == 128 && saved?.pixelsHigh == 128, "a logo is stored as a small square")
+        Check.expect((try? store.setProjectLogo("Atlas", from: text)) == nil && store.projectLogoURL("Atlas") == first, "a file that is not an image keeps the old logo")
+        let reload = Store(root: root); reload.load()
+        Check.equal(reload.projectLogoURL("Atlas"), first, "the logo stays after restarting")
+        let (target, other) = fresh()
+        defer { try? FileManager.default.removeItem(at: other) }
+        target.replaceAll(with: Exporter.archive(from: store))
+        Check.expect(target.projectLogoURL("Atlas").map { FileManager.default.fileExists(atPath: $0.path) } == true, "an archive carries the logo")
+        try! store.setProjectLogo("Atlas", from: picture)
+        Check.equal(files().count, 1, "replacing a logo removes the old copy")
+        try! store.setProjectLogo("Atlas", from: nil)
+        Check.expect(store.projectLogoURL("Atlas") == nil && files().isEmpty, "removing a logo removes its copy")
+        Check.expect(FileManager.default.fileExists(atPath: picture.path), "the chosen file is never touched")
+        Check.equal(["Website refresh", "Foglio", "q3-launch plan", "日本語", "—"].map { ProjectMark.initials($0) }, ["WR", "FO", "QL", "日本", "#"], "avatars use the project's initials")
     }
     Check.suite("Ticket IDs — migration, restart, deletion, and import") {
         let (store, root) = fresh()

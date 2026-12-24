@@ -49,8 +49,9 @@ struct Sidebar: View {
                             row(project.name, count: project.count,
                                 active: state.section == .tasks && state.taskProject == project.name,
                                 action: { open(.tasks, project: project.name) }) {
-                                ProjectMark(name: project.name).frame(width: 15)
+                                ProjectMark(name: project.name, store: store)
                             }
+                            .contextMenu { ProjectLogoActions(name: project.name, store: store) }
                         }
                     }
                 }.scrollIndicators(.never)
