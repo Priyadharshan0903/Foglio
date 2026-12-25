@@ -59,7 +59,7 @@ extension AppState {
     /// A note titled after the meeting, ready to type into.
     @MainActor func takeNotes(on event: DayEvent, in store: Store) {
         let note = Note(title: event.title, body: Markdown.serialize([
-            .h2("\(Clock.hhmm(event.start)) · \(event.location)"), .paragraph(""),
+            .h2([Clock.hhmm(event.start), event.place].compactMap { $0 }.joined(separator: " · ")), .paragraph(""),
         ]), folder: .scratch)
         store.upsert(note)
         openNote(note, startWriting: true)

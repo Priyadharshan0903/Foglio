@@ -38,19 +38,10 @@ struct CalendarView: View {
         .background(theme.page).tint(theme.accentDeep).environment(\.theme, theme)
         // Not `.task`, which would cancel a download when the dates change.
         .onChange(of: period.range, initial: true) { _, range in Task { await calendar.refresh(range: range) } }
-        .onChange(of: state.selectedEventId, initial: true) { openSelected() }
-        .onChange(of: calendar.events) { openSelected() }
         .sheet(isPresented: $choosingSource, onDismiss: reloadEditedAddress) { sourceSheet }
         .sheet(item: $selected) { event in
             EventDetailSheet(event: event, mark: calendar.mark(for: event.calendar), theme: theme, actions: actions)
         }
-    }
-
-    /// Opens the event that was clicked in Today.
-    private func openSelected() {
-        guard let id = state.selectedEventId, let event = calendar.events.first(where: { $0.id == id }) else { return }
-        state.selectedEventId = nil
-        date = event.start; selected = event
     }
 
     /// The address field only saves what is typed, so closing the sheet reads it.

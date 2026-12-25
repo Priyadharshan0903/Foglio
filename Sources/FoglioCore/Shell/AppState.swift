@@ -163,7 +163,6 @@ final class AppState {
         folderFilter = nil
         activeNoteId = nil
         activeBlock = nil
-        selectedEventId = nil
         endNoteSelection()
         quickNoteKey = teamID.map { "quickNoteId.\($0)" } ?? "quickNoteId"
         quickNoteId = defaults.string(forKey: quickNoteKey).flatMap(UUID.init(uuidString:)) ?? UUID()
@@ -214,9 +213,6 @@ final class AppState {
 
     /// Bumped to ask the window to put the caret in the page's filter field (⌘F).
     var searchFocusRequests = 0
-
-    /// The event for Calendar to open.
-    var selectedEventId: String?
 
     var themeMode: ThemeMode = .dark { didSet { saveTheme() } }
     var accent: AccentColor = .blue { didSet { saveTheme() } }

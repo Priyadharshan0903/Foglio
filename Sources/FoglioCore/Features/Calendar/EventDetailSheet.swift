@@ -35,7 +35,7 @@ struct EventDetailSheet: View {
                     .textSelection(.enabled).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 HStack(spacing: 6) {
                     Text("\(CalendarPeriod.text(event.start, "EEEE d MMMM")) · \(event.time)").foregroundStyle(theme.muted)
-                    if !event.relative.isEmpty { Text(event.relative).foregroundStyle(soon ? theme.attention : theme.muted) }
+                    if !event.relative.isEmpty { Text(event.relative).foregroundStyle(event.isSoon ? theme.attention : theme.muted) }
                 }.font(Theme.font(.body)).monospacedDigit()
             }
             Spacer(minLength: 8)
@@ -46,9 +46,6 @@ struct EventDetailSheet: View {
         .fixedSize(horizontal: false, vertical: true)
         .padding(.leading, 22).padding(.trailing, 14).padding(.top, 20).padding(.bottom, 6)
     }
-
-    /// Under way, or about to start.
-    private var soon: Bool { !event.isPast && event.start.timeIntervalSinceNow < 10 * 60 }
 
     private var details: some View {
         VStack(alignment: .leading, spacing: 2) {

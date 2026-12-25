@@ -7,7 +7,11 @@ struct TodayView: View {
     let store: Store
     let calendar: CalendarSource
     let teamActive: Bool
+    @State private var selected: DayEvent?
     private var theme: Theme { state.theme }
+    private var actions: EventActions {
+        EventActions(open: { selected = $0 }, takeNotes: { state.takeNotes(on: $0, in: store) }, addFollowUp: { state.addFollowUp(for: $0, in: store) })
+    }
     private var hasCalendar: Bool { !teamActive && !calendar.needsSetup }
 
     var body: some View {
@@ -26,7 +30,9 @@ struct TodayView: View {
                     HStack(spacing: 0) {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 28) {
-                                if let next = events.first(where: { $0.end > context.date }) { meeting(next) }
+                                if let next = events.first(where: { $0.end > context.date }) {
+                                    NextMeeting(event: next, mark: calendar.mark(for: next.calendar), actions: actions)
+                                }
                                 if store.tasks.isEmpty && store.notes.isEmpty { empty } else {
                                     focus(summary, namesProjects: column >= Theme.scaled(600))
                                     recentNotes(columns: geometry.size.width >= 620 ? 3 : 2)
@@ -48,37 +54,9 @@ struct TodayView: View {
             }
         }
         .background(theme.page).tint(theme.accentDeep)
-    }
-
-    // MARK: - Next meeting
-
-    private func meeting(_ event: DayEvent) -> some View {
-        HStack(alignment: .top, spacing: 20) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(Clock.hhmm(event.start)).font(Theme.font(.title, .semibold)).monospacedDigit().foregroundStyle(theme.text)
-                Text(DayEvent.span(Int(event.end.timeIntervalSince(event.start) / 60)))
-                    .font(Theme.font(.label)).foregroundStyle(theme.muted)
-            }.frame(width: Theme.scaled(70), alignment: .leading)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(event.title).font(Theme.font(.heading, .semibold)).foregroundStyle(theme.text).lineLimit(2)
-                    Spacer(minLength: 12)
-                    Text(event.relative).font(Theme.font(.label, .medium)).foregroundStyle(theme.attention).fixedSize()
-                }
-                Text(event.attendees.isEmpty ? event.location : event.attendees.prefix(4).joined(separator: ", "))
-                    .font(Theme.font(.body)).foregroundStyle(theme.muted).lineLimit(1)
-                HStack(spacing: 8) {
-                    if let url = event.joinURL {
-                        Button { NSWorkspace.shared.open(url) } label: { Label("Join", icon: .video) }
-                            .buttonStyle(.primaryAction)
-                    }
-                    Button("Take notes") { state.takeNotes(on: event, in: store) }.buttonStyle(.secondaryAction)
-                    Button("Add follow-up") { state.addFollowUp(for: event, in: store) }.buttonStyle(.secondaryAction)
-                }.padding(.top, 11)
-            }
+        .sheet(item: $selected) { event in
+            EventDetailSheet(event: event, mark: calendar.mark(for: event.calendar), theme: theme, actions: actions)
         }
-        .padding(16).background(theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
-        .overlay { RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(theme.line) }
     }
 
     // MARK: - Focus
@@ -176,7 +154,7 @@ struct TodayView: View {
                         link("Calendar") { state.section = .calendar }
                     }
                     if events.isEmpty { Text("No meetings today.").font(Theme.font(.body)).foregroundStyle(theme.muted) }
-                    ForEach(events) { event in schedule(event, now: now) }
+                    TodaySchedule(events: events, now: now, mark: { calendar.mark(for: $0.calendar) }, actions: actions)
                 }
             }
             VStack(alignment: .leading, spacing: 4) {
@@ -206,24 +184,6 @@ struct TodayView: View {
                 }
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func schedule(_ event: DayEvent, now: Date) -> some View {
-        let current = event.start <= now && event.end > now
-        return Button { state.selectedEventId = event.id; state.section = .calendar } label: {
-            HStack(alignment: .top, spacing: 10) {
-                Text(Clock.hhmm(event.start)).font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted)
-                    .frame(width: Theme.scaled(36), alignment: .leading)
-                RoundedRectangle(cornerRadius: 1).fill(current ? theme.attention : theme.line).frame(width: 2)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(event.title).font(Theme.font(.body, .medium)).foregroundStyle(theme.text).lineLimit(2).multilineTextAlignment(.leading)
-                    Text(DayEvent.span(Int(event.end.timeIntervalSince(event.start) / 60)))
-                        .font(Theme.font(.label)).foregroundStyle(theme.muted)
-                }
-                Spacer(minLength: 0)
-            }.padding(.vertical, 6).fixedSize(horizontal: false, vertical: true)
-                .opacity(event.end <= now ? 0.55 : 1).hoverHighlight(theme, cornerRadius: Theme.Radius.small)
-        }.buttonStyle(.flat).help("Show in Calendar")
     }
 
     private func link(_ text: String, _ action: @escaping () -> Void) -> some View {

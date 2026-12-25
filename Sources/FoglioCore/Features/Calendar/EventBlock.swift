@@ -3,6 +3,17 @@ import SwiftUI
 extension DayEvent {
     var time: String { "\(Clock.hhmm(start))–\(Clock.hhmm(end))" }
     var place: String? { location.isEmpty || location == "No location" ? nil : location }
+    /// The place for a short line, with a meeting link replaced by its service.
+    var placeName: String? {
+        guard let place, let url = joinURL, let host = url.host?.lowercased() else { return place }
+        let names = ["meet.google.com": "Google Meet", "zoom.us": "Zoom", "teams.microsoft.com": "Microsoft Teams", "webex.com": "Webex"]
+        let room = place.replacingOccurrences(of: #"https?://[^\s,;)]+"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"\s*\(\s*\)"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ",;|–—-")))
+        return room.isEmpty ? names.first { host == $0.key || host.hasSuffix("." + $0.key) }?.value : room
+    }
+    /// Under way, or about to start.
+    var isSoon: Bool { !isPast && start.timeIntervalSinceNow < 10 * 60 }
     var host: String? { organizer.isEmpty || organizer == "—" ? nil : organizer }
 }
 
