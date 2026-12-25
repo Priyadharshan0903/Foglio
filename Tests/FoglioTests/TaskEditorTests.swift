@@ -6,7 +6,7 @@ import SwiftUI
 func taskEditorTests() {
     Check.suite("Task dropdowns — search and keyboard navigation") {
         var selected = ""
-        let panel = DropdownPanel(title: "Project", theme: .ember, search: "Find project",
+        let panel = DropdownPanel(title: "Project", theme: .dark, search: "Find project",
                                   add: { selected = $0 }, options: [
             DropdownOption("No project", enabled: false) {},
             DropdownOption("Studio") { selected = "studio-id" },
@@ -95,7 +95,7 @@ func taskEditorTests() {
         store.addTask(TaskItem(label: "Review the launch checklist", lane: .priority))
         store.addTask(TaskItem(label: "Prepare the welcome page", lane: .priority))
         let state = AppState(defaults: defaults)
-        state.section = .tasks; state.taskLayout = .board; state.themeMode = .ember
+        state.section = .tasks; state.taskLayout = .board; state.themeMode = .dark
         let host = NSHostingView(rootView: TasksView(state: state, store: store))
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1400, height: 780),
                               styleMask: [.borderless], backing: .buffered, defer: false)
@@ -122,7 +122,7 @@ func taskEditorTests() {
                 let image = TaskCardDragImage.make(bitmap: bitmap, size: size)
                 if let data = image.tiffRepresentation, let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) {
                     try! FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
-                    try! png.write(to: URL(fileURLWithPath: path).appendingPathComponent("native-drag-card-ember.png"))
+                    try! png.write(to: URL(fileURLWithPath: path).appendingPathComponent("native-drag-card-dark.png"))
                 }
             }
             let session = NSDraggingSession()
@@ -135,7 +135,7 @@ func taskEditorTests() {
                 try! FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
                 host.cacheDisplay(in: host.bounds, to: bitmap)
                 try! bitmap.representation(using: .png, properties: [:])!.write(to:
-                    URL(fileURLWithPath: path).appendingPathComponent("native-lift-ember.png"))
+                    URL(fileURLWithPath: path).appendingPathComponent("native-lift-dark.png"))
             }
             source.draggingSession(session, endedAt: .zero, operation: [])
             settle()

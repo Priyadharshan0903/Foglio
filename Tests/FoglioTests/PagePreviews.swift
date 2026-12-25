@@ -55,19 +55,29 @@ func renderPagePreviewsIfRequested() {
         render("\(name)-compact", width: 900, height: 700, MainWindowView(state: state, store: store, calendar: calendar))
     }
 
-    render("buttons", width: 760, height: CGFloat(ThemeMode.allCases.count) * 52, VStack(spacing: 0) {
-        ForEach(ThemeMode.allCases, id: \.self) { mode in
-            HStack(spacing: 10) {
-                Text(mode.rawValue).foregroundStyle(mode.theme.text).frame(width: 170, alignment: .leading)
-                Button("Primary") {}.buttonStyle(.primaryAction)
-                Button("Secondary") {}.buttonStyle(.secondaryAction)
-                Button("Primary off") {}.buttonStyle(.primaryAction).disabled(true)
-                Button("Secondary off") {}.buttonStyle(.secondaryAction).disabled(true)
-                Spacer()
-            }.padding(.horizontal, 20).frame(height: 52).background(mode.theme.page)
-                .tint(mode.theme.accentDeep).environment(\.theme, mode.theme)
+    render("buttons", width: 1180, height: CGFloat(ThemeMode.allCases.count) * 96, VStack(spacing: 0) {
+        ForEach(ThemeMode.allCases) { mode in
+            VStack(spacing: 10) {
+                ForEach([true, false], id: \.self) { enabled in
+                    HStack(spacing: 10) {
+                        Text(enabled ? mode.label : "Disabled").foregroundStyle(mode.theme.text).frame(width: 80, alignment: .leading)
+                        ForEach(AccentColor.allCases) { accent in
+                            Button(accent.label) {}.buttonStyle(.primaryAction).environment(\.theme, mode.theme(accent: accent))
+                        }
+                        Button("Secondary") {}.buttonStyle(.secondaryAction)
+                        Spacer(minLength: 0)
+                    }.disabled(!enabled)
+                }
+            }
+            .padding(.horizontal, 20).frame(height: 96).background(mode.theme.page)
+            .tint(mode.theme.accentDeep).environment(\.theme, mode.theme)
         }
     })
+    for mode in [ThemeMode.paper, .midnight] {
+        state.section = .today; state.themeMode = mode; state.accent = mode == .paper ? .orange : .violet
+        render("today-\(mode.rawValue)", MainWindowView(state: state, store: store, calendar: calendar))
+    }
+    state.accent = .blue
     page("today", .today)
     page("search", .today) { state.searching = true }
     page("notes", .notes)

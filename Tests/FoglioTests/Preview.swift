@@ -63,7 +63,7 @@ func renderPreviewsIfRequested() {
     for (name, mode, width) in [
         ("notes-light", ThemeMode.light, 1200.0),
         ("notes-dark", ThemeMode.dark, 1200.0),
-        ("notes-harbor", ThemeMode.harbor, 1200.0),
+        ("notes-wide", ThemeMode.light, 1200.0),
         ("notes-compact", ThemeMode.light, 900.0),
     ] {
         state.section = .notes
@@ -89,24 +89,24 @@ func renderPreviewsIfRequested() {
         state.themeMode = mode
         render("tasks-" + mode.rawValue, content: MainWindowView(state: state, store: store, calendar: calendar))
     }
-    state.themeMode = .harbor
+    state.themeMode = .light
     render("tasks-compact", width: 900, content: MainWindowView(state: state, store: store, calendar: calendar))
     state.taskLayout = .list
     render("tasks-list", content: MainWindowView(state: state, store: store, calendar: calendar))
     state.taskLayout = .board
-    for mode in [ThemeMode.harbor, .dark] {
+    for mode in [ThemeMode.light, .dark] {
         render("task-editor-" + mode.rawValue, width: 1080, height: 800,
                content: TaskDetailEditor(task: TaskItem(label: "Review the new designs", lane: store.defaultLane, meta: RichEditorPreview.sample, workflow: .inProgress),
                                          isNew: false, store: store, theme: mode.theme, onClose: {}, onDelete: {}))
     }
     render("task-editor-validation", width: 1080, height: 800,
-           content: TaskDetailEditor(task: TaskItem(lane: store.defaultLane), isNew: false, store: store, theme: .harbor, onClose: {}, onDelete: {}))
+           content: TaskDetailEditor(task: TaskItem(lane: store.defaultLane), isNew: false, store: store, theme: .light, onClose: {}, onDelete: {}))
     for mode in ThemeMode.allCases {
         render("rich-editor-" + mode.rawValue, width: 680, height: 640,
                content: RichEditorPreview(theme: mode.theme, root: root))
     }
     render("rich-editor-selection", width: 680, height: 640,
-           content: RichEditorPreview(theme: .harbor, root: root, selectText: true))
+           content: RichEditorPreview(theme: .light, root: root, selectText: true))
 }
 
 private struct ChecklistPreview: View {

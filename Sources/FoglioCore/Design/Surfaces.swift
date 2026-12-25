@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Surfaces and marks shared by every page, derived from the palette so all
-/// fourteen themes keep the same hierarchy: window frame, page, card.
+/// Surfaces and marks shared by every page, derived from the palette so every
+/// theme keeps the same hierarchy: window frame, page, card.
 extension Theme {
     /// The window frame and sidebar, one step behind the page.
     var chrome: Color {

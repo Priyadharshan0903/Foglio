@@ -189,7 +189,13 @@ final class AppState {
     /// Selected event on the Calendar day timeline.
     var selectedEventId: String?
 
-    var themeMode: ThemeMode = .dark { didSet { defaults.set(themeMode.rawValue, forKey: "theme") } }
+    var themeMode: ThemeMode = .dark { didSet { saveTheme() } }
+    var accent: AccentColor = .blue { didSet { saveTheme() } }
+    /// Saved together, because a theme without an accent is read as an older preference.
+    private func saveTheme() {
+        defaults.set(themeMode.rawValue, forKey: "theme")
+        defaults.set(accent.rawValue, forKey: "accent")
+    }
     var agentConnectorEnabled = false { didSet { defaults.set(agentConnectorEnabled, forKey: "agentConnectorEnabled") } }
     var agentConnectorAllowEdits = false { didSet { defaults.set(agentConnectorAllowEdits, forKey: "agentConnectorAllowEdits") } }
     var agentConnectorStatus = "Off"
@@ -218,7 +224,7 @@ final class AppState {
         }
     }
 
-    var theme: Theme { themeMode.theme }
+    var theme: Theme { themeMode.theme(accent: accent) }
 
     private let defaults: UserDefaults
 
@@ -239,8 +245,8 @@ final class AppState {
         if defaults.object(forKey: "closeTaskOnOutsideClick") != nil {
             closeTaskOnOutsideClick = defaults.bool(forKey: "closeTaskOnOutsideClick")
         }
-        if let raw = defaults.string(forKey: "theme"), let m = ThemeMode(rawValue: raw) {
-            themeMode = m
+        if let saved = ThemeMode.restore(theme: defaults.string(forKey: "theme"), accent: defaults.string(forKey: "accent")) {
+            themeMode = saved.theme; accent = saved.accent
         }
         if defaults.object(forKey: "sourceMode") != nil {
             sourceMode = defaults.bool(forKey: "sourceMode")

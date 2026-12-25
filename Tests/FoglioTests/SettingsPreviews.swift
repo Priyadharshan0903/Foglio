@@ -70,13 +70,13 @@ func renderSettingsPreviewsIfRequested() {
     #if FOGLIO_DEV
     panes.removeAll { $0 == .organizations }
     #endif
-    for mode in [ThemeMode.ember, .harbor] {
+    for mode in [ThemeMode.dark, .light] {
         state.themeMode = mode
         for pane in panes.filter({ $0 != .appearance }) {
             render(pane.rawValue + "-" + mode.rawValue, content: SettingsView(state: state, store: store, initialPane: pane))
         }
     }
-    state.themeMode = .ember
+    state.themeMode = .dark
     for pane in panes {
         render(pane.rawValue + "-compact", width: 700, height: 740,
                content: SettingsView(state: state, store: store, initialPane: pane))
