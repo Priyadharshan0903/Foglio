@@ -18,7 +18,7 @@ struct NoteFolders: View {
     var body: some View {
         let counts = Dictionary(grouping: store.notes, by: \.folder).mapValues(\.count)
         VStack(alignment: .leading, spacing: 2) {
-            FolderRow(label: "All notes", icon: .files, count: store.notes.count, active: state.folderFilter == nil) { state.showFolder(nil) }
+            FolderRow(label: "All notes", icon: .files, count: store.notes.count, active: state.folderFilter == nil && !state.showingDeletedNotes) { state.showFolder(nil) }
             HStack {
                 Text("Folders").font(Theme.font(.label, .medium)).foregroundStyle(theme.muted).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 4)
@@ -35,8 +35,8 @@ struct NoteFolders: View {
                     if let edit, edit.folder == nil { nameField }
                 }
             }.scrollIndicators(.never)
-            FolderRow(label: "Recently deleted", icon: .trash, count: store.activeTrash().count, active: false) {
-                state.showingDeletedNotes = true
+            FolderRow(label: "Recently deleted", icon: .trash, count: store.activeTrash().count, active: state.showingDeletedNotes) {
+                if !state.showingDeletedNotes { state.showingDeletedNotes = true }
             }.help("Notes deleted in the last \(Store.trashRetentionDays) days")
         }
         .padding(8).frame(maxHeight: .infinity, alignment: .top)
@@ -51,7 +51,7 @@ struct NoteFolders: View {
 
     /// Notes of a deleted folder move to Scratch, so that one has to stay.
     private func row(_ folder: Folder, count: Int) -> some View {
-        FolderRow(label: folder.label, icon: .folder, count: count, active: state.folderFilter == folder,
+        FolderRow(label: folder.label, icon: .folder, count: count, active: state.folderFilter == folder && !state.showingDeletedNotes,
                   options: [DropdownOption("Rename…", .pencil) { rename(folder) }]
                     + (folder == .scratch ? [] : [DropdownOption("Delete folder…", .trash) { requestDelete(folder) }])) { state.showFolder(folder) }
             .contextMenu {

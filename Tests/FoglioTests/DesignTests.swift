@@ -239,7 +239,7 @@ func themeSurfaceTests() {
         ("COMPLETED TODAY", \.ok, \.surface),
         // TasksView.swift:551 — the tick inside a checked box
         ("a task's tick", \.bg, \.ok),
-        // TrashView.swift:92
+        // DeletedNotes.swift
         ("warning ink", \.clay, \.surface),
         // NotesView.swift:502
         ("the notes selection tick", \.surface, \.accentDeep),

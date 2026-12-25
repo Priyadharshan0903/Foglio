@@ -129,6 +129,7 @@ final class AppState {
 
     /// Ends a selection too, since it could hold notes that are no longer in view.
     func showFolder(_ folder: Folder?) {
+        if showingDeletedNotes { showingDeletedNotes = false }
         folderFilter = folder
         endNoteSelection()
     }

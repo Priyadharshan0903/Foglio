@@ -31,7 +31,7 @@ struct MainWindowView: View {
                                                 max: AppState.sidebarWidths.max)
         } detail: {
             VStack(spacing: 0) {
-                if state.section == .settings || state.section == .notes && state.showingDeletedNotes { header }
+                if state.section == .settings { PageHeader(state.section.label) {}.overlay(alignment: .bottom) { PageLine() } }
                 #if FOGLIO_DEV
                 if let workspaces, let message = workspaces.message, state.section != .settings {
                     HStack {
@@ -110,16 +110,6 @@ struct MainWindowView: View {
         .buttonStyle(.flat).font(Theme.font(.body, .medium)).padding(.horizontal, 16).frame(height: 40)
         .fixedSize().glassPanel(theme, cornerRadius: Theme.Radius.pill)
         .accessibilityElement(children: .contain)
-    }
-
-    // MARK: - Header
-
-    private var header: some View {
-        PageHeader(state.section.label) {
-            if state.section == .notes {
-                PageFilterField(state: state, placeholder: "Filter deleted notes")
-            }
-        }.overlay(alignment: .bottom) { PageLine() }
     }
 
     // MARK: - Content

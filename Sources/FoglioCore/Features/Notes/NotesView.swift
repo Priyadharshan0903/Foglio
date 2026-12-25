@@ -34,23 +34,16 @@ struct NotesView: View {
     }
 
     var body: some View {
-        if state.showingDeletedNotes {
-            TrashView(state: state, store: store)
-        } else {
-            activeNotes
-        }
-    }
-
-    private var activeNotes: some View {
         VStack(spacing: 0) {
-            header
+            if state.showingDeletedNotes { DeletedNotesHeader(state: state, store: store) } else { header }
             HStack(spacing: 0) {
                 if showsFolders {
                     NoteFolders(state: state, store: store).frame(width: Theme.scaled(190))
                         .transition(.move(edge: .leading).combined(with: .opacity))
                     Divider().overlay(theme.line)
                 }
-                if visibleNotes.isEmpty { emptyPage } else {
+                if state.showingDeletedNotes { DeletedNotes(state: state, store: store) }
+                else if visibleNotes.isEmpty { emptyPage } else {
                     NoteList(state: state, notes: visibleNotes, activeID: activeNote?.id, folders: store.folders,
                              onMove: { store.move(noteIds: $0, to: $1) }, onDelete: { pendingDeletion = $0 })
                         .frame(width: Theme.scaled(264))
