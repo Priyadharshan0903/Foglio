@@ -37,6 +37,12 @@ struct CalendarPeriod: Equatable {
         scope == .month ? month.start <= date && date < month.end : days.contains { calendar.isDate($0, inSameDayAs: date) }
     }
 
+    /// The rule of the day columns, so an event past midnight counts on both days.
+    func overlaps(_ event: DayEvent) -> Bool {
+        let shown = scope == .month ? month : DateInterval(start: days[0], end: calendar.date(byAdding: .day, value: 1, to: days[days.count - 1])!)
+        return event.start < shown.end && (event.start >= shown.start || event.end > shown.start)
+    }
+
     func isInMonth(_ day: Date) -> Bool { calendar.isDate(day, equalTo: date, toGranularity: .month) }
 
     func moved(by steps: Int) -> CalendarPeriod {
