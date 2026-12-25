@@ -22,16 +22,17 @@ struct TodayView: View {
                 }.overlay(alignment: .bottom) { PageLine() }
                 GeometryReader { geometry in
                     let wide = geometry.size.width >= 820
+                    let column = min(geometry.size.width - (wide ? Theme.scaled(276) : 0), 860) - 2 * Theme.Size.gutter
                     HStack(spacing: 0) {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 28) {
                                 if let next = events.first(where: { $0.end > context.date }) { meeting(next) }
                                 if store.tasks.isEmpty && store.notes.isEmpty { empty } else {
-                                    focus(summary)
+                                    focus(summary, namesProjects: column >= Theme.scaled(600))
                                     recentNotes(columns: geometry.size.width >= 620 ? 3 : 2)
                                 }
                                 if !wide { side(summary, events, now: context.date) }
-                            }.padding(.horizontal, 28).padding(.vertical, 24)
+                            }.padding(.horizontal, Theme.Size.gutter).padding(.vertical, 24)
                                 .frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity)
                         }
                         if wide {
@@ -82,23 +83,26 @@ struct TodayView: View {
 
     // MARK: - Focus
 
-    private func focus(_ summary: TodaySummary) -> some View {
+    private func focus(_ summary: TodaySummary, namesProjects: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            title("Focus", count: summary.focus.count) { EmptyView() }
+            title("Focus", count: summary.focus.count) { link("All tasks") { state.taskProject = nil; state.section = .tasks } }
             if summary.focus.isEmpty {
                 Text("Nothing is due today or in progress.").font(Theme.font(.body)).foregroundStyle(theme.muted).padding(.vertical, 8)
             }
-            ForEach(summary.focus.prefix(10)) { task in row(task) }
+            ForEach(summary.focusGroups(limit: 10), id: \.reason) { group in
+                Text(group.reason.rawValue).font(Theme.font(.label)).foregroundStyle(theme.muted)
+                    .padding(.top, 8).accessibilityAddTraits(.isHeader)
+                ForEach(group.tasks) { task in row(task, namesProject: namesProjects).transition(.opacity) }
+            }
             if summary.focus.count > 10 {
-                Button("View all tasks") { state.taskProject = nil; state.section = .tasks }
-                    .buttonStyle(.flat).font(Theme.font(.body)).foregroundStyle(theme.accentDeep).padding(.vertical, 8)
+                Text("\(summary.focus.count - 10) more in Tasks").font(Theme.font(.label)).foregroundStyle(theme.muted).padding(.vertical, 8)
             }
         }
     }
 
-    private func row(_ task: TaskItem) -> some View {
+    private func row(_ task: TaskItem, namesProject: Bool) -> some View {
         HStack(spacing: 4) {
-            Button { store.setDone(taskId: task.id, done: true) } label: {
+            Button { Motion.perform { store.setDone(taskId: task.id, done: true) } } label: {
                 StatusMark(status: store.status(for: task)).frame(width: Theme.Size.control, height: Theme.Size.listRow)
             }.buttonStyle(.flat).help("Mark as done").accessibilityLabel("Mark \(task.label) as done")
             Button { state.openTask(task) } label: {
@@ -109,9 +113,11 @@ struct TodayView: View {
                     Text(task.label).font(Theme.font(.body, .medium)).foregroundStyle(theme.text).lineLimit(1).layoutPriority(1)
                     Spacer(minLength: 8)
                     if let name = task.assignee, !name.isEmpty { AssigneeMark(name: name) }
-                    if let project = task.project, !project.isEmpty {
-                        ProjectLabel(name: project, store: store).frame(maxWidth: 120, alignment: .leading)
-                    }
+                    ZStack(alignment: .leading) {
+                        if let project = task.project, !project.isEmpty {
+                            ProjectLabel(name: project, store: store, showsName: namesProject)
+                        }
+                    }.frame(width: Theme.scaled(namesProject ? 120 : 18), alignment: .leading)
                     PriorityMark(priority: task.taskPriority)
                     DueLabel(task: task).frame(width: Theme.scaled(46), alignment: .trailing)
                 }.frame(height: Theme.Size.listRow)
@@ -127,13 +133,13 @@ struct TodayView: View {
         let notes = store.notes.sorted { $0.updatedAt > $1.updatedAt }.prefix(columns)
         if !notes.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                title("Recent notes") { EmptyView() }
+                title("Recent notes") { link("All notes") { state.section = .notes } }
                 // Fixed columns, so a single note keeps the size of a card.
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: columns), spacing: 10) {
                     ForEach(Array(notes)) { note in
                         Button { state.openNote(note) } label: {
                             VStack(alignment: .leading, spacing: 5) {
-                                Text(note.title.isEmpty ? "Untitled" : note.title).font(Theme.font(.body, .semibold))
+                                Text(note.displayTitle).font(Theme.font(.body, .semibold))
                                     .foregroundStyle(theme.text).lineLimit(1)
                                 Text(note.snippet).font(Theme.font(.label)).foregroundStyle(theme.muted)
                                     .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
@@ -152,10 +158,12 @@ struct TodayView: View {
     }
 
     private var empty: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("This workspace is empty").font(Theme.font(.heading, .semibold)).foregroundStyle(theme.text)
-            Text("Add a task or write a note. Both are saved on this Mac.").font(Theme.font(.body)).foregroundStyle(theme.muted)
-        }.padding(.vertical, 20)
+        EmptyMessage("Nothing here yet", teamActive ? "Tasks that need attention and recent notes appear here." : "Tasks that need attention and recent notes appear here. Both are saved on this Mac.") {
+            HStack(spacing: 8) {
+                Button("Write a note") { state.openQuickNote(in: store) }.buttonStyle(.secondaryAction)
+                Button("Add a task") { state.createTask(in: store) }.buttonStyle(.secondaryAction)
+            }
+        }.padding(.vertical, 56)
     }
 
     // MARK: - Side column
@@ -165,8 +173,7 @@ struct TodayView: View {
             if hasCalendar {
                 VStack(alignment: .leading, spacing: 6) {
                     title("Schedule") {
-                        Button("Calendar") { state.section = .calendar }.buttonStyle(.flat)
-                            .font(Theme.font(.label)).foregroundStyle(theme.accentDeep)
+                        link("Calendar") { state.section = .calendar }
                     }
                     if events.isEmpty { Text("No meetings today.").font(Theme.font(.body)).foregroundStyle(theme.muted) }
                     ForEach(events) { event in schedule(event, now: now) }
@@ -175,7 +182,7 @@ struct TodayView: View {
             VStack(alignment: .leading, spacing: 4) {
                 title("Upcoming") { EmptyView() }
                 if summary.upcoming.isEmpty {
-                    Text("Nothing is due in the next two weeks.").font(Theme.font(.body)).foregroundStyle(theme.muted)
+                    Text("Nothing else is due in the next two weeks.").font(Theme.font(.body)).foregroundStyle(theme.muted)
                 }
                 ForEach(summary.upcoming, id: \.day) { group in
                     Text(Calendar.current.isDateInTomorrow(group.day) ? "Tomorrow" : group.day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
@@ -219,12 +226,16 @@ struct TodayView: View {
         }.buttonStyle(.flat).help("Show in Calendar")
     }
 
+    private func link(_ text: String, _ action: @escaping () -> Void) -> some View {
+        Button(text, action: action).buttonStyle(.flat).font(Theme.font(.label, .medium)).foregroundStyle(theme.accentDeep)
+    }
+
     private func title<Trailing: View>(_ text: String, count: Int = 0, @ViewBuilder trailing: () -> Trailing) -> some View {
         HStack(spacing: 7) {
             Text(text).font(Theme.font(.body, .semibold)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
-            if count > 0 { Text("\(count)").font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted) }
+            if count > 0 { Text("\(count)").font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted).contentTransition(.numericText()) }
             Spacer()
             trailing()
-        }.frame(minHeight: 28)
+        }.frame(minHeight: Theme.scaled(28))
     }
 }

@@ -14,13 +14,16 @@ func todayTests() {
             TaskItem(label: "Overdue", dueDate: due(-3)),
             TaskItem(label: "Finished", done: true, dueDate: due(0)),
             TaskItem(label: "Tomorrow", dueDate: due(1)),
+            TaskItem(label: "Started for tomorrow", workflow: .inProgress, dueDate: due(1)),
             TaskItem(label: "Far away", dueDate: due(40)),
             TaskItem(label: "Undated")
         ]
         let summary = TodaySummary(tasks: tasks, category: \.workflowStatus, now: now)
-        Check.equal(summary.focus.map(\.label), ["Overdue", "Due today", "Started"], "overdue, then today, then started work")
-        Check.equal(summary.upcoming.flatMap(\.tasks).map(\.label), ["Tomorrow"], "upcoming covers two weeks and skips today")
-        Check.equal(summary.line(meetings: 1), "1 meeting · 1 overdue · 1 due today · 1 in progress", "summary line counts open work")
+        Check.equal(summary.focus.map(\.label), ["Overdue", "Due today", "Started", "Started for tomorrow"], "overdue, then today, then started work")
+        Check.equal(summary.upcoming.flatMap(\.tasks).map(\.label), ["Tomorrow"], "upcoming covers two weeks and skips today and started work")
+        Check.equal(summary.focusGroups(limit: 10).map { "\($0.reason.rawValue): \($0.tasks.count)" }, ["Overdue: 1", "Due today: 1", "In progress: 2"], "focus is grouped by why a task is there")
+        Check.equal(summary.focusGroups(limit: 2).map(\.reason), [.overdue, .today], "a short list keeps the most pressing work")
+        Check.equal(summary.line(meetings: 1), "1 meeting · 1 overdue · 1 due today · 2 in progress", "summary line counts open work")
         Check.equal(TodaySummary(tasks: [], category: \.workflowStatus, now: now).line(meetings: nil),
                     "0 due today · 0 in progress", "teams leave meetings out")
     }
