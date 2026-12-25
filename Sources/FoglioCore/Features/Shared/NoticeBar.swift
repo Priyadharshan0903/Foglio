@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// One line about a problem, with the way to solve it.
+/// One line about a problem, with the way to solve it if there is one.
 struct NoticeBar<Action: View>: View {
     let message: String
     @ViewBuilder let action: Action
@@ -13,8 +13,12 @@ struct NoticeBar<Action: View>: View {
             Spacer(minLength: 8)
             action.buttonStyle(.secondaryAction).fixedSize()
         }
-        .padding(.leading, 12).padding(.trailing, 5).padding(.vertical, 5)
+        .padding(.leading, 12).padding(.trailing, 5).padding(.vertical, 5).frame(minHeight: Theme.Size.control + 10)
         .background(theme.attention.opacity(0.08), in: RoundedRectangle(cornerRadius: Theme.Radius.control))
         .accessibilityElement(children: .contain)
     }
+}
+
+extension NoticeBar where Action == EmptyView {
+    init(_ message: String) { self.init(message) { EmptyView() } }
 }

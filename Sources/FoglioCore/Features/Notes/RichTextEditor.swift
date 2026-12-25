@@ -85,11 +85,8 @@ struct RichEditorToolbar: View {
         .dropdown(isPresented: $controller.linkRequested) {
             VStack(alignment: .leading, spacing: 10) {
                 Text(controller.textView?.currentLink == nil ? "Insert link" : "Edit link").font(Theme.font(.heading, .semibold))
-                TextField("Link text", text: $linkLabel).textFieldStyle(.plain)
-                    .padding(8).background(theme.field).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
-                TextField("https://…", text: $linkURL).textFieldStyle(.plain).focused($linkFocused)
-                    .padding(8).background(theme.field).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
-                    .onSubmit(applyLink)
+                TextField("Link text", text: $linkLabel).inputField()
+                TextField("https://…", text: $linkURL).focused($linkFocused).inputField(focused: linkFocused).onSubmit(applyLink)
                 HStack {
                     Button("Remove link") { controller.textView?.removeLink(); controller.linkRequested = false }
                         .buttonStyle(.flat).foregroundStyle(theme.muted).disabled(!controller.hasSelection && controller.textView?.currentLink == nil)

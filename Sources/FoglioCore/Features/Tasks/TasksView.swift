@@ -326,14 +326,13 @@ struct TasksView: View {
     private func delete(_ task: TaskItem) { state.deleteTask(task, in: store) }
 
     private var listNameField: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             TextField("List name", text: Binding(get: { laneEdit?.text ?? "" }, set: { laneEdit?.text = $0 }))
-                .textFieldStyle(.plain).focused($laneFieldFocused).onSubmit(commitLaneEdit).onExitCommand { laneEdit = nil }
-            Button("Cancel") { laneEdit = nil }.buttonStyle(.flat)
-            Button("Save", action: commitLaneEdit).buttonStyle(.flat).foregroundStyle(theme.accentDeep)
-        }
-        .font(Theme.font(.body)).foregroundStyle(theme.text).padding(14).background(theme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card)).onAppear { laneFieldFocused = true }
+                .font(Theme.font(.body)).focused($laneFieldFocused).inputField(focused: laneFieldFocused).frame(maxWidth: Theme.scaled(280))
+                .onSubmit(commitLaneEdit).onExitCommand { laneEdit = nil }
+            Button("Cancel") { laneEdit = nil }.buttonStyle(.secondaryAction)
+            Button("Save", action: commitLaneEdit).buttonStyle(.primaryAction)
+        }.onAppear { laneFieldFocused = true }
     }
     private func commitLaneEdit() {
         guard let edit = laneEdit, !edit.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }

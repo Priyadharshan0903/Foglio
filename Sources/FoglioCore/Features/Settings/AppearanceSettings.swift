@@ -22,12 +22,7 @@ struct AppearanceSettings: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: Theme.scaled(230)), spacing: 36)], spacing: 4) {
                         ForEach(ColorRole.allCases) { colorRow($0) }
                     }
-                    if let warning = theme.contrastWarning {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            GlyphIcon(.triangleAlert).foregroundStyle(theme.attention)
-                            Text(warning).font(Theme.font(.label)).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
-                        }.accessibilityElement(children: .combine)
-                    }
+                    if let warning = theme.contrastWarning { NoticeBar(warning) }
                 }
             }
             SettingsCard("Shape and spacing") {
