@@ -53,7 +53,7 @@ struct MonthGrid: View {
             }
             if shown < events.count {
                 Button { onShowDay(day) } label: {
-                    Text("\(events.count - shown) more").font(Theme.font(.caption, .medium)).foregroundStyle(theme.muted).lineLimit(1)
+                    Text(shown == 0 ? "\(events.count) events" : "\(events.count - shown) more").font(Theme.font(.caption, .medium)).foregroundStyle(theme.muted).lineLimit(1)
                         .padding(.horizontal, 6).frame(maxWidth: .infinity, alignment: .leading).frame(height: line)
                         .hoverHighlight(theme, cornerRadius: Theme.Radius.small)
                 }.buttonStyle(.flat).help("Show this day")
