@@ -38,6 +38,7 @@ type fakeGitHub struct {
 	person    int
 	role      string
 	state     string
+	refuses   bool
 	pulls     []object
 	reviews   map[string][]object
 	suspended bool
@@ -140,6 +141,10 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 	case path == "/user" && auth == "Bearer user-token":
 		reply(object{"id": f.person})
 	case path == "/user/memberships/orgs/studio" && auth == "Bearer user-token":
+		if f.refuses {
+			w.WriteHeader(403)
+			return
+		}
 		if f.role == "" {
 			w.WriteHeader(404)
 			return
@@ -303,6 +308,7 @@ func TestConnectGitHub(t *testing.T) {
 	try("someone outside the GitHub organization", 70, "good", 403, func(f *fakeGitHub) { f.role = "" }, owner)
 	try("an owner who has not accepted yet", 70, "good", 403, func(f *fakeGitHub) { f.state = "pending" }, owner)
 	try("someone else's personal account", 70, "good", 403, func(f *fakeGitHub) { f.personal, f.person = true, 501 }, owner)
+	try("an owner GitHub will not tell us about", 70, "good", 403, func(f *fakeGitHub) { f.refuses = true }, func(f *fakeGitHub) { f.refuses = false })
 	try("nothing shared", 70, "good", 400, func(f *fakeGitHub) { f.repos = nil }, func(f *fakeGitHub) { f.repos = []int{7, 8} })
 	try("suspended", 70, "good", 400, func(f *fakeGitHub) { f.suspended = true }, func(f *fakeGitHub) { f.suspended = false })
 	try("GitHub down", 70, "good", 502, func(f *fakeGitHub) { f.down = true }, func(f *fakeGitHub) { f.down = false })
