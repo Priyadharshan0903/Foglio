@@ -27,7 +27,7 @@ struct TaskCard: View {
             }.frame(height: Theme.scaled(24))
         }
         .padding(Theme.spaced(12)).frame(maxWidth: .infinity, alignment: .leading)
-        .background(blocked ? Mark.amber.vivid(theme).opacity(0.13) : .clear, in: shape).background(theme.card, in: shape)
+        .background(blocked ? Mark.amber.soft(theme).opacity(0.5) : .clear, in: shape).background(theme.card, in: shape)
         .overlay { shape.strokeBorder(theme.line) }
         .shadow(color: .black.opacity(shadows ? 0.07 : 0), radius: 1, y: 1)
         .hoverHighlight(theme, cornerRadius: Theme.Radius.control)
@@ -78,16 +78,18 @@ struct TaskCard: View {
     }
 }
 
-/// A label in white on its own color, which it keeps everywhere.
+/// A label on its own pastel color, which it keeps everywhere.
 struct ColorTag: View {
     static var height: CGFloat { Theme.scaled(18) }
     let text: String
     /// What the color is taken from.
     let name: String
+    @Environment(\.theme) private var theme
     var body: some View {
-        Text(text).font(Theme.font(.micro, .semibold)).textCase(.uppercase).monospacedDigit().lineLimit(1).foregroundStyle(.white)
+        let mark = Mark.named(name)
+        Text(text).font(Theme.font(.micro, .semibold)).textCase(.uppercase).monospacedDigit().lineLimit(1).foregroundStyle(mark.color(theme))
             .padding(.horizontal, 5).frame(height: Self.height)
-            .background(Color(nsColor: Mark.named(name).fill), in: RoundedRectangle(cornerRadius: Theme.Radius.small * 0.6))
+            .background(mark.soft(theme), in: RoundedRectangle(cornerRadius: Theme.Radius.small * 0.6))
             .accessibilityElement(children: .ignore).accessibilityLabel(text)
     }
 }

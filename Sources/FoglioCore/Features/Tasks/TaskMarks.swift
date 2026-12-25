@@ -180,10 +180,12 @@ struct ProgressRing: View {
 struct AssigneeMark: View {
     let name: String
     var size: CGFloat = 20
+    @Environment(\.theme) private var theme
     var body: some View {
+        let mark = Mark.named(name)
         Text(name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased())
-            .font(Theme.font(.micro, .semibold)).foregroundStyle(.white)
-            .frame(width: size, height: size).background(Color(nsColor: Mark.named(name).fill), in: Circle())
+            .font(Theme.font(.micro, .semibold)).foregroundStyle(mark.color(theme))
+            .frame(width: size, height: size).background(mark.soft(theme), in: Circle())
             .help(name).accessibilityElement(children: .ignore).accessibilityLabel("Assigned to \(name)")
     }
 }
@@ -198,23 +200,16 @@ struct TypeMark: View {
 }
 
 extension TaskKind {
-    /// Strong enough for white letters, and for both light and dark pages.
-    private var fill: NSColor {
-        switch type {
-        case .story: NSColor(Color(hex: 0x2B8A57))
-        case .task: NSColor(Color(hex: 0x2F7CD3))
-        case .bug: NSColor(Color(hex: 0xD6452A))
-        }
-    }
+    private var mark: Mark { switch type { case .story: .green; case .task: .blue; case .bug: .coral } }
     /// One image for rows, cards and native menus.
     @MainActor var image: NSImage {
         if let image = Self.images[self] { return image }
         let glyph: Glyph? = switch type { case .story: .bookmark; case .task: .check; case .bug: nil }
-        let mark = glyph?.image(.small), fill = fill, outlined = isSubItem, ink = outlined ? fill : .white
+        let mark = glyph?.image(.small), tile = self.mark.tile, outlined = isSubItem, ink = outlined ? tile.line : tile.ink
         let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
             let square = NSBezierPath(roundedRect: outlined ? rect.insetBy(dx: 0.75, dy: 0.75) : rect, xRadius: 3.5, yRadius: 3.5)
-            fill.withAlphaComponent(outlined ? 0.14 : 1).setFill(); square.fill()
-            if outlined { fill.setStroke(); square.lineWidth = 1.5; square.stroke() }
+            tile.fill.withAlphaComponent(outlined ? 0.14 : 1).setFill(); square.fill()
+            if outlined { tile.line.setStroke(); square.lineWidth = 1.5; square.stroke() }
             guard let mark else {
                 ink.setFill()
                 NSBezierPath(ovalIn: rect.insetBy(dx: 4.5, dy: 4.5)).fill()
