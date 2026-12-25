@@ -44,5 +44,5 @@ enum TaskKind: String, CaseIterable, Identifiable {
 extension TaskItem {
     var kind: TaskKind { TaskKind(taskType, hasParent: parentID != nil) }
     /// Only stories can be split up, one level deep.
-    var takesSubItems: Bool { kind == .story }
+    var takesSubItems: Bool { taskType == .story && parentID == nil }
 }

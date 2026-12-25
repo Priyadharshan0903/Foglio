@@ -81,7 +81,7 @@ struct TaskDetailEditor: View {
     }
     private var newItemTitle: String { newItem.trimmingCharacters(in: .whitespacesAndNewlines) }
     /// A type changed to story has to be saved before it can be split up.
-    private var takesSubItems: Bool { !isNew && kind == .story && task.kind == .story }
+    private var takesSubItems: Bool { !isNew && kind == .story && task.takesSubItems }
     private var children: [TaskItem] { store.manuallyOrderedTasks.filter { $0.parentID == task.id } }
     private var titleChanged: Bool {
         titleEdit.map { edit in store.tasks.contains { $0.id == edit.id && $0.label != edit.title } } ?? false
@@ -123,7 +123,7 @@ struct TaskDetailEditor: View {
         }
         .alert(isNew ? "Save this new task?" : "Save changes to this task?", isPresented: $confirmingClose) {
             Button(isNew ? "Create task" : "Save changes", action: save).disabled(!valid)
-            Button("Discard changes", role: .destructive, action: finish)
+            Button("Discard changes", role: .destructive) { titleEdit = nil; finish() }
             Button("Keep editing", role: .cancel) { next = nil }
         } message: { Text("You have unsaved changes. Save them or keep editing.") }
     }
@@ -341,7 +341,7 @@ struct TaskDetailEditor: View {
                     }
                 }
                 if !children.isEmpty {
-                    SubItemTable(items: children, store: store, showsAssignee: wide, edit: $titleEdit, onCommit: { commitTitle() },
+                    SubItemTable(items: children, store: store, showsAssignee: wide, edit: $titleEdit, onCommit: { if !confirmingClose { commitTitle() } },
                                  onOpen: { leave(for: $0) }, onError: { saveError = $0 })
                 }
                 if takesSubItems {
@@ -442,7 +442,7 @@ struct TaskDetailEditor: View {
         updated.assignee = assignee.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         updated.labels = labelValues; updated.dueDate = hasDueDate ? dueDate : nil
         updated.estimate = estimate == 0 ? nil : estimate
-        updated.parentID = kind.isSubItem ? parentID : nil
+        if kind.isSubItem || kind != task.kind { updated.parentID = kind.isSubItem ? parentID : nil }
         updated.blockedBy = blockedBy.sorted { $0.uuidString < $1.uuidString }
         do {
             if kind != task.kind || parentID != task.parentID { try TaskRelations.validateParent(of: updated, among: store.tasks) }

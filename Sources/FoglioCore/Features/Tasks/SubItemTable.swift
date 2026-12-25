@@ -65,7 +65,7 @@ struct SubItemTable: View {
         }
         .environment(\.quietFields, true)
         .clipShape(shape).overlay { shape.strokeBorder(theme.line).allowsHitTesting(false) }
-        .onChange(of: editing) { old, new in if old != nil, new == nil { onCommit() } }
+        .onChange(of: editing) { old, new in if let old, new == nil, edit?.id == old { onCommit() } }
     }
 
     @ViewBuilder private func cell(_ column: SubItemColumn, _ item: TaskItem) -> some View {
