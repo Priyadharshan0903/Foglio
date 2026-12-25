@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/text/unicode/norm"
 )
 
 type organization struct {
@@ -179,6 +180,21 @@ func validName(s string) bool {
 	return s != "" && utf8.RuneCountInString(s) <= 120 && strings.IndexFunc(s, unicode.IsControl) == -1
 }
 
+// baseTicketKey takes the first four letters of a team name. Accents are dropped, and a
+// name with no Latin letters gives TEAM.
+func baseTicketKey(name string) string {
+	key := ""
+	for _, r := range norm.NFD.String(strings.ToUpper(name)) {
+		if r >= 'A' && r <= 'Z' && len(key) < 4 {
+			key += string(r)
+		}
+	}
+	if key == "" {
+		return "TEAM"
+	}
+	return key
+}
+
 func create(r *http.Request, q *db.Queries, user pgtype.UUID) (any, error) {
 	var input struct {
 		OrganizationName string `json:"organizationName"`
@@ -191,7 +207,7 @@ func create(r *http.Request, q *db.Queries, user pgtype.UUID) (any, error) {
 	input.OrganizationName = strings.TrimSpace(input.OrganizationName)
 	input.TeamName = strings.TrimSpace(input.TeamName)
 	input.TicketKey = strings.ToUpper(strings.TrimSpace(input.TicketKey))
-	if !validName(input.TeamName) || !ticketKey.MatchString(input.TicketKey) {
+	if !validName(input.TeamName) || (input.TicketKey != "" && !ticketKey.MatchString(input.TicketKey)) {
 		return nil, badInput
 	}
 	ctx := r.Context()
@@ -210,6 +226,16 @@ func create(r *http.Request, q *db.Queries, user pgtype.UUID) (any, error) {
 			return nil, err
 		}
 		if err = q.AddOrganizationOwner(ctx, db.AddOrganizationOwnerParams{OrgID: org, UserID: user}); err != nil {
+			return nil, err
+		}
+	}
+	if err := q.LockTicketKeys(ctx, org); err != nil {
+		return nil, err
+	}
+	if input.TicketKey == "" {
+		var err error
+		input.TicketKey, err = q.FreeTicketKey(ctx, db.FreeTicketKeyParams{Base: baseTicketKey(input.TeamName), OrgID: org})
+		if err != nil {
 			return nil, err
 		}
 	}
