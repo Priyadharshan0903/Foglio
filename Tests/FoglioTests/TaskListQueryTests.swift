@@ -81,3 +81,19 @@ func taskListQueryTests() {
                     "an empty search result shows zero in every filter")
     }
 }
+
+func boardLayoutTests() {
+    Check.suite("Board — lanes and the add button share the width") {
+        let gap: CGFloat = 12, least = Theme.scaled(236)
+        for lanes in [4, 6] {
+            let tight = CGFloat(lanes) * least + CGFloat(lanes - 1) * gap
+            for width in [tight, tight + 20, tight + 400] {
+                let lane = BoardLayout.laneWidth(in: width, lanes: lanes, gap: gap)
+                Check.expect(CGFloat(lanes) * (lane + gap) + Theme.Size.control <= width, "\(lanes) lanes and the add button fit in \(Int(width)) points")
+            }
+            let lane = BoardLayout.laneWidth(in: tight - 1, lanes: lanes, gap: gap)
+            Check.expect(lane >= least, "lanes that do not fit keep their width and scroll")
+            Check.expect(abs((lane + gap) * CGFloat(lanes - 1) - gap - (tight - 1)) < 1, "a scrolling board ends on a whole lane")
+        }
+    }
+}
