@@ -113,7 +113,7 @@ struct TodayView: View {
                     Text(task.label).font(Theme.font(.body, .medium)).foregroundStyle(theme.text).lineLimit(1).layoutPriority(1)
                     Spacer(minLength: 8)
                     if let name = task.assignee, !name.isEmpty { AssigneeMark(name: name) }
-                    Group {
+                    ZStack(alignment: .leading) {
                         if let project = task.project, !project.isEmpty {
                             ProjectLabel(name: project, store: store, showsName: namesProject)
                         }
