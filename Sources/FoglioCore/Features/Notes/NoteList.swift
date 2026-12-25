@@ -34,7 +34,14 @@ struct NoteList: View {
                 }
                 return .handled
             }
-            .onDeleteCommand { if let note = notes.first(where: { $0.id == activeID }) { onDelete(targets(of: note)) } }
+            .onDeleteCommand {
+                if state.selectingNotes {
+                    let chosen = notes.filter { state.noteSelection.contains($0.id) }
+                    if !chosen.isEmpty { onDelete(chosen) }
+                } else if let note = notes.first(where: { $0.id == activeID }) {
+                    onDelete([note])
+                }
+            }
         }
         .frame(maxHeight: .infinity)
     }

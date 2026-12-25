@@ -69,6 +69,7 @@ struct NotesView: View {
             reconcileSelection()
         }
         .onChange(of: store.notes.map(\.id)) { _, _ in reconcileSelection() }
+        .onChange(of: visibleNotes.map(\.id)) { _, ids in pruneNoteSelection(to: ids) }
         .confirmationDialog(
             deletionTitle,
             isPresented: Binding(get: { !pendingDeletion.isEmpty }, set: { if !$0 { pendingDeletion = [] } }),
@@ -101,6 +102,15 @@ struct NotesView: View {
             state.activeNoteId = visibleNotes.first?.id
             state.activeBlock = nil
         }
+    }
+
+    /// A move, drop or connector write can take ticked notes out of the list.
+    /// Selection mode ends when none of them are left.
+    private func pruneNoteSelection(to visible: [UUID]) {
+        let remaining = state.noteSelection.intersection(visible)
+        guard remaining != state.noteSelection else { return }
+        state.noteSelection = remaining
+        if remaining.isEmpty { state.selectingNotes = false }
     }
 
     private func confirmDeletion() {
@@ -160,9 +170,9 @@ struct NotesView: View {
 
     /// Takes the place of the page's actions while notes are being ticked.
     @ViewBuilder private var selectionActions: some View {
-        let all = chosen.count == visibleNotes.count
+        let all = !visibleNotes.isEmpty && chosen.count == visibleNotes.count
         Button(all ? "Select none" : "Select all") { state.noteSelection = all ? [] : Set(visibleNotes.map(\.id)) }
-            .buttonStyle(.secondaryAction)
+            .buttonStyle(.secondaryAction).disabled(visibleNotes.isEmpty)
         ThemedDropdown(title: "Move to a folder", theme: theme, value: "Move to", symbol: .folder, outlined: true,
                        options: store.folders.map { folder in
             DropdownOption(folder.label) { store.move(noteIds: chosen.map(\.id), to: folder) }
