@@ -427,8 +427,8 @@ struct NotesView: View {
         let chosen = state.noteSelection
 
         return HStack(spacing: 8) {
-            // The bar needs 213pt of the 216pt the list pane has, measured in
-            // Geist at these sizes. So the count — the one part that can be
+            // The bar needs nearly all the width of the list pane. So the
+            // count — the one part that can be
             // read from the ticks themselves — yields first, rather than the
             // Delete button losing its edge off the end of the pane.
             Text("\(chosen.count) selected")

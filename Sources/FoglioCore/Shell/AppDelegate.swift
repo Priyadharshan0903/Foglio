@@ -44,7 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Debug.log("didFinishLaunching")
         Typo.registerBundledFonts()
-        Debug.log("fonts: geist=\(Typo.geistAvailable) sample=\(Typo.describeResolved())")
+        Debug.log("fonts: bundled=\(Typo.bundledAvailable) sample=\(Typo.describeResolved())")
         personal.load()
         agentConnector = AgentConnectorController(state: state, store: personal, calendar: calendar)
         agentConnector?.applySettings()
