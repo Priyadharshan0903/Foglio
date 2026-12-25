@@ -208,15 +208,8 @@ struct WorkspaceWelcome: View {
     }
 
     private func person(_ account: Account) -> some View {
-        HStack(spacing: 14) {
-            Text(account.name.prefix(1).uppercased()).font(Theme.font(.body, .semibold)).foregroundStyle(theme.text)
-                .frame(width: Theme.scaled(38), height: Theme.scaled(38)).background(theme.track, in: Circle()).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(account.name).font(Theme.font(.body, .medium)).foregroundStyle(theme.text)
-                Text(account.email).font(Theme.font(.label)).foregroundStyle(theme.muted).truncationMode(.middle)
-            }.lineLimit(1).help("\(account.name)\n\(account.email)").accessibilityElement(children: .combine)
-            Spacer(minLength: 0)
-            Button("Use another account", action: session.useAnotherAccount).buttonStyle(.secondaryAction).fixedSize().disabled(session.busy)
+        AccountSummary(account: account) {
+            Button("Use another account") { Task { await session.signOut() } }.disabled(session.busy)
         }.padding(.horizontal, 16).padding(.vertical, Theme.spaced(14))
     }
 
@@ -266,6 +259,7 @@ struct WorkspaceSwitcher: View {
                 Button("Sign in…", action: session.showSignIn)
             } else {
                 Button("Manage organizations…", action: session.manageOrganizations)
+                if session.signIn != nil { Button("Account…", action: session.showAccount) }
             }
         } label: {
             HStack(spacing: 9) {
