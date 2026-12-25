@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
-	"html/template"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
 	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
+	"github.com/Priyadharshan0903/Foglio/server/internal/webpage"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -297,27 +297,17 @@ func (g *GitHub) disconnect(r *http.Request, q *db.Queries, user pgtype.UUID) (a
 	return nil, q.DeleteUnusedInstallation(ctx, id)
 }
 
-var githubPage = template.Must(template.New("page").Parse(`<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>{{.Title}} · Foglio</title>
-<style>:root{color-scheme:light dark}body{font:17px/1.5 system-ui;max-width:30rem;margin:18vh auto;padding:0 1.5rem}
-h1{font-size:1.6rem;line-height:1.2}button{font:inherit;font-weight:600;padding:.6rem 1.2rem;border:0;border-radius:.6rem;background:#3f64a8;color:#fff}</style>
-<h1>{{.Title}}</h1><p>{{.Text}}</p>
-{{if .Token}}<form method="post" action="/v1/github/confirm"><input type="hidden" name="token" value="{{.Token}}"><button>{{or .Button "Connect"}}</button></form>
-<p>If you didn’t start this in Foglio, close this page.</p>{{end}}{{range .Links}}<p><a href="{{.URL}}">{{.Name}}</a></p>{{end}}</html>`))
-
-type browserPage struct {
-	Title, Text, Token, Button string
-	Links                      []pageLink
-}
-
-type pageLink struct{ Name, URL string }
-
-func showPage(w http.ResponseWriter, status int, page browserPage) {
+func showPage(w http.ResponseWriter, status int, page webpage.Page) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	githubPage.Execute(w, page)
+	webpage.Render(w, page)
 }
+
+func confirmForm(token, button string) *webpage.Form {
+	return &webpage.Form{Action: "/v1/github/confirm", Name: "token", Value: token, Button: button}
+}
+
+const notYou = "If you didn’t start this in Foglio, close this page."
 
 // RegisterGitHubConnect adds the pages GitHub sends a browser back to. The browser has
 // no Foglio sign-in, so the secret in each link stands for the owner who started it.
@@ -341,7 +331,7 @@ func RegisterGitHubConnect(mux *http.ServeMux, g *GitHub) {
 				problem = &apiError{500, "Something went wrong. Go back to Foglio and try again."}
 			}
 			if problem != nil {
-				showPage(w, problem.status, browserPage{Title: "GitHub isn’t connected", Text: problem.Message})
+				showPage(w, problem.status, webpage.Page{Kind: webpage.Problem, Title: "GitHub isn’t connected", Text: problem.Message})
 			}
 		})
 	}
@@ -355,12 +345,12 @@ func RegisterGitHubConnect(mux *http.ServeMux, g *GitHub) {
 func (g *GitHub) setup(w http.ResponseWriter, r *http.Request) error {
 	in := r.URL.Query()
 	if in.Get("setup_action") == "request" {
-		showPage(w, 200, browserPage{Title: "Waiting for approval", Text: "An owner of the GitHub organization has to approve Foglio. After that, choose Connect GitHub in Foglio again."})
+		showPage(w, 200, webpage.Page{Kind: webpage.Waiting, Title: "Waiting for approval", Text: "An owner of the GitHub organization has to approve Foglio. After that, choose Connect GitHub in Foglio again."})
 		return nil
 	}
 	state := in.Get("state")
 	if state == "" {
-		showPage(w, 200, browserPage{Title: "Saved on GitHub", Text: "You can close this page and go back to Foglio."})
+		showPage(w, 200, webpage.Page{Title: "Saved on GitHub", Text: "You can close this page and go back to Foglio."})
 		return nil
 	}
 	id, err := strconv.ParseInt(in.Get("installation_id"), 10, 64)
@@ -419,8 +409,13 @@ func (g *GitHub) callback(w http.ResponseWriter, r *http.Request) error {
 	if n := len(found.Repositories); n > 1 {
 		repositories = strconv.Itoa(n) + " repositories"
 	}
-	showPage(w, 200, browserPage{Title: "Connect GitHub to " + name + "?", Token: confirm,
-		Text: found.Account + " is sharing " + repositories + ". Owners and admins of " + name + " choose which ones each team sees, including any shared later. Foglio can’t change anything on GitHub."})
+	showPage(w, 200, webpage.Page{Title: "Connect GitHub to " + name + "?", Text: "Show pull requests and reviews on your team’s tasks.",
+		Account: found.Account, Organization: name, Form: confirmForm(confirm, "Connect"), Note: notYou,
+		Facts: []string{
+			found.Account + " is sharing " + repositories + ".",
+			"Owners and admins of " + name + " choose which ones each team sees, including any shared later.",
+			"Foglio can’t change anything on GitHub.",
+		}})
 	return nil
 }
 
@@ -436,19 +431,19 @@ func (g *GitHub) choose(w http.ResponseWriter, r *http.Request, token string, or
 		return err
 	}
 	state := r.URL.Query().Get("state")
-	var links []pageLink
+	var links []webpage.Link
 	for _, i := range list {
 		if !slices.ContainsFunc(connected, func(c db.ListInstallationsRow) bool { return c.ID == i.ID }) {
 			query := url.Values{"installation_id": {strconv.FormatInt(i.ID, 10)}, "state": {state}}
-			links = append(links, pageLink{i.Account, "/v1/github/setup?" + query.Encode()})
+			links = append(links, webpage.Link{Name: i.Account, URL: "/v1/github/setup?" + query.Encode()})
 		}
 	}
 	if len(links) == 0 {
 		http.Redirect(w, r, g.app.InstallURL(state), http.StatusSeeOther)
 		return nil
 	}
-	showPage(w, 200, browserPage{Title: "Choose a GitHub account", Text: "Foglio is already installed on these accounts.",
-		Links: append(links, pageLink{"Use another account", g.app.InstallURL(state)})})
+	showPage(w, 200, webpage.Page{Title: "Choose a GitHub account", Text: "Foglio is already installed on these accounts.",
+		Links: append(links, webpage.Link{Name: "Use another account", URL: g.app.InstallURL(state)})})
 	return nil
 }
 
@@ -480,7 +475,8 @@ func (g *GitHub) confirm(w http.ResponseWriter, r *http.Request) error {
 		var problem *apiError
 		if err = g.unreachable(err); errors.As(err, &problem) {
 			// The token is still unused, so nobody has to start over in Foglio.
-			showPage(w, problem.status, browserPage{Title: "GitHub isn’t connected yet", Text: problem.Message, Token: r.PostForm.Get("token"), Button: "Try again"})
+			showPage(w, problem.status, webpage.Page{Kind: webpage.Problem, Title: "GitHub isn’t connected yet", Text: problem.Message,
+				Form: confirmForm(r.PostForm.Get("token"), "Try again"), Note: notYou})
 			return nil
 		}
 		return err
@@ -502,6 +498,6 @@ func (g *GitHub) confirm(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	showPage(w, 200, browserPage{Title: "GitHub is connected", Text: "Go back to Foglio to choose which repositories your team sees."})
+	showPage(w, 200, webpage.Page{Kind: webpage.Done, Title: "GitHub is connected", Text: "Go back to Foglio to choose which repositories your team sees."})
 	return nil
 }
