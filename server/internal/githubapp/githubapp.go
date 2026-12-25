@@ -51,14 +51,11 @@ type Repository struct {
 	ID      int64  `json:"id"`
 	Name    string `json:"full_name"`
 	Private bool   `json:"private"`
-	// Admin is known only when a person asks.
-	Permissions struct {
-		Admin bool `json:"admin"`
-	} `json:"permissions"`
 }
 
 type Installation struct {
 	ID           int64
+	AccountID    int64
 	Account      string
 	Organization bool
 	Suspended    bool
@@ -153,23 +150,26 @@ func (c *Client) Installations(ctx context.Context, userToken string) ([]Install
 	return list, err
 }
 
-// ControlsAll reports whether this person administers every repository the installation
-// shares. Being able to read one is not enough to show it to a Foglio team.
-func (c *Client) ControlsAll(ctx context.Context, userToken string, i Installation) (bool, error) {
-	list, err := c.repositories(ctx, fmt.Sprintf("/user/installations/%d/repositories", i.ID), userToken)
-	if err != nil {
-		return false, err
-	}
-	admin := map[int64]bool{}
-	for _, r := range list {
-		admin[r.ID] = r.Permissions.Admin
-	}
-	for _, r := range i.Repositories {
-		if !admin[r.ID] {
-			return false, nil
+// OwnsAccount reports whether this person owns the account that has the app, which for an
+// organization means being one of its owners. An owner decides what the account shares
+// later, so a repository added afterwards needs no new check.
+func (c *Client) OwnsAccount(ctx context.Context, userToken string, i Installation) (bool, error) {
+	if !i.Organization {
+		var person struct {
+			ID int64 `json:"id"`
 		}
+		err := c.send(ctx, "GET", c.config.APIURL+"/user", userToken, nil, &person)
+		return err == nil && person.ID != 0 && person.ID == i.AccountID, err
 	}
-	return true, nil
+	var membership struct {
+		State string `json:"state"`
+		Role  string `json:"role"`
+	}
+	err := c.send(ctx, "GET", c.config.APIURL+"/user/memberships/orgs/"+url.PathEscape(i.Account), userToken, nil, &membership)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	return err == nil && membership.State == "active" && membership.Role == "admin", err
 }
 
 // Installation reads the account and every repository it shares now. A suspended
@@ -183,6 +183,7 @@ func (c *Client) Installation(ctx context.Context, id int64) (Installation, erro
 	path := fmt.Sprintf("%s/app/installations/%d", c.config.APIURL, id)
 	var details struct {
 		Account struct {
+			ID    int64  `json:"id"`
 			Login string `json:"login"`
 			Type  string `json:"type"`
 		} `json:"account"`
@@ -191,7 +192,7 @@ func (c *Client) Installation(ctx context.Context, id int64) (Installation, erro
 	if err := c.send(ctx, "GET", path, jwt, nil, &details); err != nil {
 		return found, err
 	}
-	found.Account, found.Organization = details.Account.Login, details.Account.Type == "Organization"
+	found.AccountID, found.Account, found.Organization = details.Account.ID, details.Account.Login, details.Account.Type == "Organization"
 	if found.Suspended = details.SuspendedAt != nil; found.Suspended {
 		return found, nil
 	}
@@ -201,18 +202,18 @@ func (c *Client) Installation(ctx context.Context, id int64) (Installation, erro
 	if err := c.send(ctx, "POST", path+"/access_tokens", jwt, nil, &access); err != nil {
 		return found, err
 	}
-	found.Repositories, err = c.repositories(ctx, "/installation/repositories", access.Token)
+	found.Repositories, err = c.repositories(ctx, access.Token)
 	return found, err
 }
 
-func (c *Client) repositories(ctx context.Context, path, token string) ([]Repository, error) {
+func (c *Client) repositories(ctx context.Context, token string) ([]Repository, error) {
 	var all []Repository
 	for page := 1; ; page++ {
 		var out struct {
 			Total        int          `json:"total_count"`
 			Repositories []Repository `json:"repositories"`
 		}
-		if err := c.send(ctx, "GET", fmt.Sprintf("%s%s?per_page=%d&page=%d", c.config.APIURL, path, pageSize, page), token, nil, &out); err != nil {
+		if err := c.send(ctx, "GET", fmt.Sprintf("%s/installation/repositories?per_page=%d&page=%d", c.config.APIURL, pageSize, page), token, nil, &out); err != nil {
 			return nil, err
 		}
 		if out.Total > maxRepositories {
@@ -223,6 +224,9 @@ func (c *Client) repositories(ctx context.Context, path, token string) ([]Reposi
 			return all, nil
 		}
 		if page*pageSize >= maxRepositories {
+			if len(all) == out.Total {
+				return all, nil
+			}
 			return nil, ErrTooMany
 		}
 	}
