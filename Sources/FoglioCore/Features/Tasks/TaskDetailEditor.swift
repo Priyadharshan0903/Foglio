@@ -236,27 +236,33 @@ struct TaskDetailEditor: View {
 
     private var properties: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 4) {
-                property("Status", .loading) { statusField }
-                property("Priority", .flag) { priorityField }
-                property("Assignee", .user) { assigneeField }
-                property("Due date", .calendar) { dueField }
-                property("Type", .shapes) { typeField }
-                if kind.isSubItem { property("Parent", .cornerUpLeft) { parentField } }
-                property("Project", .layers) { projectField }
-                property("Labels", .tag) { labelPicker }
-                property("List", .list) { listField }
-                property("Estimate", .chart) { estimateField }
+            VStack(alignment: .leading, spacing: 2) {
+                property("Status") { statusField }
+                property("Priority") { priorityField }
+                property("Assignee") { assigneeField }
+                property("Due date") { dueField }
+                divider
+                property("Type") { typeField }
+                if kind.isSubItem { property("Parent") { parentField } }
+                property("Project") { projectField }
+                property("Labels") { labelPicker }
+                property("List") { listField }
+                property("Estimate") { estimateField }
                 if !isNew {
-                    property("Created", .clock) {
-                        Text(task.createdAt.formatted(.dateTime.day().month(.abbreviated).year())).font(Theme.font(.label, .medium))
-                            .foregroundStyle(theme.text).padding(.leading, 8)
+                    divider
+                    property("Created") {
+                        Text(task.createdAt.formatted(.dateTime.day().month(.abbreviated).year())).font(Theme.font(.label))
+                            .foregroundStyle(theme.muted).padding(.leading, 8)
                     }
                 }
-            }.padding(.leading, 18).padding(.trailing, 12).padding(.vertical, 16)
+            }.padding(.leading, 20).padding(.trailing, 12).padding(.vertical, 14)
         }
-        .frame(maxHeight: .infinity).background(theme.track)
+        .frame(maxHeight: .infinity).background(theme.isDark ? theme.field.opacity(0.6) : theme.track)
         .overlay(alignment: .leading) { Rectangle().fill(theme.line).frame(width: 1) }
+    }
+
+    private var divider: some View {
+        Rectangle().fill(theme.line).frame(height: 1).padding(.trailing, 8).padding(.vertical, 10)
     }
 
     /// Only a story can keep sub-items, saved or half-typed.
@@ -270,14 +276,14 @@ struct TaskDetailEditor: View {
     private var statusField: some View {
         let status = store.statuses.first { $0.id == statusID } ?? store.status(for: task)
         return ThemedDropdown(title: "Status", theme: theme, value: status.name, image: status.image(theme),
-                              tint: status.color(theme), options: store.statuses.map { item in
+                              field: true, options: store.statuses.map { item in
             DropdownOption(item.name, image: item.image(theme), selected: item.id == statusID) { statusID = item.id }
         })
     }
     private var priorityField: some View {
         let empty = priority == .none
-        return ThemedDropdown(title: "Priority", theme: theme, value: priority.label, image: priority.image(theme), field: empty,
-                              tint: empty ? nil : priority.color(theme), placeholder: empty, options: TaskPriority.allCases.map { value in
+        return ThemedDropdown(title: "Priority", theme: theme, value: priority.label, image: priority.image(theme), field: true,
+                              placeholder: empty, options: TaskPriority.allCases.map { value in
             DropdownOption(value.label, image: value.image(theme), selected: value == priority) { priority = value }
         })
     }
@@ -373,7 +379,7 @@ struct TaskDetailEditor: View {
         } catch { saveError = error.localizedDescription }
     }
     private func section<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        content().frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, margin).padding(.vertical, 16)
+        content().frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, margin).padding(.vertical, 18)
             .overlay(alignment: .top) { Rectangle().fill(theme.line).frame(height: 1) }
     }
     /// Sub-items saved under a plain task stay visible.
@@ -383,10 +389,9 @@ struct TaskDetailEditor: View {
             section { VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 7) {
                     Text("Sub-items").font(Theme.font(.heading, .medium)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: 0)
                     if !children.isEmpty {
                         let done = children.filter(\.done).count
-                        ProgressRing(value: Double(done) / Double(children.count))
+                        ProgressRing(value: Double(done) / Double(children.count)).padding(.leading, 3)
                         Text("\(done)/\(children.count)").font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted)
                             .accessibilityLabel("\(done) of \(children.count) done")
                     }
@@ -412,10 +417,10 @@ struct TaskDetailEditor: View {
         }
     }
     private func taskName(_ item: TaskItem) -> String { item.ticketID + " · " + item.label }
-    private func property<Content: View>(_ title: String, _ symbol: Glyph, @ViewBuilder content: () -> Content) -> some View {
+    private func property<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         HStack(spacing: 6) {
-            Label(title, icon: symbol).font(Theme.font(.label)).foregroundStyle(theme.muted)
-                .frame(width: Theme.scaled(94), alignment: .leading)
+            Text(title).font(Theme.font(.label)).foregroundStyle(theme.muted)
+                .frame(width: Theme.scaled(76), alignment: .leading)
             content()
             Spacer(minLength: 0)
         }.frame(maxWidth: .infinity).frame(height: Theme.Size.row)

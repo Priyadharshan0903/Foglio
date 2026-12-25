@@ -105,9 +105,12 @@ extension TaskPriority {
 /// A priority arrow, for rows with little room.
 struct PriorityMark: View {
     let priority: TaskPriority
+    /// Keeps color for high and urgent work, where many are shown together.
+    var quiet = false
     @Environment(\.theme) private var theme
     var body: some View {
-        Group { if priority == .none { Color.clear } else { GlyphIcon(priority.symbol).foregroundStyle(priority.color(theme)) } }
+        let color = quiet && priority != .high && priority != .urgent ? theme.muted : priority.color(theme)
+        Group { if priority == .none { Color.clear } else { GlyphIcon(priority.symbol).foregroundStyle(color) } }
         .frame(width: Theme.scaled(16), height: Theme.scaled(16)).help(priority.label)
         .accessibilityElement(children: .ignore).accessibilityLabel(priority.label)
     }
@@ -140,7 +143,7 @@ struct PriorityChip: View {
 
 struct DueLabel: View {
     let task: TaskItem
-    /// With a clock and a background, for cards.
+    /// With a clock, in the shell of a card's other tags.
     var chip = false
     @Environment(\.theme) private var theme
     var body: some View {
@@ -150,7 +153,10 @@ struct DueLabel: View {
             let pressing = !task.done && day <= today
             let text = day == today ? "Today" : date.formatted(.dateTime.day().month(.abbreviated))
             Group {
-                if chip { TaskChip(text: text, symbol: .clock, color: pressing ? theme.attention : nil) } else {
+                if chip {
+                    HStack(spacing: 4) { GlyphIcon(.clock, .small); Text(text).monospacedDigit() }
+                        .foregroundStyle(pressing ? theme.attention : theme.muted).modifier(CardPill())
+                } else {
                     Text(text).font(Theme.font(.label, pressing ? .medium : .regular)).monospacedDigit().lineLimit(1)
                         .foregroundStyle(pressing ? theme.attention : theme.muted)
                 }
