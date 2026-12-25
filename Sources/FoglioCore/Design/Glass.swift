@@ -49,41 +49,26 @@ extension View {
     }
 }
 
-/// Places one child, growing from `from` to the child's own size. The child is
-/// always laid out at full size, so its text never stretches or rewraps.
-private struct MorphLayout: Layout {
-    var progress: CGFloat
-    let from: CGSize?
-    let width: CGFloat
-    let height: CGFloat?
-    var animatableData: CGFloat { get { progress } set { progress = newValue } }
+enum PanelPlacement: Equatable {
+    case center(CGSize), trailing(width: CGFloat)
 
-    private var full: ProposedViewSize { ProposedViewSize(width: width, height: height) }
+    var isDrawer: Bool { if case .trailing = self { true } else { false } }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let size = subviews.first?.sizeThatFits(full) ?? .zero
-        let start = from ?? CGSize(width: size.width * 0.96, height: size.height * 0.96)
-        return CGSize(width: max(0, start.width + (size.width - start.width) * progress),
-                      height: max(0, start.height + (size.height - start.height) * progress))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: CGPoint(x: bounds.midX, y: bounds.minY), anchor: .top, proposal: full)
+    func size(in window: CGSize, inset: CGFloat) -> CGSize {
+        switch self {
+        // The row with the window controls stays clear.
+        case .center(let size): CGSize(width: min(size.width, window.width - 32), height: min(size.height, window.height - 88))
+        case .trailing(let width): CGSize(width: min(width, window.width - 2 * inset), height: window.height - 2 * inset)
+        }
     }
 }
 
-/// A panel that grows out of the control that opened it and returns to it.
-struct MorphPanel<Content: View>: View {
+/// A panel over the page: a dialog in the centre, or a drawer that slides in
+/// from the right edge and takes the window's full height.
+struct OverlayPanel<Content: View>: View {
+    let placement: PanelPlacement
     /// Setting this to false plays the return, then calls `onClosed`.
     let presented: Bool
-    /// Where it opens from, in window coordinates. Without one it scales in place.
-    let source: CGRect?
-    let width: CGFloat
-    var height: CGFloat?
-    /// Distance from the top, or centred when nil. Centring needs a height.
-    /// Either way the row with the window controls stays clear.
-    var top: CGFloat?
-    var cornerRadius: CGFloat = Theme.Radius.panel
     let onBackdrop: () -> Void
     let onClosed: () -> Void
     @ViewBuilder let content: Content
@@ -94,22 +79,19 @@ struct MorphPanel<Content: View>: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let bounds = geometry.frame(in: .global)
-            let width = min(width, bounds.width - 32), height = height.map { min($0, bounds.height - 88) }
-            let target = CGPoint(x: (bounds.width - width) / 2, y: top ?? max(44, (bounds.height - (height ?? 0)) / 2))
-            let start = source.map { CGPoint(x: $0.minX - bounds.minX, y: $0.minY - bounds.minY) }
-                ?? CGPoint(x: target.x + width * 0.02, y: target.y + 6)
-            let still = reduceMotion || open
-            ZStack(alignment: .topLeading) {
-                // Glass separates itself from the page, so it needs little dimming.
-                Color.black.opacity(open ? (theme.isDark ? 0.3 : Glass.available ? 0.06 : 0.18) : 0).contentShape(Rectangle())
+            let still = reduceMotion || open, inset: CGFloat = 8
+            let size = placement.size(in: geometry.size, inset: inset), drawer = placement.isDrawer
+            ZStack {
+                Color.black.opacity(open ? (theme.isDark ? 0.42 : 0.2) : 0).contentShape(Rectangle())
                     .onTapGesture(perform: onBackdrop).accessibilityHidden(true)
-                MorphLayout(progress: still ? 1 : 0, from: source?.size, width: width, height: height) {
-                    content.opacity(open ? 1 : 0)
-                }
-                .glassPanel(theme, cornerRadius: still ? cornerRadius : 8)
-                .opacity(open || (source != nil && !reduceMotion) ? 1 : 0)
-                .offset(x: still ? target.x : start.x, y: still ? target.y : start.y)
+                // One view for both placements, so switching keeps the draft inside.
+                content.frame(width: size.width, height: size.height)
+                    .glassPanel(theme, cornerRadius: Theme.Radius.panel)
+                    .scaleEffect(still || drawer ? 1 : 0.97)
+                    .padding(drawer ? inset : 0).frame(maxWidth: .infinity, alignment: drawer ? .trailing : .center)
+                    .offset(x: still || !drawer ? 0 : size.width + 3 * inset)
+                    .opacity(open || (drawer && !reduceMotion) ? 1 : 0)
+                    .motion(value: placement)
             }
         }
         .ignoresSafeArea()

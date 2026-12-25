@@ -25,7 +25,7 @@ const server = "http://127.0.0.1:8788"
 var form = template.Must(template.New("form").Parse(`<!doctype html>
 <html lang="en"><meta charset="utf-8"><title>Foglio GitHub App</title>
 <style>:root{color-scheme:light dark}body{font:17px/1.5 system-ui;max-width:30rem;margin:18vh auto;padding:0 1.5rem}button{font:inherit;padding:.6rem 1.2rem}</style>
-<h1>Set up GitHub for Foglio</h1><p>GitHub will show the app’s name. Choose <b>Create GitHub App</b> there. It can only read pull requests.</p>
+<h1>Set up GitHub for Foglio</h1><p>GitHub will show the app’s name. Choose <b>Create GitHub App</b> there. It can only read pull requests, repository details and organization members.</p>
 <form method="post" action="https://github.com/settings/apps/new?state={{.State}}"><input type="hidden" name="manifest" value="{{.Manifest}}"><button>Continue to GitHub</button></form></html>`))
 
 type registration struct {
@@ -107,7 +107,7 @@ func appManifest(local, name string) map[string]any {
 		"redirect_url": local + "/done", "callback_urls": []string{server + "/v1/github/callback"},
 		"setup_url": server + "/v1/github/setup", "setup_on_update": true,
 		"hook_attributes":     map[string]any{"url": "https://example.com/v1/webhooks/github", "active": false},
-		"default_permissions": map[string]string{"pull_requests": "read", "metadata": "read"},
+		"default_permissions": map[string]string{"pull_requests": "read", "metadata": "read", "members": "read"},
 		"default_events":      []string{"pull_request", "pull_request_review"},
 	}
 }

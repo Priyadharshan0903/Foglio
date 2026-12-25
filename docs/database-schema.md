@@ -235,6 +235,7 @@ The webhook saves the delivery ID and the change it caused in one transaction. A
 - `tasks`, `statuses` and `task_blocks` include `team_id` in every key, so a parent, blocker or column always belongs to the same team.
 - `changes` has one row for each write and no copy of the content. Readers join it to the current item. A deleted task or note leaves only its `changes` rows, which is how other Macs learn it is gone.
 - A write locks its team's row until it commits. Sequence numbers therefore become visible in order.
+- A trigger on `teams` adds the four default columns to each new team.
 - `op_id` is unique within a team, so a retried request is saved once.
 - `notes` stores the folder as a name, as the Markdown files on the Mac do. There is no folder table, so empty folders are not shared.
 - `conflict_of` links a conflict copy to its note. It is cleared if that note is deleted, and the copy stays.

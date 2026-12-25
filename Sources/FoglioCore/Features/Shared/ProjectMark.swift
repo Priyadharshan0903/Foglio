@@ -28,12 +28,12 @@ struct ProjectMark: View {
                 return true
             }
         } else {
-            let fill = Mark.named(name).fill
+            let tile = Mark.named(name).tile
             let text = NSAttributedString(string: initials(name, limit: size < 20 ? 1 : 2), attributes: [
-                .font: NSFont.systemFont(ofSize: size * (size < 20 ? 0.66 : 0.46), weight: .semibold), .foregroundColor: NSColor.white
+                .font: NSFont.systemFont(ofSize: size * (size < 20 ? 0.66 : 0.46), weight: .semibold), .foregroundColor: tile.ink
             ])
             image = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
-                fill.setFill(); shape(rect).fill()
+                tile.fill.setFill(); shape(rect).fill()
                 let bounds = text.size()
                 text.draw(at: NSPoint(x: (rect.width - bounds.width) / 2, y: (rect.height - bounds.height) / 2))
                 return true

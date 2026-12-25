@@ -76,7 +76,8 @@ func (g *GitHub) catchUp(ctx context.Context, r db.ClaimRepositoriesToCheckRow) 
 }
 
 // importPullRequests saves pull requests that changed after since. An older answer
-// never replaces a newer event, so running it again is harmless.
+// never replaces a newer event, so running it again is harmless. The saved name can be old
+// and belong to another repository by now, so each answer's ID is checked.
 func (g *GitHub) importPullRequests(ctx context.Context, installation, id int64, name string, ticketKeys []string, since time.Time, reviewed int) error {
 	list, reviews, err := g.app.RecentPullRequests(ctx, installation, name, reviewed, func(pr githubapp.PullRequest) bool {
 		return !pr.UpdatedAt.Before(since) && slices.ContainsFunc(ticketRefs(pr.Title, pr.Body, pr.Head.Ref), func(ref string) bool {
@@ -88,6 +89,9 @@ func (g *GitHub) importPullRequests(ctx context.Context, installation, id int64,
 		return err
 	}
 	for _, pr := range list {
+		if pr.Base.Repo.ID != id {
+			return errOtherRepository
+		}
 		if pr.UpdatedAt.Before(since) {
 			continue
 		}
@@ -99,7 +103,7 @@ func (g *GitHub) importPullRequests(ctx context.Context, installation, id int64,
 			}
 		}
 		if err := pgx.BeginFunc(ctx, g.pool, func(tx pgx.Tx) error {
-			return savePullRequest(ctx, db.New(tx), id, name, pr, decisions)
+			return savePullRequest(ctx, db.New(tx), id, pr.Base.Repo.Name, pr, decisions)
 		}); err != nil {
 			return errors.New("could not save a pull request")
 		}

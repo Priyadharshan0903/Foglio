@@ -32,12 +32,13 @@ MainActor.assumeIsolated { folderTests() }
 MainActor.assumeIsolated { selectionTests() }
 MainActor.assumeIsolated { folderExportTests() }
 taskListQueryTests()
+MainActor.assumeIsolated { taskGroupingTests() }
 MainActor.assumeIsolated { noteTypingSaveTests() }
 MainActor.assumeIsolated { tasksTests() }
 MainActor.assumeIsolated { laneTests() }
 MainActor.assumeIsolated { trashTests() }
 MainActor.assumeIsolated { todayTests() }
-MainActor.assumeIsolated { searchTests() }
+MainActor.assumeIsolated { searchTests(); runSearchKeyboardTests() }
 MainActor.assumeIsolated { exportTests() }
 
 MainActor.assumeIsolated { renderPreviewsIfRequested() }

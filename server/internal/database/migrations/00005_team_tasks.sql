@@ -16,6 +16,21 @@ FROM teams t CROSS JOIN (VALUES
     ('in_progress', 'In progress', 'inProgress', 2), ('done', 'Done', 'done', 3)
 ) AS s (id, name, category, position);
 
+-- New teams get the same columns from a trigger, so a team also has them when the
+-- previous server version creates it after this migration has run.
+-- +goose StatementBegin
+CREATE FUNCTION add_default_statuses() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO statuses (team_id, id, name, category, position) VALUES
+        (NEW.id, 'backlog', 'Backlog', 'backlog', 0), (NEW.id, 'todo', 'To do', 'todo', 1),
+        (NEW.id, 'in_progress', 'In progress', 'inProgress', 2), (NEW.id, 'done', 'Done', 'done', 3);
+    RETURN NULL;
+END;
+$$;
+-- +goose StatementEnd
+CREATE TRIGGER add_default_statuses AFTER INSERT ON teams
+    FOR EACH ROW EXECUTE FUNCTION add_default_statuses();
+
 CREATE TABLE tasks (
     team_id uuid NOT NULL REFERENCES teams ON DELETE CASCADE,
     id uuid NOT NULL,
@@ -73,6 +88,8 @@ CREATE TABLE changes (
 CREATE INDEX changes_by_entity ON changes (team_id, kind, entity_id, seq DESC);
 
 -- +goose Down
+DROP TRIGGER add_default_statuses ON teams;
+DROP FUNCTION add_default_statuses();
 DROP TABLE changes;
 DROP TABLE task_blocks;
 DROP TABLE tasks;

@@ -14,7 +14,9 @@ extension Theme {
     /// Neutral feedback, so the accent is left for the primary action.
     var hover: Color { text.opacity(isDark ? 0.06 : 0.05) }
     var selected: Color { text.opacity(isDark ? 0.10 : 0.08) }
-    /// Board columns and grouped headers.
+    /// Behind a board lane, strong enough to separate lanes without a border.
+    var lane: Color { text.opacity(isDark ? 0.04 : 0.05) }
+    /// Property columns and grouped headers.
     var track: Color { text.opacity(isDark ? 0.025 : 0.035) }
 }
 
@@ -23,33 +25,28 @@ extension Theme {
 enum Mark: Int, CaseIterable {
     case blue, green, violet, amber, teal, pink, coral
 
-    private var hex: (dark: UInt32, light: UInt32) {
+    /// `ink` is for text, `soft` goes behind it, and `tone` is for icons and bars.
+    private var hex: (ink: UInt32, darkInk: UInt32, soft: UInt32, tone: UInt32) {
         switch self {
-        case .blue: (0x79ADFF, 0x0B63D6)
-        case .green: (0x62C98D, 0x127A46)
-        case .violet: (0xB79CFF, 0x6A46C6)
-        case .amber: (0xF0B64A, 0xA35A00)
-        case .teal: (0x55CBC4, 0x0F7377)
-        case .pink: (0xF592BD, 0xC21F5B)
-        case .coral: (0xFF8063, 0xC8321F)
+        case .blue: (0x3D68A3, 0x9FBEEE, 0xDCE8FA, 0x7FA6DE)
+        case .green: (0x35704F, 0x97CDAE, 0xD8EEE1, 0x7DBB98)
+        case .violet: (0x6853A0, 0xC1B1EE, 0xE6DFF9, 0xA593DB)
+        case .amber: (0x7D5A1F, 0xE3C68C, 0xF9EACB, 0xDDB56A)
+        case .teal: (0x2F6B6B, 0x8FCBC7, 0xD3ECEA, 0x74B9B4)
+        case .pink: (0x96466A, 0xEAAEC6, 0xF9E0E9, 0xDB93B0)
+        case .coral: (0x9A4B3B, 0xEFAE9F, 0xFBE1DB, 0xE0988A)
         }
     }
-    func color(_ theme: Theme) -> Color { Color(hex: theme.isDark ? hex.dark : hex.light) }
-    /// Brighter than `color`, for icons and washes that carry no text.
-    func vivid(_ theme: Theme) -> Color {
-        guard !theme.isDark else { return color(theme) }
-        return switch self {
-        case .blue: Color(hex: 0x1A84FF)
-        case .green: Color(hex: 0x22B45E)
-        case .violet: Color(hex: 0x8B5CF6)
-        case .amber: Color(hex: 0xF59E0B)
-        case .teal: Color(hex: 0x14B8A6)
-        case .pink: Color(hex: 0xEC2F6B)
-        case .coral: Color(hex: 0xEF4444)
-        }
+    /// Readable as text, on a page or on `soft`.
+    func color(_ theme: Theme) -> Color { Color(hex: theme.isDark ? hex.darkInk : hex.ink) }
+    /// For icons, bars and washes that carry no text.
+    func vivid(_ theme: Theme) -> Color { Color(hex: theme.isDark ? hex.tone : Shade.mix(hex.tone, hex.ink, 0.3)) }
+    /// The pastel behind a tag or an avatar.
+    func soft(_ theme: Theme) -> Color { theme.isDark ? Color(hex: Shade.mix(Shade.hex(theme.surface), hex.tone, 0.28)) : Color(hex: hex.soft) }
+    /// For images that look the same in every theme.
+    var tile: (fill: NSColor, ink: NSColor, line: NSColor) {
+        (NSColor(Color(hex: Shade.mix(hex.soft, hex.tone, 0.45))), NSColor(Color(hex: Shade.mix(hex.ink, 0, 0.25))), NSColor(Color(hex: Shade.mix(hex.tone, hex.ink, 0.4))))
     }
-    /// The deeper shade, which carries white letters on any page.
-    var fill: NSColor { NSColor(Color(hex: hex.light)) }
 
     /// A project keeps its colour between launches without storing anything.
     /// `Hasher` is seeded per process, so this uses FNV-1a instead.

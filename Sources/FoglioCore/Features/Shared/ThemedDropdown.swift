@@ -62,7 +62,11 @@ struct ThemedDropdown: View {
     var field = false
     /// A bordered button like the page's other actions.
     var outlined = false
+    /// Draws the value as a chip in this color.
+    var tint: Color?
     var placeholder = false
+    /// Unseen until it has keyboard focus or its menu is open, so neither is ever invisible.
+    var concealed = false
     var search: String?
     var add: ((String) -> Void)?
     var multiple = false
@@ -82,16 +86,17 @@ struct ThemedDropdown: View {
                     Text(value).font(Theme.font(.label, .medium)).lineLimit(1)
                         .truncationMode(.tail)
                     if field { Spacer(minLength: 0) }
-                    if !outlined { GlyphIcon(.chevronDown, .small).foregroundStyle(theme.muted) }
+                    if !outlined || symbol == nil { GlyphIcon(.chevronDown, .small).foregroundStyle(theme.muted) }
                 }
             }
-            .foregroundStyle(placeholder ? theme.muted : theme.text)
+            .foregroundStyle(tint ?? (placeholder ? theme.muted : theme.text))
             .padding(.horizontal, outlined ? 11 : 8).frame(height: field ? Theme.Size.row : Theme.Size.control)
             .frame(maxWidth: field ? .infinity : nil, alignment: .leading)
-            .background(presented ? theme.accentSoft : field && !quiet ? theme.field : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
+            .background(presented ? theme.accentSoft : tint?.opacity(0.11) ?? .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
             .hoverHighlight(theme, cornerRadius: Theme.Radius.control, active: !presented)
-            .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(focused || presented ? theme.accentDeep : outlined ? theme.line : .clear) }
+            .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(focused || presented ? theme.accentDeep : outlined || (field && !quiet) ? theme.line : .clear) }
         }.buttonStyle(.flat).focused($focused).focusEffectDisabled()
+            .opacity(concealed && !focused && !presented ? 0 : 1)
             .accessibilityLabel(title).accessibilityValue(value ?? "")
             .help(value.map { title + " · " + $0 } ?? title)
             .background(MenuAnchor(reference: anchor).accessibilityHidden(true))

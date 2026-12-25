@@ -82,7 +82,7 @@ Leave the last command running, then open or edit a pull request in that reposit
 
 ### Connect GitHub
 
-An organization connects GitHub through a GitHub App that can only read pull requests and repository details. To register one for development, run `make github-app` and choose **Create GitHub App** in the browser. It saves these settings in the ignored `.env` file. Run `make dev-backend` afterwards. An app made this way can only be installed on your own GitHub account.
+An organization connects GitHub through a GitHub App that can only read pull requests, repository details and organization members. To register one for development, run `make github-app` and choose **Create GitHub App** in the browser. It saves these settings in the ignored `.env` file. Run `make dev-backend` afterwards. An app made this way can only be installed on your own GitHub account.
 
 | Setting | Value |
 | --- | --- |
@@ -91,7 +91,7 @@ An organization connects GitHub through a GitHub App that can only read pull req
 | `GITHUB_APP_PRIVATE_KEY` | The PEM file, or its base64 on one line. |
 | `FOGLIO_PUBLIC_URL` | Where a browser reaches this server. The default is `http://127.0.0.1:8788`. Other addresses need `https`. |
 
-For a hosted server, register the app by hand with the callback URL `<public URL>/v1/github/callback`, the setup URL `<public URL>/v1/github/setup` with **Redirect on update**, and the webhook URL `<public URL>/v1/webhooks/github`. Leave **Request user authorization during installation** off. Grant read access to pull requests and subscribe to `pull_request` and `pull_request_review`.
+For a hosted server, register the app by hand with the callback URL `<public URL>/v1/github/callback`, the setup URL `<public URL>/v1/github/setup` with **Redirect on update**, and the webhook URL `<public URL>/v1/webhooks/github`. Leave **Request user authorization during installation** off. Grant read access to pull requests and to organization members, and subscribe to `pull_request` and `pull_request_review`.
 
 | Method and path | Access | Result |
 | --- | --- | --- |
@@ -100,7 +100,7 @@ For a hosted server, register the app by hand with the callback URL `<public URL
 | `POST /v1/orgs/{org}/github/refresh` | Owners and admins | Asks GitHub what is shared now. |
 | `DELETE /v1/orgs/{org}/github/{installation}` | Owners | Disconnects an account and removes its pull requests from every team. |
 
-The browser signs in to GitHub first. If the app is already installed, the person chooses one of those accounts. Otherwise GitHub asks which repositories to share. Both end on a page that names the Foglio organization. Nothing is saved until the person chooses **Connect** there. They must be an admin of every shared repository. Otherwise anyone who can read a repository could show it to a Foglio team. GitHub sign-in tokens are used for that check and never stored.
+The browser signs in to GitHub first. If the app is already installed, the person chooses one of those accounts. Otherwise GitHub asks which repositories to share. Both end on a page that names the Foglio organization. Nothing is saved until the person chooses **Connect** there. They must own the GitHub account, or be an owner of the GitHub organization. Repositories the account shares later appear without another check, so only someone who controls the whole account may connect it. GitHub sign-in tokens are used for that check and never stored.
 
 ### Link pull requests to tasks
 

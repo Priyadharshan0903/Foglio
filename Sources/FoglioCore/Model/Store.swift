@@ -698,6 +698,8 @@ final class Store {
         saveTasks()
     }
 
+    func parent(of task: TaskItem) -> TaskItem? { task.parentID.flatMap { id in tasks.first { $0.id == id } } }
+
     func deleteTask(id: UUID) {
         tasks.removeAll { $0.id == id }
         if taskWorkspace.taskOrder != nil {
@@ -707,6 +709,8 @@ final class Store {
         for i in tasks.indices {
             if tasks[i].parentID == id { tasks[i].parentID = nil }
             tasks[i].blockedBy?.removeAll { $0 == id }
+            tasks[i].relatedTo?.removeAll { $0 == id }
+            tasks[i].duplicateOf?.removeAll { $0 == id }
         }
         saveTasks()
     }
