@@ -65,6 +65,8 @@ struct ThemedDropdown: View {
     /// Draws the value as a chip in this color.
     var tint: Color?
     var placeholder = false
+    /// Unseen until it has keyboard focus or its menu is open, so neither is ever invisible.
+    var concealed = false
     var search: String?
     var add: ((String) -> Void)?
     var multiple = false
@@ -94,6 +96,7 @@ struct ThemedDropdown: View {
             .hoverHighlight(theme, cornerRadius: Theme.Radius.control, active: !presented)
             .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(focused || presented ? theme.accentDeep : outlined || (field && !quiet) ? theme.line : .clear) }
         }.buttonStyle(.flat).focused($focused).focusEffectDisabled()
+            .opacity(concealed && !focused && !presented ? 0 : 1)
             .accessibilityLabel(title).accessibilityValue(value ?? "")
             .help(value.map { title + " · " + $0 } ?? title)
             .background(MenuAnchor(reference: anchor).accessibilityHidden(true))
