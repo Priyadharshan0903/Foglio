@@ -235,7 +235,7 @@ struct TasksView: View {
             LaneHeading(status: workflow, count: tasks.count) {
                 HStack(spacing: 0) {
                     ThemedDropdown(title: "\(workflow.label) column options", theme: theme, symbol: .ellipsis, placeholder: true,
-                                   options: columnOptions(workflow)).opacity(hoveredLane == workflow.id ? 1 : 0)
+                                   concealed: hoveredLane != workflow.id, options: columnOptions(workflow))
                     addButton(workflow)
                 }
             }

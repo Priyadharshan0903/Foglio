@@ -14,14 +14,16 @@ struct TaskCard: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.control)
         let blocked = store.tasks.contains { (task.blockedBy ?? []).contains($0.id) && !$0.done }
+        let children = store.tasks.filter { $0.parentID == task.id }
+        let subItems = (done: children.filter(\.done).count, total: children.count)
         VStack(alignment: .leading, spacing: Theme.spaced(8)) {
             TaskTitle(task: task, theme: theme, font: Theme.font(.document), lineLimit: 3, animateCompletion: animateCompletion)
             tags
             // Drops the least important facts first when a lane is narrow.
             ViewThatFits(in: .horizontal) {
-                facts(blocked: blocked, files: true, estimate: true)
-                facts(blocked: blocked, files: false, estimate: true)
-                facts(blocked: blocked, files: false, estimate: false)
+                facts(blocked: blocked, subItems: subItems, files: true, estimate: true)
+                facts(blocked: blocked, subItems: subItems, files: false, estimate: true)
+                facts(blocked: blocked, subItems: subItems, files: false, estimate: false)
             }.frame(height: Theme.scaled(24))
         }
         .padding(Theme.spaced(12)).frame(maxWidth: .infinity, alignment: .leading)
@@ -44,8 +46,8 @@ struct TaskCard: View {
         }
     }
 
-    private func facts(blocked: Bool, files showsFiles: Bool, estimate showsEstimate: Bool) -> some View {
-        let children = store.tasks.filter { $0.parentID == task.id }, files = task.attachments?.count ?? 0
+    private func facts(blocked: Bool, subItems: (done: Int, total: Int), files showsFiles: Bool, estimate showsEstimate: Bool) -> some View {
+        let files = task.attachments?.count ?? 0
         return HStack(spacing: 7) {
             TypeMark(kind: task.kind)
             Text(task.ticketID).font(Theme.font(.caption, .semibold)).monospacedDigit().strikethrough(task.done).foregroundStyle(theme.muted).fixedSize()
@@ -65,11 +67,10 @@ struct TaskCard: View {
                 GlyphIcon(.paperclip, .small).foregroundStyle(theme.muted).help(label)
                     .accessibilityElement(children: .ignore).accessibilityLabel(label)
             }
-            if !children.isEmpty {
-                let done = children.filter(\.done).count
-                HStack(spacing: 3) { GlyphIcon(.listChecks, .small); Text("\(done)/\(children.count)").font(Theme.font(.caption, .medium)).monospacedDigit() }
-                    .foregroundStyle(theme.muted).fixedSize().help("\(done) of \(children.count) sub-items done")
-                    .accessibilityElement(children: .ignore).accessibilityLabel("\(done) of \(children.count) sub-items done")
+            if subItems.total > 0 {
+                HStack(spacing: 3) { GlyphIcon(.listChecks, .small); Text("\(subItems.done)/\(subItems.total)").font(Theme.font(.caption, .medium)).monospacedDigit() }
+                    .foregroundStyle(theme.muted).fixedSize().help("\(subItems.done) of \(subItems.total) sub-items done")
+                    .accessibilityElement(children: .ignore).accessibilityLabel("\(subItems.done) of \(subItems.total) sub-items done")
             }
             if task.taskPriority != .none { PriorityMark(priority: task.taskPriority) }
             if let name = task.assignee, !name.isEmpty { AssigneeMark(name: name, size: Theme.scaled(24)) }
