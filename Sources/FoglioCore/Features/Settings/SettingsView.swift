@@ -35,9 +35,17 @@ struct SettingsView: View {
             #endif
     }
 
+    private var panes: [SettingsPane] {
+        #if FOGLIO_DEV
+        SettingsPane.allCases.filter { $0 != .account || workspaces?.signIn != nil }
+        #else
+        SettingsPane.allCases
+        #endif
+    }
+
     private var navigation: some View {
         VStack(spacing: 2) {
-            ForEach(SettingsPane.allCases) { item in SideRow(label: item.title, icon: item.symbol, active: pane == item) { pane = item } }
+            ForEach(panes) { item in SideRow(label: item.title, icon: item.symbol, active: pane == item) { pane = item } }
         }
         .padding(8).frame(width: Theme.scaled(190)).accessibilityElement(children: .contain).accessibilityLabel("Settings pages")
     }
@@ -45,6 +53,8 @@ struct SettingsView: View {
     @ViewBuilder private var page: some View {
         switch pane {
         #if FOGLIO_DEV
+        case .account:
+            if let workspaces { AccountPage(session: workspaces) }
         case .organizations:
             if let workspaces { OrganizationsPage(session: workspaces) }
         case .integrations:

@@ -104,9 +104,15 @@ func signInTests() async {
     Check.expect(relaunched.activeTeam == api.first && !relaunched.onboarding, "trying again opens the last team")
 
     let folder = session.store.root
-    session.useAnotherAccount()
+    session.store.addTask(TaskItem(label: "Sent while signing out"))
+    session.showAccount()
+    Check.expect(session.state.section == .settings && session.state.requestedSettingsPane == .account, "the workspace menu opens the account page")
+    await session.signOut()
+    let sent = try? await api.changes(team: api.first.id, after: 0)
+    Check.expect(sent?.changes.contains { $0.task?.fields.title == "Sent while signing out" } == true, "signing out sends the waiting edits first")
     Check.expect(service.signOuts == 1 && session.needsSignIn && session.onboarding && session.activeTeam == nil && session.organizations.isEmpty,
-                 "using another account closes the team")
+                 "signing out closes the team")
+    Check.expect(session.store === personal && !session.canCapture, "Personal is loaded behind Welcome")
     Check.expect(FileManager.default.fileExists(atPath: folder.path), "team files are kept, because some edits may not be sent")
     let organizations = api.organizations
     api.organizations = []
@@ -118,6 +124,18 @@ func signInTests() async {
     api.organizations = organizations
     await session.perform(.join(code: "fixture"))
     Check.expect(session.activeTeam == api.third && !session.onboarding, "joining opens the team")
+
+    let unsent = session.store
+    unsent.addTask(TaskItem(label: "Written offline"))
+    api.offline = true
+    await session.signOut()
+    Check.expect(session.needsSignIn && session.onboarding, "signing out works offline")
+    api.offline = false
+    await session.startSignIn()
+    await session.perform(.list, selecting: api.third.id)
+    Check.expect(session.store.tasks.contains { $0.label == "Written offline" }, "an edit that could not be sent is there after signing in again")
+    await session.syncTasks()
+    Check.expect(session.store.tasks.first { $0.label == "Written offline" }?.ticketID.hasSuffix("?") == false, "and is sent then")
 
     api.organizations = [organizations[0]]
     api.expired = true

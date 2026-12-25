@@ -120,10 +120,21 @@ final class WorkspaceSession {
         onboarding = false
     }
 
-    /// Team files stay on this Mac, because some edits may not have been sent yet.
-    func useAnotherAccount() {
+    func showAccount() {
+        state.search = ""
+        state.endNoteSelection()
+        state.requestedSettingsPane = .account
+        state.section = .settings
+    }
+
+    /// Sends the waiting edits first. Team files stay on this Mac, because the server
+    /// may not have answered.
+    func signOut() async {
         guard !busy else { return }
         message = nil
+        busy = true
+        await syncTasks()
+        busy = false
         if activeTeam != nil {
             activate(nil)
             guard activeTeam == nil else { return }

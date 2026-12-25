@@ -122,7 +122,7 @@ func renderSettingsPreviewsIfRequested() {
     }
     var panes = SettingsPane.allCases
     #if FOGLIO_DEV
-    panes.removeAll { $0 == .organizations || $0 == .integrations }
+    panes.removeAll { $0 == .account || $0 == .organizations || $0 == .integrations }
     #endif
     for mode in [ThemeMode.dark, .light] {
         state.themeMode = mode
@@ -183,6 +183,14 @@ private func renderSignInPreviews(state: AppState, store: Store, defaults: UserD
     }
     page("signed-in", saved: FixtureSignIn.maya) { session, _, _ in load(session) }
     page("signed-in-narrow", saved: long, width: 480) { session, _, _ in load(session) }
+    for (name, saved, width) in [("in", FixtureSignIn.maya as Account?, CGFloat(900)), ("in-narrow", long, 640), ("out", nil, 900)] {
+        let session = WorkspaceSession(state: state, personal: store, defaults: defaults, api: FixtureWorkspaceAPI(), signIn: SignIn(service: FixtureSignIn(saved: saved)))
+        for mode in [ThemeMode.dark, .light] {
+            state.themeMode = mode
+            render("account-\(name)-\(mode.rawValue)", width, AnyView(SettingsView(state: state, store: store, initialPane: .account)
+                .environment(\.theme, state.theme).environment(session)))
+        }
+    }
     page("server-down", saved: FixtureSignIn.maya) { session, _, api in api.offline = true; load(session) }
 }
 #endif
