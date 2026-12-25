@@ -31,7 +31,7 @@ struct OrganizationsPage: View {
                             Button("Create…") { show(.create) }.buttonStyle(.primaryAction).accessibilityLabel("Create organization")
                         }
                     }
-                    if let message = session.message { SettingsBlock { WorkspaceNotice(message: message) } }
+                    if let message = session.message { SettingsBlock { NoticeBar(message) } }
                 }
                 ForEach(session.organizations) { organizationCard($0) }
             }

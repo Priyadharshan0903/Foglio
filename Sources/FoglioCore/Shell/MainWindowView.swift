@@ -33,11 +33,7 @@ struct MainWindowView: View {
             VStack(spacing: 0) {
                 #if FOGLIO_DEV
                 if let workspaces, let message = workspaces.message, state.section != .settings {
-                    HStack {
-                        WorkspaceNotice(message: message)
-                        Spacer()
-                        Button("Dismiss") { workspaces.message = nil }.buttonStyle(.flat).foregroundStyle(theme.accentDeep)
-                    }.padding(10).background(theme.accentSoft)
+                    NoticeBar(message) { Button("Dismiss") { workspaces.message = nil } }.padding(.horizontal, 12).padding(.vertical, 8)
                 }
                 #endif
                 content.transition(.opacity)

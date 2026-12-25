@@ -65,15 +65,12 @@ struct NoteFolders: View {
     /// starts. Clicking elsewhere cancels, so half a name is never saved.
     private var nameField: some View {
         TextField("Folder name", text: Binding { edit?.text ?? "" } set: { edit?.text = $0 })
-            .textFieldStyle(.plain).font(Theme.font(.body)).foregroundStyle(theme.text)
-            .focused($naming)
+            .font(Theme.font(.body)).focused($naming)
             .onAppear { naming = true }
             .onSubmit(save)
             .onExitCommand { edit = nil }
             .onChange(of: naming) { _, focused in if !focused { edit = nil } }
-            .padding(.horizontal, 9).frame(height: Theme.Size.row)
-            .background(theme.field, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
-            .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(theme.accentDeep) }
+            .inputField(focused: true)
     }
 
     private func rename(_ folder: Folder) { edit = FolderEdit(folder: folder, text: folder.rawValue) }

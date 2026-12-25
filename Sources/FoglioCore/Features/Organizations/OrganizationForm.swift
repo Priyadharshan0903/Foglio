@@ -55,7 +55,7 @@ struct OrganizationForm: View {
                         .font(Theme.font(.label)).foregroundStyle(!key.isEmpty && !validKey ? theme.attention : theme.muted)
                 }
             }
-            if let message = session.message { WorkspaceNotice(message: message) }
+            if let message = session.message { NoticeBar(message) }
             HStack(spacing: 8) {
                 Spacer()
                 if session.busy { ProgressView().controlSize(.small) }
@@ -90,17 +90,6 @@ struct OrganizationForm: View {
         case .join: action = .join(code: clean(code))
         }
         Task { await session.perform(action) }
-    }
-}
-
-struct WorkspaceNotice: View {
-    let message: String
-    @Environment(\.theme) private var theme
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            GlyphIcon(.triangleAlert).foregroundStyle(theme.attention)
-            Text(message).font(Theme.font(.label)).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
-        }.accessibilityElement(children: .combine)
     }
 }
 #endif
