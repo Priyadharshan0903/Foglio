@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/database"
@@ -127,6 +128,83 @@ func TestWorkspaces(t *testing.T) {
 	}
 	if len(send("b", "GET", orgs, "", 200).Organizations) != 0 {
 		t.Fatal("revoked membership remains visible")
+	}
+}
+
+func TestGeneratedTicketKeys(t *testing.T) {
+	ctx, pool := testDatabase(t)
+	if err := database.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	mux := httpapi.New(db.New(pool).CheckSchema, slog.Default())
+	httpapi.RegisterLocalWorkspaces(mux, pool, slog.Default())
+	send := workspaceClient(t, mux)
+	key := func(r workspaceResponse) string {
+		t.Helper()
+		for _, o := range r.Organizations {
+			for _, team := range o.Teams {
+				if team.ID == r.SelectedTeamID {
+					return team.TicketKey
+				}
+			}
+		}
+		t.Fatal("the new team is missing")
+		return ""
+	}
+	first := send("a", "POST", "/v1/orgs", `{"organizationName":"Studio","teamName":"Platform"}`, 200)
+	path := "/v1/orgs/" + first.Organizations[0].ID + "/teams"
+	if got := key(first); got != "PLAT" {
+		t.Fatalf("first team got %s", got)
+	}
+	send("b", "POST", path, `{"teamName":"Platform"}`, 403)
+	for _, tc := range []struct{ body, want string }{
+		{`{"teamName":"Platform"}`, "PLAT2"},
+		{`{"teamName":"Anything","ticketKey":"plat3"}`, "PLAT3"},
+		{`{"teamName":"Platypus","ticketKey":" "}`, "PLAT4"},
+		{`{"teamName":"3D Art"}`, "DART"},
+		{`{"teamName":"Équipe"}`, "EQUI"},
+		{`{"teamName":"QA"}`, "QA"},
+		{`{"teamName":"设计"}`, "TEAM"},
+		{`{"teamName":"42"}`, "TEAM2"},
+	} {
+		if got := key(send("a", "POST", path, tc.body, 200)); got != tc.want {
+			t.Errorf("%s got %s, want %s", tc.body, got, tc.want)
+		}
+	}
+	send("a", "POST", path, `{"teamName":"Platform","ticketKey":"PLAT"}`, 409)
+	send("a", "POST", path, `{"teamName":"Platform","ticketKey":"2PLAT"}`, 400)
+
+	// Another organization starts from PLAT again.
+	if got := key(send("b", "POST", "/v1/orgs", `{"organizationName":"Other","teamName":"Platform"}`, 200)); got != "PLAT" {
+		t.Fatalf("another organization got %s", got)
+	}
+
+	// Teams created together, with and without a chosen key, never share or fail over one.
+	var wg sync.WaitGroup
+	codes := make(chan int, 20)
+	for i := range 20 {
+		body := `{"teamName":"Search"}`
+		if i == 0 {
+			body = `{"teamName":"Search","ticketKey":"SEAR9999"}`
+		}
+		wg.Go(func() {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest("POST", path, strings.NewReader(body))
+			req.Header.Set("Authorization", "Bearer "+strings.Repeat("a", 64))
+			mux.ServeHTTP(rec, req)
+			codes <- rec.Code
+		})
+	}
+	wg.Wait()
+	close(codes)
+	for code := range codes {
+		if code != 200 {
+			t.Errorf("creating teams together returned %d", code)
+		}
+	}
+	var keys int
+	if err := pool.QueryRow(ctx, "SELECT count(DISTINCT ticket_key) FROM teams WHERE name = 'Search'").Scan(&keys); err != nil || keys != 20 {
+		t.Fatalf("20 teams have %d keys: %v", keys, err)
 	}
 }
 

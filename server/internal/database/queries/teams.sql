@@ -49,6 +49,22 @@ WITH added AS (
 INSERT INTO org_member_events (org_id, actor_id, user_id, new_role)
 SELECT org_id, user_id, user_id, role FROM added;
 
+-- name: LockTicketKeys :exec
+-- Teams in one organization are created one at a time, so a chosen key is still free
+-- when the team is saved.
+SELECT pg_advisory_xact_lock(hashtextextended('ticket-keys:' || sqlc.arg(org_id)::uuid::text, 0));
+
+-- name: FreeTicketKey :one
+-- PLAT, then PLAT2, PLAT3 and so on. One more candidate than there are teams always
+-- leaves a free one.
+SELECT (sqlc.arg(base)::text || CASE WHEN n = 1 THEN '' ELSE n::text END)::text AS ticket_key
+FROM generate_series(1, (SELECT count(*) + 1 FROM teams c WHERE c.org_id = sqlc.arg(org_id))) AS n
+WHERE NOT EXISTS (
+    SELECT 1 FROM teams t WHERE t.org_id = sqlc.arg(org_id)
+      AND t.ticket_key = sqlc.arg(base)::text || CASE WHEN n = 1 THEN '' ELSE n::text END
+)
+ORDER BY n LIMIT 1;
+
 -- name: CreateTeam :one
 INSERT INTO teams (org_id, name, ticket_key)
 SELECT m.org_id, sqlc.arg(name)::text, sqlc.arg(ticket_key)::text FROM org_members m
