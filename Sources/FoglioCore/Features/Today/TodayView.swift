@@ -41,12 +41,12 @@ struct TodayView: View {
                     }
                 }
             }
+            // Calendar may have been left on other dates, or a new week has begun.
+            .task(id: hasCalendar ? CalendarSource.week(containing: context.date).start : nil) {
+                if hasCalendar, !calendar.range.contains(Date()) { await calendar.refresh() }
+            }
         }
         .background(theme.page).tint(theme.accentDeep)
-        .task(id: hasCalendar) {
-            // Calendar may have been left on another week.
-            if hasCalendar, !calendar.range.contains(Date()) { await calendar.refresh() }
-        }
     }
 
     // MARK: - Next meeting

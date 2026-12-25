@@ -20,6 +20,7 @@ MainActor.assumeIsolated { taskCompletionTests() }
 MainActor.assumeIsolated { attachmentTests() }
 sourceModeTests()
 calendarLabelTests()
+calendarPeriodTests()
 datePickerTests()
 icsTests()
 importerTests()
@@ -52,6 +53,7 @@ Task { @MainActor in
     #if FOGLIO_DEV
     await workspaceTests()
     #endif
+    await calendarReloadTests()
     await connectorIntegrationTests()
     Check.finish()
 }
