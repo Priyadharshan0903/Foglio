@@ -20,6 +20,10 @@ fi
 
 BIN="$("${SWIFT_BUILD[@]}" -c "$CONFIG" --show-bin-path)"
 
+# macOS reads this to decide whether an app gets Liquid Glass.
+SDK="$(vtool -show-build "$BIN/Foglio" | awk '$1 == "sdk" { print int($2); exit }')"
+[ "${SDK:-0}" -ge 26 ] || echo "warning: built for macOS SDK ${SDK:-unknown}, so the app has no Liquid Glass" >&2
+
 # Refresh the known contents in place. macOS can protect signed application
 # directories from removal even when their files are writable.
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

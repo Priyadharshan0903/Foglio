@@ -94,6 +94,6 @@ func renderLandingAssetsIfRequested() {
     store.addTask(editorTask)
     render("editor-dark", width: 1040, height: 740,
            content: TaskDetailEditor(task: store.tasks.first { $0.id == editorTask.id }!,
-                                     isNew: false, store: store, theme: .dark, onClose: {}, onDelete: {}))
+                                     isNew: false, store: store, theme: .dark, onClose: {}, onDelete: {}).background(Theme.dark.surface))
     print("Landing-page screenshots saved to \(path)")
 }

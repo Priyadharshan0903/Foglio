@@ -43,6 +43,7 @@ func renderPagePreviewsIfRequested() {
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.contentView = host
         host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.7)); host.layoutSubtreeIfNeeded()
+        if let distance = environment["FOGLIO_PAGE_PREVIEW_SCROLL"].flatMap(Double.init) { scroll(host, by: distance) }
         if environment["FOGLIO_PAGE_PREVIEW_LIVE"] != nil, let image = liveImage(of: window) {
             try! NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!
                 .write(to: output.appendingPathComponent(name + ".png"))
@@ -87,6 +88,12 @@ func renderPagePreviewsIfRequested() {
     page("search", .today) { state.searching = true }
     page("search-board", .tasks) { state.taskLayout = .board; state.searching = true }
     page("notes", .notes)
+    page("notes-filter", .notes) { state.search = "nothing like this" }
+    page("notes-select", .notes) { state.search = ""; state.selectingNotes = true; state.noteSelection = Set(store.notes.prefix(2).map(\.id)) }
+    state.section = .notes; state.endNoteSelection()
+    render("notes-wide", width: 1720, height: 780, MainWindowView(state: state, store: store, calendar: calendar))
+    page("notes-deleted", .notes) { state.showingDeletedNotes = true }
+    state.section = .today; state.endNoteSelection()
     page("board", .tasks) { state.taskLayout = .board }
     let sampleStore = Store(root: root.appendingPathComponent("sample")); sampleStore.load()
     try! SampleLibrary.add(to: sampleStore)
@@ -98,6 +105,13 @@ func renderPagePreviewsIfRequested() {
     }
     samplePage("sample-board")
     samplePage("sample-compact", width: 900, height: 700)
+    samplePage("sample-wide", width: 1640, height: 700)
+    if let status = sampleStore.statuses.first(where: { !$0.isBuiltIn }) {
+        render("sample-status-delete", width: 820, height: 300, HStack(alignment: .top, spacing: 0) {
+            ForEach([ThemeMode.light, .dark]) { TaskStatusDeletion(status: status, store: sampleStore, theme: $0.theme) }
+        })
+        render("sample-status-manager", width: 600, height: 620, TaskStatusManager(store: sampleStore, theme: ThemeMode.light.theme))
+    }
     for grouping in [TaskGrouping.story, .assignee] {
         state.taskGrouping = grouping
         samplePage("sample-group-\(grouping.rawValue)")
@@ -162,7 +176,30 @@ func renderPagePreviewsIfRequested() {
         try! store.setProjectLogo("Letterpress", from: file)
     }
     page("timeline", .tasks) { state.taskLayout = .timeline }
-    page("calendar", .calendar)
+    page("calendar", .calendar) { state.calendarScope = .week }
+    page("calendar-day", .calendar) { state.calendarScope = .day }
+    page("calendar-month", .calendar) { state.calendarScope = .month }
+    let guests = ["Mira Olsen", "Jonah Beck", "Priya Shah", "Tom Avery", "Lena Fox", "Sam Reed", "Ida Holm", "Noor Aziz"]
+    for (name, start, place, people) in [("call", -20, "https://meet.google.com/abc-defg-hij", guests), ("room", -300, "Meeting room 2", [])] {
+        let event = DayEvent(id: name, title: name == "call" ? "Design review of the spring collection" : "Stand-up", start: Date().addingTimeInterval(Double(start) * 60),
+                             end: Date().addingTimeInterval(Double(start + 90) * 60), location: place, organizer: people.first ?? "—", attendees: people, calendar: "Studio")
+        render("calendar-event-\(name)", width: 1000, height: 420, HStack(alignment: .top, spacing: 0) {
+            ForEach([ThemeMode.light, .dark]) { mode in
+                EventDetailSheet(event: event, mark: .violet, theme: mode.theme, actions: EventActions(open: { _ in }, takeNotes: { _ in }, addFollowUp: { _ in }))
+            }
+        })
+    }
+    for backend in CalendarBackend.allCases {
+        let suite = "FoglioSetup-\(UUID())", defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let source = CalendarSource(defaults: defaults, cacheRoot: root.appendingPathComponent(suite))
+        if backend == .file { source.backend = .file; source.chooseImport(at: feed) } else if backend == .subscription { source.backend = backend }
+        render("calendar-setup-\(backend.rawValue)", width: 1240, height: 300, HStack(spacing: 0) {
+            ForEach([ThemeMode.light, .dark]) { mode in
+                CalendarSetup(calendar: source, theme: mode.theme).padding(20).frame(height: 300, alignment: .top).background(mode.theme.page)
+            }
+        })
+    }
     if environment["FOGLIO_PAGE_PREVIEW_LIVE"] != nil && only == "menus" {
         for mode in [ThemeMode.light, .midnight] {
             let theme = mode.theme
@@ -194,13 +231,23 @@ func renderPagePreviewsIfRequested() {
 
 /// Drawn as the active window, because the system colours controls differently
 /// in inactive ones, without taking focus from other apps.
-private final class ActiveWindow: NSWindow {
+final class ActiveWindow: NSWindow {
     override var isKeyWindow: Bool { true }
     override var isMainWindow: Bool { true }
     @objc(hasKeyAppearance) func previewKeyAppearance() -> Bool { true }
     @objc(hasMainAppearance) func previewMainAppearance() -> Bool { true }
     @objc(_hasActiveAppearance) func previewActiveAppearance() -> Bool { true }
     @objc(_hasActiveControls) func previewActiveControls() -> Bool { true }
+}
+
+/// Moves every list down, to show what lies behind the page headers.
+@MainActor
+private func scroll(_ view: NSView, by distance: Double) {
+    if let scroll = view as? NSScrollView, let document = scroll.documentView {
+        let clip = scroll.contentView, end = document.frame.height - clip.bounds.height + clip.contentInsets.top
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: clip.bounds.minY + min(distance, max(0, end)))); scroll.reflectScrolledClipView(clip)
+    }
+    view.subviews.forEach { scroll($0, by: distance) }
 }
 
 /// Glass and materials are drawn by the window server, so they are missing from
@@ -252,18 +299,31 @@ private func showLive(_ window: NSWindow) {
 
 @MainActor
 enum PageFixture {
-    /// Five meetings around the current time, so a next one always exists.
+    /// Today's five meetings, so a next one always exists, and a working week
+    /// around them with two calendars and some overlaps.
     static var meetings: String {
         let stamp = DateFormatter()
         stamp.dateFormat = "yyyyMMdd'T'HHmmss"
-        let start = Calendar.current.startOfDay(for: Clock.now())
-        let rows: [(Double, Double, String)] = [(9.5, 0.5, "Stand-up"), (11, 1.5, "Design review"), (14, 1, "Supplier call"),
-                                                (22, 1, "Planning"), (23, 0.75, "Launch check")]
-        let events = rows.map { hour, length, title in
-            let begin = start.addingTimeInterval(hour * 3600)
-            return "BEGIN:VEVENT\r\nUID:\(title)\r\nDTSTART:\(stamp.string(from: begin))\r\nDTEND:\(stamp.string(from: begin.addingTimeInterval(length * 3600)))\r\nSUMMARY:\(title)\r\nLOCATION:https://meet.google.com/abc-defg-hij\r\nEND:VEVENT\r\n"
-        }
-        return "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" + events.joined() + "END:VCALENDAR\r\n"
+        let calendar = CalendarPeriod.calendar, today = calendar.startOfDay(for: Date()), monday = CalendarSource.week(containing: today).start
+        func day(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset, to: monday)! }
+        let fixed: [(Date, Double, Double, String, String)] = [
+            (today, 9.5, 0.5, "Stand-up", "Studio"), (today, 11, 1.5, "Design review", "Studio"), (today, 14, 1, "Supplier call", "Letterpress"),
+            (today, 22, 1, "Planning", "Studio"), (today, 23, 0.75, "Launch check", "Studio")]
+        let week: [(Date, Double, Double, String, String)] = [
+            (day(0), 9.5, 0.5, "Stand-up", "Studio"), (day(0), 10, 1, "Sprint planning", "Studio"), (day(0), 14, 1.5, "Paper samples", "Letterpress"),
+            (day(1), 9.5, 0.5, "Stand-up", "Studio"), (day(1), 11, 2, "Photography", "Studio"), (day(1), 12, 1, "Printer visit", "Letterpress"),
+            (day(2), 9.5, 0.5, "Stand-up", "Studio"), (day(2), 13, 1, "Homepage copy", "Studio"), (day(2), 15.5, 1, "Budget check", "Personal"),
+            (day(3), 10, 1.5, "Client presentation", "Studio"), (day(3), 15, 1, "Proof approval", "Letterpress"),
+            (day(4), 10, 1, "Catalogue review", "Studio"), (day(5), 11, 1, "Market stall", "Personal"),
+            (day(-6), 10, 1, "Kick-off", "Studio"), (day(9), 13, 1, "Returns policy", "Studio"), (day(10), 9, 1, "Delivery", "Letterpress")
+        ].filter { $0.0 != today }
+        return Dictionary(grouping: fixed + week, by: \.4).sorted { $0.key < $1.key }.map { name, rows in
+            let events = rows.map { day, hour, length, title, _ in
+                let begin = calendar.date(byAdding: .minute, value: Int(hour * 60), to: day)!
+                return "BEGIN:VEVENT\r\nUID:\(title)\r\nDTSTART:\(stamp.string(from: begin))\r\nDTEND:\(stamp.string(from: begin.addingTimeInterval(length * 3600)))\r\nSUMMARY:\(title)\r\nLOCATION:https://meet.google.com/abc-defg-hij\r\nEND:VEVENT\r\n"
+            }
+            return "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-CALNAME:\(name)\r\n" + events.joined() + "END:VCALENDAR\r\n"
+        }.joined()
     }
 
     static func fill(_ store: Store) {
@@ -312,5 +372,29 @@ enum PageFixture {
             ("Release checklist", "Freeze on Tuesday and publish on Wednesday.\n\n```swift\nlet pages = products.filter(\\.isReady)\npublish(pages)\n```", studio, nil),
             ("Launch plan", "Six product pages, one announcement and a mailing on the same day.\n\n## This week\n\n- [x] Agree the product list\n- [ ] Finish product pages\n    - [x] Copy\n    - [ ] Photography\n- [ ] Schedule the mailing\n\n## Order\n\n1. Product pages\n    1. Prices ==checked twice==\n    2. Stock levels\n2. Announcement\n    - Website\n    - Newsletter", studio, launch.label)
         ] { store.upsert(Note(title: title, body: body, folder: folder, pin: pin)) }
+        dateNotes(in: store, day: day)
+    }
+
+    /// Adds older and deleted notes. The store stamps every edit with the
+    /// present, so past dates arrive with an archive.
+    private static func dateNotes(in store: Store, day: (Int) -> Date) {
+        var archive = Exporter.archive(from: store)
+        let ages = ["Launch plan": 0, "Release checklist": 1, "Supplier call": 4, "Welcome to Foglio": 45]
+        for index in archive.notes.indices { if let age = ages[archive.notes[index].title] {
+            archive.notes[index].updatedAt = min(day(-age).addingTimeInterval(9.5 * 3600), Clock.now())
+        } }
+        let studio = Folder("Studio")
+        archive.notes += [
+            Note(title: "Photography brief", body: "Natural light, plain backgrounds, and one close view of each paper.", folder: studio, updatedAt: day(-6)),
+            Note(title: "Paper stock comparison", body: "The cotton sheet holds colour best. The recycled one ships sooner.", updatedAt: day(-16)),
+            Note(title: "Returns policy questions", body: "Who pays for the return label when an order arrives damaged?", folder: Folder("Operations"), updatedAt: day(-22))
+        ]
+        archive.folders = (archive.folders ?? []) + [Folder("Operations")]
+        archive.trash = [
+            Note(title: "Old mailing draft", body: "The first version of the spring announcement.", folder: studio, deletedAt: day(-1)),
+            Note(title: "Venue options", body: "Three rooms near the station, all free in March.", deletedAt: day(-6)),
+            Note(title: "Call with the framer", body: "Quoted per metre. Ask again in autumn.", folder: Folder("Operations"), deletedAt: day(-10))
+        ]
+        store.replaceAll(with: archive)
     }
 }

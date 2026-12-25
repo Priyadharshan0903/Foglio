@@ -122,8 +122,7 @@ struct TaskDetailEditor: View {
             }
             footer
         }
-        // Solid, because a form over a busy board is hard to read through glass.
-        .background(theme.surface).tint(theme.accentDeep)
+        .tint(theme.accentDeep)
         .environment(\.quietFields, true)
         .focusable().focused($cardFocused).focusEffectDisabled().defaultFocus($cardFocused, !isNew)
         .onChange(of: closeRequests) { _, _ in if !confirmingClose && !datePickerPresented { requestClose() } }

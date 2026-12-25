@@ -1,5 +1,17 @@
 import SwiftUI
 
+enum BoardLayout {
+    /// Lanes that fit share the width with the add button, so it never makes the
+    /// board scroll. With more lanes than fit, the view ends on a whole lane.
+    static func laneWidth(in width: CGFloat, lanes: Int, gap: CGFloat) -> CGFloat {
+        let least = Theme.scaled(236), count = CGFloat(lanes)
+        guard lanes > 0 else { return least }
+        if width >= count * (least + gap) + Theme.Size.control { return floor((width - gap * count - Theme.Size.control) / count) }
+        let fitting = max(1, floor((width + gap) / (least + gap)))
+        return max(least, (width - gap * (fitting - 1)) / fitting)
+    }
+}
+
 /// Lanes for each status. Grouping splits them into rows that share the lane
 /// names and scroll together.
 struct TaskBoard<Menu: View>: View {
@@ -28,17 +40,15 @@ struct TaskBoard<Menu: View>: View {
 
     var body: some View {
         GeometryReader { geometry in
-            // Start and end on whole columns even when extra statuses need scrolling.
-            let least = Theme.scaled(236), available = geometry.size.width - 2 * Theme.Size.gutter
-            let count = max(1, min(CGFloat(store.statuses.count), floor((available + gap) / (least + gap))))
-            let width = max(least, (available - gap * (count - 1)) / count), height = max(180, geometry.size.height - 28)
+            let width = BoardLayout.laneWidth(in: geometry.size.width - 2 * Theme.Size.gutter, lanes: store.statuses.count, gap: gap)
+            let height = max(180, geometry.size.height - 16)
             ScrollView(.horizontal) {
                 Group {
                     if state.taskGrouping == .none { lanes(width: width, height: height) } else { rows(width: width, height: height + 16) }
                 }
-                .padding(.top, 12).padding(.horizontal, Theme.Size.gutter)
+                .padding(.horizontal, Theme.Size.gutter)
                 .background(TaskDragAutoScroll(isDragging: draggedID != nil, axis: .horizontal).allowsHitTesting(false).accessibilityHidden(true))
-            }
+            }.scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         }
     }
 

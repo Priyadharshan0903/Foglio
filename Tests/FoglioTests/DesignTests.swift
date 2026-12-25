@@ -78,11 +78,34 @@ func themeTests() {
         Check.equal(Typo.sansNSFont(13).familyName, "Helvetica Neue", "the note font does not change the app")
         Check.expect(AppState(defaults: defaults).appearance == state.appearance, "the look is kept after a restart")
 
+        var measure = Appearance()
+        Check.equal(measure.noteInset(in: 600), 24, "a narrow note uses the space it has")
+        Check.equal(measure.noteInset(in: 1120), 200, "a wide page keeps the text centered")
+        measure.textScale = 1.25
+        Check.equal(measure.noteInset(in: 1120), 110, "larger text gets a wider column")
+        measure.noteWidth = Appearance.noteWidths.upperBound
+        Check.equal(measure.noteInset(in: 3000), 24, "full width has no limit")
+        Check.expect(measure.withStandardText.noteWidth == 720 && measure.withStandardStyle.noteWidth == 1000, "the text width is restored with the text")
+
         state.appearance.interfaceFont = .init(family: "A font that is not installed")
         Check.equal(Typo.sansNSFont(13).familyName, NSFont.systemFont(ofSize: 13).familyName, "a missing font falls back to the system font")
         defaults.set(Data(#"{"textScale": 9, "noteSize": "large", "codeFont": "system-mono", "future": 1}"#.utf8), forKey: "appearance")
         let damaged = AppState(defaults: defaults).appearance
         Check.expect(damaged.textScale == 1.3 && damaged.noteSize == 14 && damaged.codeFont == .systemMono, "values out of range or unreadable do not break the look")
+        let older = try! JSONDecoder().decode(Appearance.self, from: Data(#"{"transparency":true}"#.utf8))
+        Check.equal(older.glassClarity, 0.5, "looks saved before the glass setting keep the default glass")
+        var clear = Appearance(); clear.glassClarity = 1
+        var frosted = Appearance(); frosted.glassClarity = 0
+        Appearance.current = clear; let clearPanel = Glass.Film.panel.opacity, clearAccent = Glass.Film.accent.opacity
+        Appearance.current = frosted; let frostedPanel = Glass.Film.panel.opacity
+        var solid = Appearance(); solid.transparency = false
+        Appearance.current = solid
+        Check.equal(Glass.Film.panel.opacity, 1, "without transparency every surface is solid")
+        Appearance.current = Appearance()
+        if Glass.available {
+            Check.expect(clearPanel < frostedPanel && clearPanel > 0 && frostedPanel < 1, "clear glass shows more than frosted glass")
+            Check.expect(clearAccent > 0.8, "an accent button keeps its color, so its label stays readable")
+        }
 
         let source = "# Title\n- One **bold** `code`\n    - Two\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n```\nlet a = 1\n```"
         Appearance.current = Appearance()
@@ -230,7 +253,7 @@ func themeSurfaceTests() {
         ("COMPLETED TODAY", \.ok, \.surface),
         // TasksView.swift:551 — the tick inside a checked box
         ("a task's tick", \.bg, \.ok),
-        // TrashView.swift:92
+        // TaskStatusManager.swift
         ("warning ink", \.clay, \.surface),
         // NotesView.swift:502
         ("the notes selection tick", \.surface, \.accentDeep),
