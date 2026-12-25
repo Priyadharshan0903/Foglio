@@ -73,7 +73,7 @@ struct EventDetailSheet: View {
             Spacer(minLength: 8)
 
             Button(action: onClose) {
-                LucideIcon(.x)
+                GlyphIcon(.x)
                     .foregroundStyle(theme.muted)
                     .iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small)
             }

@@ -61,7 +61,7 @@ struct SettingsView: View {
                 let selected = pane == item
                 Button { pane = item } label: {
                     HStack(spacing: 10) {
-                        LucideIcon(item.symbol).frame(width: Theme.scaled(18))
+                        GlyphIcon(item.symbol).frame(width: Theme.scaled(18))
                         Text(item.title).font(Theme.font(.label, selected ? .semibold : .regular))
                         Spacer(minLength: 0)
                     }.foregroundStyle(selected ? theme.accentDeep : theme.muted)
@@ -74,7 +74,7 @@ struct SettingsView: View {
             }
             Spacer()
             HStack(spacing: 8) {
-                LucideIcon(.circleCheck).foregroundStyle(theme.accentDeep)
+                GlyphIcon(.circleCheck).foregroundStyle(theme.accentDeep)
                 Text("Preferences save automatically").font(Theme.font(.micro)).foregroundStyle(theme.muted)
             }.padding(12).padding(.bottom, 10)
         }.padding(.horizontal, 12).frame(width: Theme.scaled(208)).frame(maxHeight: .infinity)
@@ -126,7 +126,7 @@ struct SettingsView: View {
         return Button { state.accent = accent; state.appearance.customAccent = nil } label: {
             Circle().fill(palette.accent).frame(width: 24, height: 24)
                 .overlay {
-                    if selected { LucideIcon(.check, .small).foregroundStyle(palette.onAccent) }
+                    if selected { GlyphIcon(.check, .small).foregroundStyle(palette.onAccent) }
                 }
                 .padding(4).overlay { Circle().strokeBorder(selected ? palette.accentDeep : .clear, lineWidth: 1.5) }
                 .contentShape(Circle())
@@ -159,7 +159,7 @@ struct SettingsView: View {
                 HStack {
                     Text(mode.label).font(Theme.font(.caption, selected ? .semibold : .regular)).lineLimit(1)
                     Spacer(minLength: 2)
-                    LucideIcon(.circleCheck).foregroundStyle(theme.accentDeep)
+                    GlyphIcon(.circleCheck).foregroundStyle(theme.accentDeep)
                         .opacity(selected ? 1 : 0)
                 }.foregroundStyle(theme.text)
             }.padding(9).background(selected ? theme.accentSoft.opacity(0.6) : theme.field)
@@ -343,7 +343,7 @@ struct SettingsView: View {
     }
 
     private var separator: some View { Rectangle().fill(theme.lineSoft).frame(height: 1) }
-    private func actionButton(_ title: String, symbol: Lucide, primary: Bool = false, action: @escaping () -> Void) -> some View {
+    private func actionButton(_ title: String, symbol: Glyph, primary: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) { Label(title, icon: symbol).font(Theme.font(.label, .medium))
                 .foregroundStyle(primary ? theme.onAccent : theme.text)
                 .padding(.horizontal, 12).padding(.vertical, 8).background(primary ? theme.accent : theme.field)

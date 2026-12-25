@@ -138,9 +138,9 @@ struct CalendarView: View {
         if calendar.backend == .file, let age = calendar.snapshotAge, !calendar.needsSetup { snapshotChip(age: age) }
     }
 
-    private func stepButton(_ icon: Lucide, help: String, action: @escaping () -> Void) -> some View {
+    private func stepButton(_ icon: Glyph, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            LucideIcon(icon)
+            GlyphIcon(icon)
                 .foregroundStyle(theme.muted)
                 .iconButtonFrame()
                 .hoverHighlight(theme, cornerRadius: Theme.Radius.small)

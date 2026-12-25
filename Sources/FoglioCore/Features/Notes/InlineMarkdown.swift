@@ -22,7 +22,7 @@ enum InlineFormat: String, CaseIterable {
         case .code: "⌘E"
         }
     }
-    var symbol: Lucide {
+    var symbol: Glyph {
         switch self {
         case .bold: .bold
         case .italic: .italic

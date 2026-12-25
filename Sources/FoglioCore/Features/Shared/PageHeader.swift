@@ -32,7 +32,7 @@ struct SidebarToggle: View {
     @Environment(\.sidebarVisible) private var visible
     var body: some View {
         Button { Motion.perform { visible.wrappedValue.toggle() } } label: {
-            LucideIcon(.panelLeft).foregroundStyle(theme.muted)
+            GlyphIcon(.panelLeft).foregroundStyle(theme.muted)
                 .iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.control)
         }
         .buttonStyle(.flat).help(visible.wrappedValue ? "Hide sidebar (⌃⌘S)" : "Show sidebar (⌃⌘S)")
@@ -60,13 +60,13 @@ struct PageFilterField: View {
 
     var body: some View {
         HStack(spacing: 7) {
-            LucideIcon(.listFilter).foregroundStyle(theme.muted).accessibilityHidden(true)
+            GlyphIcon(.listFilter).foregroundStyle(theme.muted).accessibilityHidden(true)
             TextField(placeholder, text: $state.search, prompt: Text(placeholder).foregroundStyle(theme.muted)).textFieldStyle(.plain)
                 .font(Theme.font(.label)).foregroundStyle(theme.text).focused($focused).onSubmit { focused = false }
             // Without this a filter can be left applied with no obvious way back.
             if !state.search.isEmpty {
                 Button { state.search = ""; focused = false } label: {
-                    LucideIcon(.x, .small).foregroundStyle(theme.muted).frame(width: 16, height: 16)
+                    GlyphIcon(.x, .small).foregroundStyle(theme.muted).frame(width: 16, height: 16)
                 }.buttonStyle(.flat).help("Clear filter (Esc)").accessibilityLabel("Clear filter")
             }
         }
@@ -82,7 +82,7 @@ struct PageFilterField: View {
 /// Text tabs for switching between views of the same page.
 struct PageTabs<Value: Hashable>: View {
     @Binding var selection: Value
-    let tabs: [(value: Value, label: String, symbol: Lucide?, count: Int?)]
+    let tabs: [(value: Value, label: String, symbol: Glyph?, count: Int?)]
     @Environment(\.theme) private var theme
     @FocusState private var focused: Value?
     @Namespace private var namespace
@@ -93,7 +93,7 @@ struct PageTabs<Value: Hashable>: View {
                 let active = tab.value == selection
                 Button { selection = tab.value } label: {
                     HStack(spacing: 6) {
-                        if let symbol = tab.symbol { LucideIcon(symbol) }
+                        if let symbol = tab.symbol { GlyphIcon(symbol) }
                         Text(tab.label).font(Theme.font(.label, .medium)).fixedSize()
                         if let count = tab.count { Text("\(count)").font(Theme.font(.caption)).monospacedDigit().foregroundStyle(theme.muted) }
                     }

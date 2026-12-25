@@ -11,7 +11,7 @@ func designTokenTests() {
 
     MainActor.assumeIsolated {
         Check.suite("Icons") {
-            for icon in Lucide.allCases {
+            for icon in Glyph.allCases {
                 let image = icon.image(.large)
                 Check.expect(image.isValid && image.isTemplate && image.size.width == Theme.IconSize.large.rawValue, "\(icon.rawValue) is bundled")
             }

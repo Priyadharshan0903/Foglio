@@ -200,9 +200,9 @@ struct RichEditorToolbar: View {
         controller.link(label: linkLabel, url: linkURL)
         controller.linkRequested = false
     }
-    private func tool(_ symbol: Lucide, help: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
+    private func tool(_ symbol: Glyph, help: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            LucideIcon(symbol)
+            GlyphIcon(symbol)
                 .foregroundStyle(enabled ? theme.text : theme.muted.opacity(0.5))
                 .iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small, active: enabled)
         }.buttonStyle(.flat).help(help).accessibilityLabel(help).disabled(!enabled)
@@ -217,7 +217,7 @@ struct InlineFormatBar: View {
             ForEach(InlineFormat.allCases, id: \.self) { format in
                 let active = controller.selectedFormats.contains(format)
                 Button { controller.toggle(format) } label: {
-                    LucideIcon(format.symbol)
+                    GlyphIcon(format.symbol)
                         .foregroundStyle(active ? theme.accentDeep : theme.text)
                         .iconButtonFrame().background(active ? theme.accentSoft : .clear)
                         .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small)).hoverHighlight(theme, cornerRadius: Theme.Radius.small, active: !active)
@@ -225,7 +225,7 @@ struct InlineFormatBar: View {
                     .accessibilityAddTraits(active ? .isSelected : [])
             }
             Button { controller.linkRequested = true } label: {
-                LucideIcon(.link).foregroundStyle(theme.text)
+                GlyphIcon(.link).foregroundStyle(theme.text)
                     .iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small)
             }.buttonStyle(.flat).help("Link (⌘K)").accessibilityLabel("Insert link")
         }
@@ -250,7 +250,7 @@ private extension EditorCommand {
     }
 
     func option(selected: Bool = false, action: @escaping () -> Void) -> DropdownOption {
-        let symbol: Lucide
+        let symbol: Glyph
         var hint: String?
         switch self {
         case .body: symbol = .alignLeft; hint = "⌥⌘0"

@@ -38,7 +38,7 @@ struct Sidebar: View {
             ForEach(Section.primaryItems(teamActive: teamActive)) { item in
                 row(item.label, count: item == .tasks ? openTasks.count : 0,
                     active: state.section == item && (item != .tasks || state.taskProject == nil),
-                    action: { open(item) }) { LucideIcon(item.icon) }
+                    action: { open(item) }) { GlyphIcon(item.icon) }
             }
             if projects.isEmpty { Spacer(minLength: 0) } else {
                 Text("Projects").font(Theme.font(.caption, .medium)).foregroundStyle(theme.muted)
@@ -65,7 +65,7 @@ struct Sidebar: View {
             }
             #endif
             row(Section.settings.label, active: state.section == .settings, action: { open(.settings) }) {
-                LucideIcon(Section.settings.icon)
+                GlyphIcon(Section.settings.icon)
             }
         }
         .environment(\.theme, theme)

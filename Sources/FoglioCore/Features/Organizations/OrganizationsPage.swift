@@ -26,7 +26,7 @@ struct OrganizationsPage: View {
                         WorkspaceConnection(session: session)
                         Text("· Local server").font(Theme.font(.label)).foregroundStyle(theme.muted)
                         Button { session.message = nil; Task { await session.refresh() } } label: {
-                            LucideIcon(.rotateCw).frame(width: 24, height: 24).hoverHighlight(theme)
+                            GlyphIcon(.rotateCw).frame(width: 24, height: 24).hoverHighlight(theme)
                         }.buttonStyle(.flat).foregroundStyle(theme.accentDeep).modifier(SettingsFocus(theme: theme))
                             .accessibilityLabel("Refresh memberships").help("Refresh memberships").disabled(session.refreshing)
                     }

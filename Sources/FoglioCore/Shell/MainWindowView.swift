@@ -105,7 +105,7 @@ struct MainWindowView: View {
         HStack(spacing: 14) {
             Text("Deleted “\(task.label)”").foregroundStyle(theme.text).lineLimit(1).frame(maxWidth: 320, alignment: .leading)
             Button("Undo") { store.addTask(task); state.deletedTask = nil }.foregroundStyle(theme.accentDeep)
-            Button { state.deletedTask = nil } label: { LucideIcon(.x, .small) }
+            Button { state.deletedTask = nil } label: { GlyphIcon(.x, .small) }
                 .foregroundStyle(theme.muted).help("Dismiss").accessibilityLabel("Dismiss")
         }
         .buttonStyle(.flat).font(Theme.font(.body, .medium)).padding(.horizontal, 16).frame(height: 40)

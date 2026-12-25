@@ -75,7 +75,7 @@ private struct SearchPanel: View {
     /// hard to read.
     private var field: some View {
         HStack(spacing: 10) {
-            LucideIcon(.search).foregroundStyle(theme.muted)
+            GlyphIcon(.search).foregroundStyle(theme.muted)
             TextField("Search", text: $query, prompt: Text(verbatim: "")).textFieldStyle(.plain).focused($focused)
                 .background(alignment: .leading) {
                     if query.isEmpty {
@@ -119,7 +119,7 @@ private struct SearchPanel: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 switch result.mark {
-                case .symbol(let name): LucideIcon(name).foregroundStyle(theme.muted).frame(width: 16)
+                case .symbol(let name): GlyphIcon(name).foregroundStyle(theme.muted).frame(width: 16)
                 case .status(let status): StatusMark(status: status)
                 }
                 Text(result.title).font(Theme.font(.body)).foregroundStyle(theme.text).lineLimit(1)

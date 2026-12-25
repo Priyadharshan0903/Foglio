@@ -121,7 +121,7 @@ struct TaskDetailEditor: View {
     private var header: some View {
         HStack(spacing: 10) {
             if !project.isEmpty { ProjectMark(name: project, store: store); Text(project).lineLimit(1) } else { Text(lane.label).lineLimit(1) }
-            LucideIcon(.chevronRight, .small).accessibilityHidden(true)
+            GlyphIcon(.chevronRight, .small).accessibilityHidden(true)
             TypeMark(type: type)
             if isNew { Text("New \(type.rawValue)").foregroundStyle(theme.text) }
             else {
@@ -130,7 +130,7 @@ struct TaskDetailEditor: View {
                 } label: {
                     HStack(spacing: 6) {
                         Text(task.ticketID).monospacedDigit().foregroundStyle(theme.text)
-                        LucideIcon(.copy, .small)
+                        GlyphIcon(.copy, .small)
                     }.padding(.horizontal, 6).frame(height: Theme.Size.control).hoverHighlight(theme, cornerRadius: Theme.Radius.small)
                 }.buttonStyle(.flat).help("Copy ticket ID").accessibilityLabel("Copy ticket ID \(task.ticketID)")
             }
@@ -139,7 +139,7 @@ struct TaskDetailEditor: View {
                 DropdownOption("Close on outside click", selected: closeOnOutsideClick) { closeOnOutsideClick.toggle() }
             ])
             Button(action: requestClose) {
-                LucideIcon(.x).foregroundStyle(theme.muted)
+                GlyphIcon(.x).foregroundStyle(theme.muted)
                     .iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small)
             }.buttonStyle(.flat).help("Close").accessibilityLabel("Close task editor")
         }.font(Theme.font(.label)).foregroundStyle(theme.muted).padding(.leading, 28).padding(.trailing, 12).frame(height: Theme.Size.bar)
@@ -212,7 +212,7 @@ struct TaskDetailEditor: View {
         n == 0 ? "No estimate" : (n == 1 ? "1 point" : "\(n) points")
     }
 
-    private func suggestions(_ title: String, symbol: Lucide, placeholder: String, selection: Binding<String>,
+    private func suggestions(_ title: String, symbol: Glyph, placeholder: String, selection: Binding<String>,
                              values: [String], image: @escaping (String) -> NSImage? = { _ in nil }) -> some View {
         let all = Set(values + [selection.wrappedValue]).filter { !$0.isEmpty }.sorted()
         let empty = selection.wrappedValue.isEmpty
@@ -280,7 +280,7 @@ struct TaskDetailEditor: View {
                 }.frame(height: CGFloat(min(5, children.count)) * Theme.Size.row)
                 if takesSubtasks {
                     HStack(spacing: 2) {
-                        LucideIcon(.plus).foregroundStyle(theme.muted).iconButtonFrame()
+                        GlyphIcon(.plus).foregroundStyle(theme.muted).iconButtonFrame()
                         TextField("Add a subtask", text: $newSubtask).textFieldStyle(.plain).font(Theme.font(.body))
                             .foregroundStyle(theme.text).onSubmit { addSubtask() }
                     }.frame(height: Theme.Size.row)
@@ -334,7 +334,7 @@ struct TaskDetailEditor: View {
         HStack(spacing: 12) {
             if !isNew {
                 Button(action: onDelete) {
-                    LucideIcon(.trash).foregroundStyle(theme.clay).iconButtonFrame().hoverHighlight(theme)
+                    GlyphIcon(.trash).foregroundStyle(theme.clay).iconButtonFrame().hoverHighlight(theme)
                 }.buttonStyle(.flat).help("Delete task").accessibilityLabel("Delete task")
             }
             if let saveError { Text(saveError).font(Theme.font(.caption)).foregroundStyle(theme.clay).lineLimit(2) }

@@ -1,105 +1,108 @@
 import AppKit
 import SwiftUI
 
-/// Every icon in the app, from Lucide 1.96.0 (https://lucide.dev, ISC licence in
-/// `Resources/Lucide`). Raw values are Lucide's file names.
-enum Lucide: String, CaseIterable {
-    case alignLeft = "align-left"
-    case arrowDown = "arrow-down"
-    case arrowLeft = "arrow-left"
-    case arrowRight = "arrow-right"
-    case arrowUp = "arrow-up"
+/// Every icon in the app, from the free Hugeicons 4.5.1 set
+/// (https://hugeicons.com, MIT licence in `Resources/Hugeicons`). Raw values are
+/// the file names.
+enum Glyph: String, CaseIterable {
+    case alignLeft = "text-align-left"
+    case arrowDown = "arrow-down-02"
+    case arrowLeft = "arrow-left-02"
+    case arrowRight = "arrow-right-02"
+    case arrowUp = "arrow-up-02"
     case arrowUpDown = "arrow-up-down"
-    case ban
-    case bold
-    case bookmark
-    case building = "building-2"
-    case calendar
-    case chart = "chart-no-axes-column-increasing"
-    case check
-    case chevronDown = "chevron-down"
-    case chevronLeft = "chevron-left"
-    case chevronRight = "chevron-right"
-    case chevronsUp = "chevrons-up"
-    case chevronsUpDown = "chevrons-up-down"
-    case chevronUp = "chevron-up"
+    case ban = "unavailable"
+    case bold = "text-bold"
+    case bookmark = "bookmark-01"
+    case building = "building-03"
+    case calendar = "calendar-04"
+    case chart = "signal-full-02"
+    case check = "tick-02"
+    case chevronDown = "arrow-down-01"
+    case chevronLeft = "arrow-left-01"
+    case chevronRight = "arrow-right-01"
+    case chevronsUp = "arrow-up-double"
+    case chevronsUpDown = "unfold-more"
+    case chevronUp = "arrow-up-01"
     case circle
-    case circleAlert = "circle-alert"
-    case circleCheck = "circle-check"
-    case circleDashed = "circle-dashed"
-    case circleDot = "circle-dot"
-    case circlePlus = "circle-plus"
-    case code
-    case columns = "columns-3"
+    case circleAlert = "alert-circle"
+    case circleCheck = "checkmark-circle-02"
+    case circleDashed = "dashed-line-circle"
+    case circleDot = "radio-button"
+    case circlePlus = "plus-sign-circle"
+    case clock = "clock-01"
+    case code = "source-code"
+    case columns = "kanban"
     case command
-    case copy
+    case copy = "copy-01"
     case cornerDownRight = "corner-down-right"
     case cornerUpLeft = "corner-up-left"
-    case download
-    case ellipsis
+    case download = "download-01"
+    case ellipsis = "more-horizontal"
     case enter = "corner-down-left"
     case equal
-    case fileText = "file-text"
-    case files
-    case folder
+    case files = "files-01"
+    case fileText = "file-02"
+    case folder = "folder-01"
     case gantt = "chart-gantt"
     case hardDrive = "hard-drive"
     case heading
     case highlighter
-    case italic
+    case italic = "text-italic"
     case keyboard
-    case layers
-    case link
-    case list
-    case listChecks = "list-checks"
-    case listFilter = "list-filter"
-    case listIndentDecrease = "list-indent-decrease"
-    case listIndentIncrease = "list-indent-increase"
-    case listOrdered = "list-ordered"
-    case listTodo = "list-todo"
-    case lock
-    case minus
+    case layers = "layers-01"
+    case link = "link-04"
+    case list = "left-to-right-list-bullet"
+    case listChecks = "check-list"
+    case listFilter = "filter-horizontal"
+    case listIndentDecrease = "text-indent-less"
+    case listIndentIncrease = "text-indent-more"
+    case listOrdered = "left-to-right-list-number"
+    case listTodo = "task-daily-01"
+    case loading = "loading-03"
+    case lock = "square-lock-02"
+    case minus = "minus-sign"
     case option
-    case palette
-    case panelLeft = "panel-left"
-    case paperclip
-    case pencil
+    case palette = "paint-board"
+    case panelLeft = "sidebar-left"
+    case paperclip = "attachment-01"
+    case pencil = "pencil-edit-01"
     case pin
-    case plus
-    case quote = "text-quote"
-    case redo = "redo-2"
-    case removeFormatting = "remove-formatting"
-    case rotateCw = "rotate-cw"
-    case search
-    case settings
-    case shapes
-    case shift = "arrow-big-up"
+    case plus = "plus-sign"
+    case quote = "quote-down"
+    case redo = "arrow-turn-forward"
+    case removeFormatting = "text-clear"
+    case rotateCw = "refresh-01"
+    case search = "search-01"
+    case settings = "settings-01"
+    case shapes = "geometric-shapes-01"
+    case shift = "arrow-up-big"
     case smile
-    case squarePen = "square-pen"
-    case stickyNote = "sticky-note"
-    case strikethrough
-    case sun
+    case squarePen = "pencil-edit-02"
+    case stickyNote = "sticky-note-02"
+    case strikethrough = "text-strikethrough"
+    case sun = "sun-03"
     case table
-    case tag
-    case terminal
-    case trash = "trash-2"
-    case triangleAlert = "triangle-alert"
-    case type
-    case underline
-    case undo = "undo-2"
-    case upload
+    case tag = "tag-01"
+    case terminal = "computer-terminal-01"
+    case trash = "delete-02"
+    case triangleAlert = "alert-02"
+    case type = "text-font"
+    case underline = "text-underline"
+    case undo = "arrow-turn-backward"
+    case upload = "upload-01"
     case user
-    case users
-    case video
-    case waypoints
-    case x
+    case users = "user-multiple"
+    case video = "video-01"
+    case waypoints = "share-08"
+    case x = "cancel-01"
 
     @MainActor private static var cache: [String: NSImage] = [:]
 
     /// A template image at its final size, so native menus can use it too. The
     /// file is a vector, so it stays sharp at any size.
     /// The Control key is drawn as a plain upward chevron.
-    static let control = Lucide.chevronUp
+    static let control = Glyph.chevronUp
 
     @MainActor func image(_ size: Theme.IconSize = .regular) -> NSImage {
         let points = size.points, key = "\(rawValue) \(points)"
@@ -113,10 +116,10 @@ enum Lucide: String, CaseIterable {
 }
 
 /// Decorative by default: the control or text around it carries the meaning.
-struct LucideIcon: View {
-    let icon: Lucide
+struct GlyphIcon: View {
+    let icon: Glyph
     var size: Theme.IconSize
-    init(_ icon: Lucide, _ size: Theme.IconSize = .regular) { self.icon = icon; self.size = size }
+    init(_ icon: Glyph, _ size: Theme.IconSize = .regular) { self.icon = icon; self.size = size }
 
     var body: some View {
         Image(nsImage: icon.image(size)).accessibilityHidden(true)
@@ -125,17 +128,17 @@ struct LucideIcon: View {
     }
 }
 
-extension Label where Title == Text, Icon == LucideIcon {
-    init(_ title: String, icon: Lucide) { self.init { Text(title) } icon: { LucideIcon(icon) } }
+extension Label where Title == Text, Icon == GlyphIcon {
+    init(_ title: String, icon: Glyph) { self.init { Text(title) } icon: { GlyphIcon(icon) } }
 }
 
 /// A key combination such as "⇧⌘N", with the modifier keys drawn as icons.
 struct ShortcutLabel: View {
-    private enum Part { case icon(Lucide), text(String) }
+    private enum Part { case icon(Glyph), text(String) }
     private let parts: [Part]
     private let spoken: String
 
-    private static let keys: [Character: (icon: Lucide, name: String)] = [
+    private static let keys: [Character: (icon: Glyph, name: String)] = [
         "⌘": (.command, "Command"), "⇧": (.shift, "Shift"), "⌃": (.control, "Control"), "⌥": (.option, "Option"), "↩": (.enter, "Return"),
         "↑": (.arrowUp, "Up Arrow"), "↓": (.arrowDown, "Down Arrow"), "←": (.arrowLeft, "Left Arrow"), "→": (.arrowRight, "Right Arrow")
     ]
@@ -160,7 +163,7 @@ struct ShortcutLabel: View {
         HStack(spacing: 2) {
             ForEach(parts.indices, id: \.self) { index in
                 switch parts[index] {
-                case .icon(let icon): LucideIcon(icon, .small)
+                case .icon(let icon): GlyphIcon(icon, .small)
                 case .text(let text): Text(text)
                 }
             }
