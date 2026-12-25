@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
 	"github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
@@ -41,6 +42,9 @@ type fakeGitHub struct {
 	refuses   bool
 	pulls     []object
 	reviews   map[string][]object
+	lists     int
+	busy      bool
+	asked     int
 	suspended bool
 	gone      bool
 	down      bool
@@ -150,7 +154,19 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(object{"state": f.state, "role": f.role})
+	case f.busy && strings.HasSuffix(path, "/pulls"):
+		id, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(path, "/repos/studio/repo"), "/pulls"))
+		out := []object{}
+		for i := range 100 {
+			out = append(out, object{"number": i + 1, "title": "PLAT-1", "state": "open", "updated_at": "2026-01-01T09:00:00Z",
+				"base": object{"repo": object{"id": id, "full_name": fmt.Sprintf("studio/repo%d", id)}}})
+		}
+		reply(out)
+	case f.busy && strings.HasSuffix(path, "/reviews"):
+		f.asked++
+		reply([]object{})
 	case path == "/repos/studio/repo7/pulls" && auth == "Bearer installation-token" && r.URL.Query().Get("state") == "all":
+		f.lists++
 		reply(f.pulls)
 	case strings.HasSuffix(path, "/reviews") && auth == "Bearer installation-token":
 		if f.reviews[path] == nil {
@@ -517,18 +533,18 @@ func TestImportPullRequests(t *testing.T) {
 	if got := links(); got != "1:1:open:approved 3:2:open:none" {
 		t.Fatalf("imported %q", got)
 	}
-	// A failed import still connects, and connecting again picks up what was missed.
+	// Without its reviews a pull request is still saved, and connecting again picks up what was missed.
 	g.send(t, "a", "DELETE", g.path+"/repositories/7", "", 204)
 	g.github.set(func(f *fakeGitHub) {
 		f.pulls = append(f.pulls, pull(4, "PLAT-2 late", "open", "04", nil))
 	})
 	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
-	if got := links(); got != "1:1:open:approved 3:2:open:none" {
+	if got := links(); got != "1:1:open:approved 2:4:open:none 3:2:open:none" {
 		t.Fatalf("after a failed import: %q", got)
 	}
-	g.github.set(func(f *fakeGitHub) { f.reviews[reviews(4)] = []object{} })
+	g.github.set(func(f *fakeGitHub) { f.reviews[reviews(4)] = []object{review(41, 1, "APPROVED", "05")} })
 	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
-	if got := links(); got != "1:1:open:approved 2:4:open:none 3:2:open:none" {
+	if got := links(); got != "1:1:open:approved 2:4:open:approved 3:2:open:none" {
 		t.Fatalf("after connecting again: %q", got)
 	}
 	// GitHub's answer has the current name, even when the saved one is old.
@@ -541,7 +557,7 @@ func TestImportPullRequests(t *testing.T) {
 	other["base"] = object{"repo": object{"id": 9, "full_name": "studio/repo7"}}
 	g.github.set(func(f *fakeGitHub) { f.pulls, f.reviews[reviews(9)] = []object{other}, []object{} })
 	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
-	if got := links(); got != "1:1:open:approved 2:4:open:none 3:2:open:none" {
+	if got := links(); got != "1:1:open:approved 2:4:open:approved 3:2:open:none" {
 		t.Fatalf("another repository's pull requests were imported: %q", got)
 	}
 }
@@ -643,5 +659,151 @@ func TestConnectInstalledApp(t *testing.T) {
 	rec = g.browse("GET", "/v1/github/callback?code=good&state="+g.begin(t, "a", g.org), nil)
 	if rec.Code != 303 || !strings.Contains(rec.Header().Get("Location"), "/installations/new?") {
 		t.Fatalf("no account left returned %d", rec.Code)
+	}
+}
+
+func TestCatchUp(t *testing.T) {
+	g := newGitHubTeam(t)
+	g.connect(t, "a", g.org)
+	for i := 1; i <= 3; i++ {
+		g.send(t, "a", "POST", g.path+"/tasks", newTask(i, ""), 200)
+	}
+	at := func(ago time.Duration) string { return time.Now().Add(-ago).UTC().Format(time.RFC3339) }
+	pull := func(number int, title, state string, ago time.Duration) object {
+		return object{"number": number, "title": title, "html_url": fmt.Sprintf("https://github.com/studio/repo7/pull/%d", number),
+			"state": state, "updated_at": at(ago), "head": object{"ref": "work"}, "base": object{"repo": object{"id": 7, "full_name": "studio/repo7"}}}
+	}
+	reviews := func(n int) string { return fmt.Sprintf("/repos/studio/repo7/pulls/%d/reviews", n) }
+	set := func(list ...object) {
+		g.github.set(func(f *fakeGitHub) {
+			f.pulls, f.reviews = list, map[string][]object{reviews(1): {}, reviews(2): {}}
+		})
+	}
+	cursor := 0.0
+	// run catches up as if the last round was long ago, and returns the changed tasks.
+	run := func() string {
+		t.Helper()
+		if _, err := g.pool.Exec(g.ctx, "UPDATE github_installation_repositories SET pulls_tried_at = now() - interval '1 hour'"); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.syncTeam.github.CatchUp(g.ctx); err != nil {
+			t.Fatal(err)
+		}
+		page := g.send(t, "b", "GET", fmt.Sprintf("%s/changes?after=%.0f", g.path, cursor), "", 200)
+		cursor = page["cursor"].(float64)
+		var out []string
+		for _, raw := range page["changes"].([]any) {
+			item := raw.(object)["task"].(object)
+			line := fmt.Sprintf("%v:", item["ticketNumber"])
+			for _, p := range item["pullRequests"].([]any) {
+				line += fmt.Sprintf("%v-%v-%v", p.(object)["number"], p.(object)["state"], p.(object)["review"])
+			}
+			out = append(out, line)
+		}
+		sort.Strings(out)
+		return strings.Join(out, " ")
+	}
+	want := func(what, wanted string) {
+		t.Helper()
+		if got := run(); got != wanted {
+			t.Fatalf("%s: got %q, want %q", what, got, wanted)
+		}
+	}
+	lists := func() (n int) {
+		g.github.set(func(f *fakeGitHub) { n = f.lists })
+		return n
+	}
+	set(pull(1, "PLAT-1 first", "open", time.Hour))
+	want("no team uses the repository", "1: 2: 3:")
+	if lists() != 0 {
+		t.Fatal("a repository no team uses was checked")
+	}
+	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
+	want("connecting", "1:1-open-none")
+
+	set(pull(1, "PLAT-2 renamed", "open", 0))
+	want("a missed rename", "1: 2:1-open-none")
+	want("nothing new", "")
+
+	// A round that cannot read the reviews saves the rest, and the next one asks for them again.
+	for _, sql := range []string{"UPDATE github_installation_repositories SET pulls_checked_at = now() - interval '1 day' WHERE repository_id = 7",
+		"UPDATE github_pull_requests SET updated_at = now() - interval '4 hours'"} {
+		if _, err := g.pool.Exec(g.ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	approved := func(id int) []object {
+		return []object{{"id": id, "state": "APPROVED", "submitted_at": at(time.Hour), "user": object{"id": 1}}}
+	}
+	set(pull(1, "PLAT-2 renamed", "closed", 3*time.Hour))
+	g.github.set(func(f *fakeGitHub) { f.reviews = nil })
+	want("reviews unavailable", "2:1-closed-none")
+	g.github.set(func(f *fakeGitHub) { f.reviews = map[string][]object{reviews(1): approved(1)} })
+	want("the next round", "2:1-closed-approved")
+
+	set(pull(2, "PLAT-3 long before the last round", "open", 24*time.Hour))
+	want("an old pull request", "")
+
+	// A pull request linked by URL needs its reviews too, although it names no ticket.
+	set(pull(2, "Untracked", "open", 0))
+	want("no ticket", "")
+	g.send(t, "a", "POST", g.path+"/tasks/"+testID(3)+"/pull-requests", `{"url":"https://github.com/studio/repo7/pull/2"}`, 200)
+	g.github.set(func(f *fakeGitHub) { f.reviews[reviews(2)] = approved(2) })
+	want("a manual link", "3:2-open-approved")
+
+	// If another repository took the old name, nothing is saved and the account is checked again.
+	other := pull(3, "PLAT-1 elsewhere", "open", 0)
+	other["base"] = object{"repo": object{"id": 9, "full_name": "studio/repo7"}}
+	set(other)
+	g.github.set(func(f *fakeGitHub) { f.repos, f.reviews[reviews(3)] = []int{7}, []object{} })
+	want("another repository", "")
+	if got := g.shared(t, "a"); got != "studio[studio/repo7]" {
+		t.Fatalf("the account was not checked again: %s", got)
+	}
+
+	before := lists()
+	if err := g.syncTeam.github.CatchUp(g.ctx); err != nil || lists() != before {
+		t.Fatalf("a repository was checked twice in a row, %v", err)
+	}
+	// Losing access without an event removes the pull requests.
+	g.github.set(func(f *fakeGitHub) { f.gone = true })
+	want("uninstalled", "2: 3:")
+	if got := g.shared(t, "a"); got != "" {
+		t.Fatalf("still shares %s", got)
+	}
+}
+
+func TestCatchUpSpreadsFullChecks(t *testing.T) {
+	g := newGitHubTeam(t)
+	g.github.set(func(f *fakeGitHub) { f.repos = []int{7, 8, 9} })
+	g.connect(t, "a", g.org)
+	for id := 7; id <= 9; id++ {
+		g.send(t, "a", "PUT", fmt.Sprintf("%s/repositories/%d", g.path, id), "", 200)
+	}
+	g.github.set(func(f *fakeGitHub) { f.busy = true })
+	for round, want := range []int{100, 200, 300, 300} {
+		if err := g.syncTeam.github.CatchUp(g.ctx); err != nil {
+			t.Fatal(err)
+		}
+		var asked, checked int
+		g.github.set(func(f *fakeGitHub) { asked = f.asked })
+		if err := g.pool.QueryRow(g.ctx, "SELECT count(pulls_checked_at) FROM github_installation_repositories").Scan(&checked); err != nil || asked != want || checked != want/100 {
+			t.Fatalf("round %d: %d review lists and %d repositories, want %d and %d: %v", round+1, asked, checked, want, want/100, err)
+		}
+	}
+}
+
+// The connection is already saved by then, so a database error must not report that it failed.
+func TestConnectWithoutFullCheck(t *testing.T) {
+	g := newGitHubTeam(t)
+	g.connect(t, "a", g.org)
+	if _, err := g.pool.Exec(g.ctx, "ALTER TABLE github_installation_repositories RENAME COLUMN pulls_checked_at TO unavailable"); err != nil {
+		t.Fatal(err)
+	}
+	g.github.set(func(f *fakeGitHub) { f.busy = true })
+	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
+	var saved int
+	if err := g.pool.QueryRow(g.ctx, "SELECT count(*) FROM github_pull_requests").Scan(&saved); err != nil || saved != 100 {
+		t.Fatalf("the import saved %d pull requests: %v", saved, err)
 	}
 }

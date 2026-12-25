@@ -243,8 +243,9 @@ func (c *Client) installationToken(ctx context.Context, id int64, jwt string) (s
 }
 
 // RecentPullRequests returns the 100 most recently updated pull requests, and the
-// reviews of the first 30 that wanted chooses. Each review list is another request.
-func (c *Client) RecentPullRequests(ctx context.Context, installation int64, repository string, wanted func(PullRequest) bool) ([]PullRequest, map[int64][]Review, error) {
+// reviews of the first ones that wanted chooses. Each review list is another request. If
+// some of those fail, it returns an error together with everything it could read.
+func (c *Client) RecentPullRequests(ctx context.Context, installation int64, repository string, reviewed int, wanted func(PullRequest) bool) ([]PullRequest, map[int64][]Review, error) {
 	jwt, err := c.appToken(time.Now())
 	if err != nil {
 		return nil, nil, err
@@ -265,7 +266,7 @@ func (c *Client) RecentPullRequests(ctx context.Context, installation int64, rep
 	}
 	answers, slots, asked := make(chan answer), make(chan struct{}, 5), 0
 	for _, pr := range list {
-		if asked == 30 || !wanted(pr) {
+		if asked == reviewed || !wanted(pr) {
 			continue
 		}
 		asked++
@@ -282,6 +283,7 @@ func (c *Client) RecentPullRequests(ctx context.Context, installation int64, rep
 		a := <-answers
 		if a.err != nil {
 			err = a.err
+			continue
 		}
 		reviews[a.number] = a.reviews
 	}

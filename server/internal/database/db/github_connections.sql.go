@@ -33,6 +33,58 @@ func (q *Queries) AwaitConfirmation(ctx context.Context, arg AwaitConfirmationPa
 	return name, err
 }
 
+const checkRepositoryFully = `-- name: CheckRepositoryFully :exec
+UPDATE github_installation_repositories SET pulls_checked_at = NULL WHERE repository_id = $1
+`
+
+// Run this after connecting commits. Connecting shares a lock on this row, so two people
+// updating it inside that transaction would wait for each other forever.
+func (q *Queries) CheckRepositoryFully(ctx context.Context, repositoryID int64) error {
+	_, err := q.db.Exec(ctx, checkRepositoryFully, repositoryID)
+	return err
+}
+
+const claimRepositoryToCheck = `-- name: ClaimRepositoryToCheck :one
+UPDATE github_installation_repositories r SET pulls_tried_at = now()
+FROM (
+    SELECT c.installation_id, c.repository_id
+    FROM github_installation_repositories c JOIN github_installations i ON i.id = c.installation_id
+    WHERE NOT i.suspended AND (c.pulls_tried_at IS NULL OR c.pulls_tried_at < now() - interval '2 minutes')
+      AND EXISTS (SELECT 1 FROM team_repositories tr WHERE tr.repository_id = c.repository_id)
+    ORDER BY c.pulls_tried_at NULLS FIRST LIMIT 1 FOR UPDATE OF c SKIP LOCKED
+) due
+WHERE r.installation_id = due.installation_id AND r.repository_id = due.repository_id
+RETURNING r.installation_id, r.repository_id, r.name, r.pulls_checked_at, ARRAY(
+    SELECT t.ticket_key FROM team_repositories tr JOIN teams t ON t.id = tr.team_id WHERE tr.repository_id = r.repository_id
+)::text[] AS ticket_keys, ARRAY(
+    SELECT DISTINCT l.number FROM task_pull_requests l WHERE l.repository_id = r.repository_id AND l.source = 'manual'
+)::bigint[] AS manual_numbers
+`
+
+type ClaimRepositoryToCheckRow struct {
+	InstallationID int64
+	RepositoryID   int64
+	Name           string
+	PullsCheckedAt pgtype.Timestamptz
+	TicketKeys     []string
+	ManualNumbers  []int64
+}
+
+// Marks it as tried, so another server or a failing repository cannot hold up the rest.
+func (q *Queries) ClaimRepositoryToCheck(ctx context.Context) (ClaimRepositoryToCheckRow, error) {
+	row := q.db.QueryRow(ctx, claimRepositoryToCheck)
+	var i ClaimRepositoryToCheckRow
+	err := row.Scan(
+		&i.InstallationID,
+		&i.RepositoryID,
+		&i.Name,
+		&i.PullsCheckedAt,
+		&i.TicketKeys,
+		&i.ManualNumbers,
+	)
+	return i, err
+}
+
 const connectInstallation = `-- name: ConnectInstallation :exec
 INSERT INTO org_github_installations (org_id, installation_id, connected_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING
 `
@@ -115,6 +167,30 @@ func (q *Queries) FindConnection(ctx context.Context, stateHash []byte) (FindCon
 	return i, err
 }
 
+const finishRepositoryCheck = `-- name: FinishRepositoryCheck :exec
+UPDATE github_installation_repositories SET pulls_checked_at = $1
+WHERE installation_id = $2 AND repository_id = $3
+  AND pulls_checked_at IS NOT DISTINCT FROM $4
+`
+
+type FinishRepositoryCheckParams struct {
+	CheckedAt      pgtype.Timestamptz
+	InstallationID int64
+	RepositoryID   int64
+	Previous       pgtype.Timestamptz
+}
+
+// Does nothing if a team connected the repository meanwhile, which asks for a full check.
+func (q *Queries) FinishRepositoryCheck(ctx context.Context, arg FinishRepositoryCheckParams) error {
+	_, err := q.db.Exec(ctx, finishRepositoryCheck,
+		arg.CheckedAt,
+		arg.InstallationID,
+		arg.RepositoryID,
+		arg.Previous,
+	)
+	return err
+}
+
 const hasInstallation = `-- name: HasInstallation :one
 SELECT EXISTS (SELECT 1 FROM github_installations WHERE id = $1)
 `
@@ -170,15 +246,22 @@ FROM org_github_installations o JOIN github_installation_repositories r ON r.ins
 WHERE o.org_id = $1 ORDER BY lower(r.name), r.repository_id
 `
 
-func (q *Queries) ListInstallationRepositories(ctx context.Context, orgID pgtype.UUID) ([]GithubInstallationRepository, error) {
+type ListInstallationRepositoriesRow struct {
+	InstallationID int64
+	RepositoryID   int64
+	Name           string
+	Private        bool
+}
+
+func (q *Queries) ListInstallationRepositories(ctx context.Context, orgID pgtype.UUID) ([]ListInstallationRepositoriesRow, error) {
 	rows, err := q.db.Query(ctx, listInstallationRepositories, orgID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []GithubInstallationRepository{}
+	items := []ListInstallationRepositoriesRow{}
 	for rows.Next() {
-		var i GithubInstallationRepository
+		var i ListInstallationRepositoriesRow
 		if err := rows.Scan(
 			&i.InstallationID,
 			&i.RepositoryID,
