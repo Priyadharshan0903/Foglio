@@ -101,7 +101,8 @@ func themeTests() {
         var solid = Appearance(); solid.transparency = false
         Appearance.current = solid
         Check.equal(Glass.Film.panel.opacity, 1, "without transparency every surface is solid")
-        if Appearance().transparency, #available(macOS 26.0, *) {
+        Appearance.current = Appearance()
+        if Glass.available {
             Check.expect(clearPanel < frostedPanel && clearPanel > 0 && frostedPanel < 1, "clear glass shows more than frosted glass")
             Check.expect(clearAccent > 0.8, "an accent button keeps its color, so its label stays readable")
         }
