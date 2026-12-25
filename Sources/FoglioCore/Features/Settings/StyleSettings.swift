@@ -13,7 +13,7 @@ struct StyleSettings: View {
             }
             if let warning = theme.contrastWarning {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    LucideIcon(.triangleAlert).foregroundStyle(theme.attention)
+                    GlyphIcon(.triangleAlert).foregroundStyle(theme.attention)
                     Text(warning).font(Theme.font(.label)).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
                 }.accessibilityElement(children: .combine)
             }
@@ -50,7 +50,7 @@ struct StyleSettings: View {
             Spacer(minLength: 4)
             if changed {
                 Button { state.appearance.setColor(nil, for: role, in: state.themeMode) } label: {
-                    LucideIcon(.undo).foregroundStyle(theme.muted).iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small)
+                    GlyphIcon(.undo).foregroundStyle(theme.muted).iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small)
                 }.buttonStyle(.flat).help("Use the theme's color").accessibilityLabel("Reset \(role.label)")
             }
             ColorPicker(role.label, selection: Binding { role.color(in: theme) } set: {

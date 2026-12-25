@@ -1,7 +1,7 @@
 import Foundation
 
 struct SearchResult: Identifiable {
-    enum Mark { case symbol(Lucide), status(TaskBoardStatus) }
+    enum Mark { case symbol(Glyph), status(TaskBoardStatus) }
     enum Action {
         case openTask(TaskItem), openNote(Note), openPage(Section)
         case newTask(QuickTask?), newNote, quickNote

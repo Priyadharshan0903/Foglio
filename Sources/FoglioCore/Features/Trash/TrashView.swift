@@ -91,7 +91,7 @@ struct TrashView: View {
             if query.isEmpty && !visible.isEmpty {
                 Button { confirmingEmpty = true } label: {
                     HStack(spacing: 5) {
-                        LucideIcon(.trash, .small)
+                        GlyphIcon(.trash, .small)
                         Text("Delete All…").font(Theme.font(.label))
                     }
                     .foregroundStyle(theme.clay)

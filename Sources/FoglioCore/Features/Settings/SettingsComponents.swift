@@ -32,7 +32,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .shortcuts: "Keep the things you do most close at hand."
         }
     }
-    var symbol: Lucide {
+    var symbol: Glyph {
         switch self {
         #if FOGLIO_DEV
         case .organizations: .building

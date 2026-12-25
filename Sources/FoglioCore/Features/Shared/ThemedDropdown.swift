@@ -4,7 +4,7 @@ import SwiftUI
 /// the identity of a status, list or related task.
 struct DropdownOption {
     let title: String
-    let symbol: Lucide?
+    let symbol: Glyph?
     /// A colored mark in place of `symbol`.
     let image: NSImage?
     let selected: Bool
@@ -29,7 +29,7 @@ struct DropdownOption {
         return option
     }
 
-    init(_ title: String, _ symbol: Lucide? = nil, image: NSImage? = nil, selected: Bool = false, enabled: Bool = true,
+    init(_ title: String, _ symbol: Glyph? = nil, image: NSImage? = nil, selected: Bool = false, enabled: Bool = true,
          hint: String? = nil, face: Typeface? = nil, action: @escaping () -> Void) {
         self.title = title
         self.symbol = symbol
@@ -57,7 +57,7 @@ struct ThemedDropdown: View {
     let title: String
     let theme: Theme
     var value: String?
-    var symbol: Lucide?
+    var symbol: Glyph?
     var image: NSImage?
     var field = false
     var placeholder = false
@@ -74,13 +74,13 @@ struct ThemedDropdown: View {
         Button(action: open) {
             HStack(spacing: 7) {
                 if let image { Image(nsImage: image).accessibilityHidden(true) } else if let symbol {
-                    LucideIcon(symbol).frame(width: 15)
+                    GlyphIcon(symbol).frame(width: 15)
                 }
                 if let value {
                     Text(value).font(Theme.font(.label, .medium)).lineLimit(1)
                         .truncationMode(.tail)
                     if field { Spacer(minLength: 0) }
-                    LucideIcon(.chevronDown, .small)
+                    GlyphIcon(.chevronDown, .small)
                         .foregroundStyle(theme.muted)
                 }
             }
@@ -153,7 +153,7 @@ struct DropdownPanel: View {
         let choices = rows(matching: query)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 7) {
-                LucideIcon(.search).foregroundStyle(theme.muted)
+                GlyphIcon(.search).foregroundStyle(theme.muted)
                 TextField(search, text: $query).textFieldStyle(.plain).focused($searching)
                     .accessibilityLabel(search)
                     .onSubmit { if choices.indices.contains(cursor) { choose(choices[cursor]) } }
@@ -202,13 +202,13 @@ struct DropdownPanel: View {
         Button { choose(option) } label: {
             HStack(spacing: 8) {
                 if let image = option.image { Image(nsImage: image).accessibilityHidden(true) } else if let symbol = option.symbol {
-                    LucideIcon(symbol).frame(width: 16).foregroundStyle(option.selected ? theme.accentDeep : theme.muted)
+                    GlyphIcon(symbol).frame(width: 16).foregroundStyle(option.selected ? theme.accentDeep : theme.muted)
                 }
                 Text(option.title).lineLimit(1)
                     .font(option.face.map { Font(Typo.font($0, Theme.TextSize.document.points) as CTFont) } ?? Theme.font(.body))
                 Spacer(minLength: 4)
                 if let hint = option.hint { ShortcutLabel(hint).font(Theme.font(.caption)).foregroundStyle(theme.muted) }
-                if option.selected { LucideIcon(.check).foregroundStyle(theme.accentDeep) }
+                if option.selected { GlyphIcon(.check).foregroundStyle(theme.accentDeep) }
             }.padding(.horizontal, 8).frame(height: Theme.Size.control)
                 .background(cursor == index && option.enabled ? theme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.small))
         }.buttonStyle(.flat).disabled(!option.enabled).opacity(option.enabled ? 1 : 0.5)

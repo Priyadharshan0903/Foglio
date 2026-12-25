@@ -99,17 +99,17 @@ struct WorkspaceWelcome: View {
         .background(theme.bg).tint(theme.accentDeep)
     }
 
-    private func choice(_ title: String, _ hint: String, _ symbol: Lucide, _ action: @escaping () -> Void) -> some View {
+    private func choice(_ title: String, _ hint: String, _ symbol: Glyph, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 15) {
-                LucideIcon(symbol, .large).foregroundStyle(theme.accentDeep)
+                GlyphIcon(symbol, .large).foregroundStyle(theme.accentDeep)
                     .frame(width: 38, height: 38).background(theme.accentSoft, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(Theme.font(.heading, .semibold)).foregroundStyle(theme.text)
                     Text(hint).font(Theme.font(.label)).foregroundStyle(theme.muted)
                 }
                 Spacer()
-                LucideIcon(.chevronRight).foregroundStyle(theme.muted)
+                GlyphIcon(.chevronRight).foregroundStyle(theme.muted)
             }.padding(16).hoverHighlight(theme)
         }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme)).disabled(session.busy)
     }
@@ -141,7 +141,7 @@ struct WorkspaceSwitcher: View {
             HStack(spacing: 9) {
                 Group {
                     if let team = session.activeTeam { Text(team.name.prefix(1).uppercased()).font(Theme.font(.caption, .semibold)) }
-                    else { LucideIcon(.user, .small) }
+                    else { GlyphIcon(.user, .small) }
                 }
                 .foregroundStyle(theme.text).frame(width: 24, height: 24)
                 .background(theme.selected, in: RoundedRectangle(cornerRadius: Theme.Radius.control)).accessibilityHidden(true)
@@ -150,7 +150,7 @@ struct WorkspaceSwitcher: View {
                     Text(subtitle).font(Theme.font(.caption)).foregroundStyle(theme.muted)
                 }.lineLimit(1)
                 Spacer(minLength: 0)
-                LucideIcon(.chevronsUpDown, .small).foregroundStyle(theme.muted)
+                GlyphIcon(.chevronsUpDown, .small).foregroundStyle(theme.muted)
             }.padding(.horizontal, 9).padding(.vertical, 7)
                 .hoverHighlight(theme, cornerRadius: Theme.Radius.control)
         }

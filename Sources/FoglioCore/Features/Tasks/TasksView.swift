@@ -302,7 +302,7 @@ struct TasksView: View {
                     Spacer(minLength: 0)
                     // Only what needs attention; the rest is in the task itself.
                     if blocked {
-                        LucideIcon(.ban).foregroundStyle(theme.attention).help("Blocked")
+                        GlyphIcon(.ban).foregroundStyle(theme.attention).help("Blocked")
                             .accessibilityElement(children: .ignore).accessibilityLabel("Blocked")
                     }
                     if due { DueLabel(task: task).fixedSize() }
@@ -327,9 +327,9 @@ struct TasksView: View {
             .anchorPreference(key: TaskCardBoundsKey.self, value: .bounds) { [task.id: $0] }
     }
 
-    private func chip(_ text: String, symbol: Lucide? = nil, color: Color? = nil) -> some View {
+    private func chip(_ text: String, symbol: Glyph? = nil, color: Color? = nil) -> some View {
         HStack(spacing: 4) {
-            if let symbol { LucideIcon(symbol, .small) }
+            if let symbol { GlyphIcon(symbol, .small) }
             Text(text).font(Theme.font(.caption)).lineLimit(1)
         }
         .foregroundStyle(color ?? theme.muted).padding(.horizontal, 6).frame(height: Theme.scaled(19))
@@ -366,7 +366,7 @@ struct TasksView: View {
             Text("\(count)").font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted)
             Spacer()
             Button { create(in: workflow) } label: {
-                LucideIcon(.plus).foregroundStyle(theme.muted)
+                GlyphIcon(.plus).foregroundStyle(theme.muted)
                     .iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small)
             }.buttonStyle(.flat).help("Add task to \(workflow.label)").accessibilityLabel("Add task to \(workflow.label)")
         }

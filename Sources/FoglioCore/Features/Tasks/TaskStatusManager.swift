@@ -28,16 +28,16 @@ struct TaskStatusManager: View {
                 VStack(spacing: 0) {
                     ForEach(Array(store.statuses.enumerated()), id: \.element.id) { index, status in
                         HStack(spacing: 12) {
-                            LucideIcon(status.symbol).foregroundStyle(theme.accentDeep)
+                            GlyphIcon(status.symbol).foregroundStyle(theme.accentDeep)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(status.name).font(Theme.font(.body, .medium))
                                 Text(status.category.label + " category").font(Theme.font(.caption)).foregroundStyle(theme.muted)
                             }
                             Spacer()
-                            Button { move(status, to: index - 1) } label: { LucideIcon(.arrowUp) }
+                            Button { move(status, to: index - 1) } label: { GlyphIcon(.arrowUp) }
                                 .disabled(index == 0).help("Move status left")
                                 .accessibilityLabel("Move \(status.name) left")
-                            Button { move(status, to: index + 1) } label: { LucideIcon(.arrowDown) }
+                            Button { move(status, to: index + 1) } label: { GlyphIcon(.arrowDown) }
                                 .disabled(index == store.statuses.count - 1).help("Move status right")
                                 .accessibilityLabel("Move \(status.name) right")
                             Button("Rename") { editingID = status.id; name = status.name; error = nil }

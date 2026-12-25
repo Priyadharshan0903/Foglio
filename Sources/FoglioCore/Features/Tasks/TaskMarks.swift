@@ -5,7 +5,7 @@ struct StatusMark: View {
     let status: TaskBoardStatus
     @Environment(\.theme) private var theme
     var body: some View {
-        LucideIcon(status.symbol)
+        GlyphIcon(status.symbol)
             .contentTransition(.opacity).motion(value: status.id)
             .foregroundStyle(status.category.color(theme)).frame(width: Theme.scaled(16), height: Theme.scaled(16))
             .accessibilityElement(children: .ignore).accessibilityLabel(status.label)
@@ -40,7 +40,7 @@ struct PriorityMark: View {
     let priority: TaskPriority
     @Environment(\.theme) private var theme
     var body: some View {
-        Group { if priority == .none { Color.clear } else { LucideIcon(priority.symbol).foregroundStyle(color) } }
+        Group { if priority == .none { Color.clear } else { GlyphIcon(priority.symbol).foregroundStyle(color) } }
         .frame(width: Theme.scaled(16), height: Theme.scaled(16)).help(priority.label)
         .accessibilityElement(children: .ignore).accessibilityLabel(priority.label)
     }
@@ -105,7 +105,7 @@ extension TaskType {
     /// One image for rows, cards and native menus.
     @MainActor var image: NSImage {
         if let image = Self.images[self] { return image }
-        let glyph: Lucide? = switch self { case .story: .bookmark; case .task: .check; case .bug: nil }
+        let glyph: Glyph? = switch self { case .story: .bookmark; case .task: .check; case .bug: nil }
         let mark = glyph?.image(.small), fill = fill
         let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
             fill.setFill()

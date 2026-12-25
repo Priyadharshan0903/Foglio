@@ -16,7 +16,7 @@ enum Section: String, CaseIterable, Identifiable {
         }
     }
 
-    var icon: Lucide {
+    var icon: Glyph {
         switch self {
         case .today: .sun
         case .notes: .fileText

@@ -276,7 +276,7 @@ enum TaskPriority: Int, Codable, CaseIterable, Identifiable {
         case .low: "Low"
         }
     }
-    var symbol: Lucide {
+    var symbol: Glyph {
         switch self {
         case .none: .minus
         case .urgent: .chevronsUp

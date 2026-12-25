@@ -17,7 +17,7 @@ extension Theme {
     }
 
     enum IconSize: CGFloat, CaseIterable {
-        case small = 12, regular = 15, large = 18, hero = 32
+        case small = 12, regular = 16, large = 18, hero = 32
         var points: CGFloat { scaled(rawValue) }
     }
 

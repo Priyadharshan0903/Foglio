@@ -44,13 +44,13 @@ struct ThemedDatePicker: View {
     var body: some View {
         Button { isPresented.toggle() } label: {
             HStack(spacing: 7) {
-                LucideIcon(.calendar).frame(width: 15)
+                GlyphIcon(.calendar).frame(width: 15)
                     .foregroundStyle(selection == nil ? theme.muted : theme.text)
                 Text(selection.map { dates.string($0, template: "yMMMd") } ?? "No due date")
                     .foregroundStyle(selection == nil ? theme.muted : theme.text)
                     .lineLimit(1)
                 Spacer(minLength: 0)
-                LucideIcon(.chevronDown, .small).foregroundStyle(theme.muted)
+                GlyphIcon(.chevronDown, .small).foregroundStyle(theme.muted)
             }.font(Theme.font(.label, .medium)).padding(.horizontal, 8).frame(height: Theme.Size.row)
                 .background(isPresented ? theme.accentSoft : quiet ? .clear : theme.field, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
                 .hoverHighlight(theme, cornerRadius: Theme.Radius.control, active: !isPresented)
@@ -124,13 +124,13 @@ struct ThemedDateCalendar: View {
                 if let value { month = dates.monthStart(value) }
             }
     }
-    private func navigation(_ label: String, symbol: Lucide, offset: Int) -> some View {
+    private func navigation(_ label: String, symbol: Glyph, offset: Int) -> some View {
         Button {
             month = dates.movingMonth(month, by: offset)
             // Arrow-key navigation continues in the newly displayed month.
             focusedDay = month
         } label: {
-            LucideIcon(symbol)
+            GlyphIcon(symbol)
                 .foregroundStyle(theme.text).iconButtonFrame()
                 .hoverHighlight(theme, cornerRadius: Theme.Radius.small)
         }.buttonStyle(.flat).modifier(DatePickerFocus(theme: theme)).help(label).accessibilityLabel(label)
