@@ -101,7 +101,7 @@ func renderPagePreviewsIfRequested() {
     var chosen = TaskFilter(); chosen.people = ["Jonah"]; chosen.kinds = [.bug, .subBug]
     render("sample-filters", width: 1000, height: 150, VStack(spacing: 0) {
         ForEach([ThemeMode.light, .dark]) { mode in
-            TaskFilterBar(state: state, store: sampleStore, tasks: sampleStore.tasks, filter: .constant(chosen), active: true, more: [], clear: {}) {}
+            TaskFilterBar(state: state, tasks: sampleStore.tasks, filter: .constant(chosen), active: true, more: [], clear: {}) {}
                 .frame(height: 74, alignment: .top).background(mode.theme.page).environment(\.theme, mode.theme)
         }
     })

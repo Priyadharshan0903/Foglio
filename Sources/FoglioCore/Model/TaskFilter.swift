@@ -21,10 +21,18 @@ struct TaskFilter: Equatable {
             && (list == nil || task.lane == list)
     }
 
+    /// Drops the people and stories no task offers any more, as they could not be unticked.
+    mutating func prune(to tasks: [TaskItem]) {
+        people.formIntersection(Set(Self.people(in: tasks)))
+        stories.formIntersection(Set(tasks.filter { $0.kind == .story }.map(\.id)))
+    }
+
     /// The people in these tasks, busiest first, then unassigned if there are any.
     static func people(in tasks: [TaskItem]) -> [String] {
         let counts = Dictionary(tasks.map { ($0.assignee ?? "", 1) }, uniquingKeysWith: +)
-        let names = counts.keys.filter { !$0.isEmpty }.sorted { (counts[$1]!, $0) < (counts[$0]!, $1) }
+        let names = counts.keys.filter { !$0.isEmpty }.sorted {
+            counts[$0] == counts[$1] ? $0.localizedStandardCompare($1) == .orderedAscending : counts[$0]! > counts[$1]!
+        }
         return names + (counts[""] == nil ? [] : [""])
     }
 }

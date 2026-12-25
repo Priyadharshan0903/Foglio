@@ -4,7 +4,6 @@ import SwiftUI
 /// when the window is too narrow for them.
 struct TaskFilterBar<Trailing: View>: View {
     @Bindable var state: AppState
-    let store: Store
     /// Every task on the page before filtering.
     let tasks: [TaskItem]
     @Binding var filter: TaskFilter
@@ -35,10 +34,7 @@ struct TaskFilterBar<Trailing: View>: View {
             }
             let hidden = compact ? filter.stories.count + filter.kinds.count + filter.priorities.count : 0
             ThemedDropdown(title: "More filters and sorting", theme: theme, value: hidden == 0 ? "More" : "More (\(hidden))", symbol: .listFilter,
-                           tint: hidden == 0 ? nil : theme.accentDeep, options: (compact ? [
-                .submenu("Story", storyOptions, symbol: .bookmark), .submenu("Type", kindOptions, symbol: .shapes),
-                .submenu("Priority", priorityOptions, symbol: .chart)
-            ] : []) + more).fixedSize()
+                           tint: hidden == 0 ? nil : theme.accentDeep, options: (compact ? compactOptions : []) + more).fixedSize()
             if active {
                 Button("Clear", action: clear).buttonStyle(.flat).font(Theme.font(.label, .medium)).foregroundStyle(theme.accentDeep)
                     .padding(.horizontal, 6).frame(height: Theme.Size.control).fixedSize().help("Clear search, filters and sorting")
@@ -51,6 +47,15 @@ struct TaskFilterBar<Trailing: View>: View {
     private func menu(_ title: String, count: Int, search: String, options: [DropdownOption]) -> some View {
         ThemedDropdown(title: title + " filter", theme: theme, value: count == 0 ? title : "\(title) (\(count))",
                        tint: count == 0 ? nil : theme.accentDeep, search: search, multiple: true, options: options).fixedSize()
+    }
+
+    /// A submenu with nothing in it would be an item that does nothing.
+    private var compactOptions: [DropdownOption] {
+        var options: [DropdownOption] = [
+            .submenu("Type", kindOptions, symbol: .shapes), .submenu("Priority", priorityOptions, symbol: .chart)
+        ]
+        if !stories.isEmpty { options.insert(.submenu("Story", storyOptions, symbol: .bookmark), at: 0) }
+        return options
     }
 
     private var stories: [TaskItem] { tasks.filter { $0.kind == .story } }

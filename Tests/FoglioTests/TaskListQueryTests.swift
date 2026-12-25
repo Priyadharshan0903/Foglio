@@ -18,6 +18,13 @@ func taskListQueryTests() {
         Check.equal(found { $0.kinds = [.bug, .subBug]; $0.people = ["Mira"] }, ["Bug"], "different filters narrow each other")
         Check.equal(found { $0.priorities = [.high]; $0.kinds = [.subBug] }, ["Sub-bug"], "priority and type")
         Check.equal(TaskFilter.people(in: tasks), ["Mira", "Jonah", ""], "the busiest people come first and unassigned last")
+        let tied = ["Zoe", "Élodie", "alice"].map { TaskItem(label: $0, assignee: $0) }
+        Check.equal(TaskFilter.people(in: tied), ["alice", "Élodie", "Zoe"], "equally busy people are alphabetical")
+        var stale = TaskFilter(); stale.people = ["Mira", "Nobody"]; stale.stories = [story.id, UUID()]
+        stale.prune(to: tasks)
+        Check.expect(stale.people == ["Mira"] && stale.stories == [story.id], "choices still offered are kept")
+        stale.prune(to: [loose])
+        Check.expect(stale.isEmpty, "choices the page no longer offers are dropped")
         var chosen: Set<String> = ["Mira"]; chosen.toggle("Mira")
         Check.expect(chosen.isEmpty, "choosing again removes a choice")
     }
