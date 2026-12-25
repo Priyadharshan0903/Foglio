@@ -13,6 +13,7 @@ struct TasksView: View {
     @State private var collapsedStatuses: Set<String> = []
     @State private var managingStatuses = false
     @State private var renamingStatus: TaskBoardStatus?
+    @State private var deletingStatus: TaskBoardStatus?
     @State private var moveError: String?
     @State private var sort: TaskSort = .manual
     private var projects: [String] { Array(Set(store.tasks.compactMap(\.project).filter { !$0.isEmpty })).sorted() }
@@ -61,6 +62,7 @@ struct TasksView: View {
         }
         .sheet(isPresented: $managingStatuses) { TaskStatusManager(store: store, theme: theme) }
         .sheet(item: $renamingStatus) { TaskStatusManager(store: store, theme: theme, renaming: $0) }
+        .sheet(item: $deletingStatus) { TaskStatusDeletion(status: $0, store: store, theme: theme) }
         .alert("The move was not saved", isPresented: Binding(get: { moveError != nil }, set: { if !$0 { moveError = nil } })) {
             Button("OK") { moveError = nil }
         } message: { Text(moveError ?? "") }
@@ -186,7 +188,10 @@ struct TasksView: View {
             DropdownOption("Move left", .arrowLeft, enabled: index > 0) { moveColumn(workflow, to: index - 1) },
             DropdownOption("Move right", .arrowRight, enabled: index < store.statuses.count - 1) {
                 moveColumn(workflow, to: index + 1)
-            }
+            },
+            .divider,
+            DropdownOption(workflow.isBuiltIn ? "Built-in status can’t be deleted" : "Delete status…", .trash,
+                           enabled: !workflow.isBuiltIn) { deletingStatus = workflow }
         ]
     }
 

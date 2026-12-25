@@ -8,6 +8,8 @@ struct TaskBoardStatus: Codable, Equatable, Identifiable {
     let category: TaskWorkflow
     var label: String { name }
     var symbol: Glyph { category.symbol }
+    /// Older files and clients rely on these four, so they can be renamed but not deleted.
+    var isBuiltIn: Bool { Self.starters.contains { $0.id == id } }
     static let starters: [TaskBoardStatus] = TaskWorkflow.allCases.map {
         TaskBoardStatus(id: $0 == .inProgress ? "in_progress" : $0.rawValue, name: $0.label, category: $0)
     }
@@ -23,7 +25,7 @@ struct TaskWorkspace: Codable, Equatable {
 }
 
 enum TaskWorkspaceError: LocalizedError {
-    case invalidName, duplicateName, tooManyStatuses, missingStatus, invalidPosition
+    case invalidName, duplicateName, tooManyStatuses, missingStatus, invalidPosition, builtInStatus
     var errorDescription: String? {
         switch self {
         case .invalidName: "Use a status name with 1–80 characters on a single line."
@@ -31,6 +33,7 @@ enum TaskWorkspaceError: LocalizedError {
         case .tooManyStatuses: "You can have up to 20 statuses."
         case .missingStatus: "This status no longer exists."
         case .invalidPosition: "Choose a position within the status list."
+        case .builtInStatus: "Built-in statuses can be renamed, but not deleted."
         }
     }
 }
