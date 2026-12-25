@@ -32,10 +32,10 @@ func (q *Queries) AddOrganizationOwner(ctx context.Context, arg AddOrganizationO
 
 const checkSchema = `-- name: CheckSchema :exec
 SELECT u.id, o.id, om.role, t.ticket_key, tm.team_id, ev.id, gd.id, pr.number, rv.id,
-    st.id, tk.id, tb.task_id, ch.seq
+    st.id, tk.id, tb.task_id, ch.seq, nt.id
 FROM users u, organizations o, org_members om, teams t, team_members tm, team_invites ti, org_member_events ev,
     github_deliveries gd, github_pull_requests pr, github_reviews rv,
-    statuses st, tasks tk, task_blocks tb, changes ch
+    statuses st, tasks tk, task_blocks tb, changes ch, notes nt
 LIMIT 0
 `
 
