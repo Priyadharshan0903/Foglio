@@ -2,7 +2,7 @@ import SwiftUI
 
 enum SettingsPane: String, CaseIterable, Identifiable {
     #if FOGLIO_DEV
-    case organizations
+    case organizations, integrations
     #endif
     case appearance, text, workflow, shortcuts, agents, storage
     var id: String { rawValue }
@@ -10,6 +10,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         switch self {
         #if FOGLIO_DEV
         case .organizations: "Organizations"
+        case .integrations: "Integrations"
         #endif
         case .appearance: "Appearance"
         case .text: "Fonts & text"
@@ -23,6 +24,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         switch self {
         #if FOGLIO_DEV
         case .organizations: "Each team shares its tasks. Notes stay on this Mac."
+        case .integrations: "Connect the tools your team already uses."
         #endif
         case .appearance: "Choose the theme, colors, shape and effects of the app."
         case .text: "Choose the fonts and sizes for the app and your notes."
@@ -36,6 +38,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         switch self {
         #if FOGLIO_DEV
         case .organizations: .building
+        case .integrations: .plug
         #endif
         case .appearance: .palette
         case .text: .type

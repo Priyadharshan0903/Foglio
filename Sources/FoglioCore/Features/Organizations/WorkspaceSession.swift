@@ -1,5 +1,5 @@
 #if FOGLIO_DEV
-import Foundation
+import AppKit
 import Observation
 
 /// One active local library. The personal store remains attached to the
@@ -32,6 +32,12 @@ final class WorkspaceSession {
     private(set) var syncConflict: TeamTaskSync.Conflict?
     /// The active team's GitHub repositories, or `nil` until the server has answered.
     private(set) var repositories: [TeamRepository]?
+    /// The active organization's GitHub accounts, or `nil` until the server has answered.
+    private(set) var github: GitHubConnection?
+    /// The person is choosing repositories in the browser.
+    var waitingForGitHub = false
+    private(set) var changingRepository: Int?
+    @ObservationIgnored private let openPage: (URL) -> Void
     @ObservationIgnored private var sync: TeamTaskSync?
     @ObservationIgnored private var scheduledSync: Task<Void, Never>?
 
@@ -47,11 +53,13 @@ final class WorkspaceSession {
     }
     var canCapture: Bool { !onboarding && !restoring && !busy }
 
-    init(state: AppState, personal: Store, defaults: UserDefaults, api: WorkspaceAPI) {
+    init(state: AppState, personal: Store, defaults: UserDefaults, api: WorkspaceAPI,
+         openPage: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) }) {
         self.state = state
         self.personal = personal
         self.defaults = defaults
         self.api = api
+        self.openPage = openPage
         store = personal
         let hasChosen = defaults.bool(forKey: "workspaceChosen")
         onboarding = !hasChosen
@@ -141,19 +149,77 @@ final class WorkspaceSession {
         repositories = list
     }
 
+    func shows(_ repository: Int) -> Bool { repositories?.contains { $0.id == repository } == true }
+
     /// These return what went wrong, for the view to show.
-    func connect(_ repository: String) async -> String? {
-        await changePullRequests { team, _ in
-            let list = try await api.connect(team: team, repository: repository)
-            if team == activeTeam?.id { repositories = list }
+    func show(_ on: Bool, repository: Int) async -> String? {
+        changingRepository = repository
+        defer { changingRepository = nil }
+        return await changePullRequests { team, _ in
+            if on {
+                let list = try await api.connect(team: team, repository: repository)
+                if team == activeTeam?.id { repositories = list }
+            } else {
+                try await api.disconnect(team: team, repository: repository)
+                if team == activeTeam?.id { repositories?.removeAll { $0.id == repository } }
+            }
         }
     }
 
-    func disconnect(_ repository: TeamRepository) async -> String? {
-        await changePullRequests { team, _ in
-            try await api.disconnect(team: team, repository: repository.id)
-            if team == activeTeam?.id { repositories?.removeAll { $0 == repository } }
+    /// Owners and admins make the server ask GitHub again, because they may have just
+    /// changed what is shared. If GitHub is down, the last known list is shown.
+    func loadGitHub() async -> String? {
+        guard let organization = activeOrganization else { return nil }
+        await loadRepositories()
+        var problem: String?
+        do {
+            var latest = try await api.gitHub(organization: organization.id)
+            if organization.canManage, !latest.accounts.isEmpty {
+                do { latest = try await api.refreshGitHub(organization: organization.id) } catch let error as WorkspaceError { problem = error.message }
+            }
+            guard organization.id == activeOrganization?.id else { return nil }
+            github = latest
+            await loadRepositories()
+        } catch { return Self.explain(error) }
+        return problem
+    }
+
+    func connectGitHub() async -> String? {
+        guard let organization = activeOrganization else { return nil }
+        do {
+            let page = try await api.startGitHub(organization: organization.id)
+            guard page.isGitHubPage else { return "The server sent an unexpected address." }
+            guard organization.id == activeOrganization?.id else { return nil }
+            waitingForGitHub = true
+            openPage(page)
+        } catch { return Self.explain(error) }
+        return nil
+    }
+
+    /// Ends when a new account appears, or when the link has expired.
+    func waitForGitHub(every pause: Duration = .seconds(3)) async {
+        let before = Set(github?.accounts.map(\.id) ?? []), organization = activeOrganization?.id
+        let deadline = ContinuousClock.now + .seconds(15 * 60)
+        while waitingForGitHub, let organization, ContinuousClock.now < deadline {
+            do { try await Task.sleep(for: pause) } catch { return }
+            guard let latest = try? await api.gitHub(organization: organization), organization == activeOrganization?.id, waitingForGitHub else { continue }
+            if !Set(latest.accounts.map(\.id)).subtracting(before).isEmpty {
+                github = latest
+                waitingForGitHub = false
+            }
         }
+        waitingForGitHub = false
+    }
+
+    func disconnectGitHub(_ account: GitHubAccount) async -> String? {
+        guard let organization = activeOrganization else { return nil }
+        do { try await api.disconnectGitHub(organization: organization.id, account: account.id) } catch { return Self.explain(error) }
+        await syncTasks()
+        return await loadGitHub()
+    }
+
+    private static func explain(_ error: Error) -> String {
+        (error as? WorkspaceError)?.message ?? "Can’t reach the server. Try again when you’re online."
     }
 
     func linkPullRequest(_ url: String, to task: UUID) async -> String? {
@@ -167,7 +233,7 @@ final class WorkspaceSession {
     private func changePullRequests(_ change: (UUID, TeamTaskSync) async throws -> Void) async -> String? {
         guard let team = activeTeam?.id, let sync else { return nil }
         do { try await change(team, sync) } catch {
-            return (error as? WorkspaceError)?.message ?? "Can’t reach the server. Try again when you’re online."
+            return Self.explain(error)
         }
         await syncTasks()
         return nil
@@ -265,6 +331,7 @@ final class WorkspaceSession {
         sync = team.map { TeamTaskSync(store: next, team: $0, api: api) }
         if team != nil { next.onTaskChange = { [weak self] in self?.scheduleSync() } }
         (syncProblem, syncConflict, repositories) = (nil, nil, nil)
+        (github, waitingForGitHub) = (nil, false)
         state.forgetDeletedTask(in: outgoing)
         state.resetForWorkspace(teamID: team?.id)
         activeTeam = team

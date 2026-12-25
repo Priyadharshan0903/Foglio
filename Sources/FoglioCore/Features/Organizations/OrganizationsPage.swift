@@ -62,7 +62,6 @@ struct OrganizationsPage: View {
                         }
                     }
                 }
-                if session.activeTeam == team { SettingsBlock { TeamRepositories(session: session, canManage: org.canManage) } }
                 if let invite, invite.team.id == team.id { inviteCode(invite.code) }
             }
             if org.canManage {

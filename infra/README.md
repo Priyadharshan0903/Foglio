@@ -19,4 +19,4 @@ Use an amd64 Linux ECR image pinned by digest. Supply the execution role ARN and
 3. Run the same image as a one-off migration job with the argument `migrate` and a separate migration role's database URL. Check the exit status before routing traffic.
 4. A reviewed deployment with `enabled=true` adds one service task, an IP target group and a hostname rule on the existing listener. Verify the resulting `health_url` over HTTPS. Repeat the migration check for each new release.
 
-No cloud resources are required for local development. See the [local setup](../server/README.md).
+Choosing a host is tracked in [#122](https://github.com/Priyadharshan0903/Foglio/issues/122). No cloud resources are required for local development. See the [local setup](../server/README.md).
