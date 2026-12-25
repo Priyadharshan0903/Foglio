@@ -35,13 +35,13 @@ struct CalendarView: View {
             }
         }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
+        .sidePanel(item: selected) { event in
+            EventDetailPanel(event: event, mark: calendar.mark(for: event.calendar), actions: actions) { selected = nil }
+        }
         .background(theme.page).tint(theme.accentDeep).environment(\.theme, theme)
         // Not `.task`, which would cancel a download when the dates change.
         .onChange(of: period.range, initial: true) { _, range in Task { await calendar.refresh(range: range) } }
         .sheet(isPresented: $choosingSource, onDismiss: reloadEditedAddress) { sourceSheet }
-        .sheet(item: $selected) { event in
-            EventDetailSheet(event: event, mark: calendar.mark(for: event.calendar), theme: theme, actions: actions)
-        }
     }
 
     /// The address field only saves what is typed, so closing the sheet reads it.

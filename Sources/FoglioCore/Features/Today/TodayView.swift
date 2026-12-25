@@ -56,10 +56,10 @@ struct TodayView: View {
                 if hasCalendar, !calendar.range.contains(Date()) { await calendar.refresh() }
             }
         }
-        .background(theme.page).tint(theme.accentDeep)
-        .sheet(item: $selected) { event in
-            EventDetailSheet(event: event, mark: calendar.mark(for: event.calendar), theme: theme, actions: actions)
+        .sidePanel(item: selected) { event in
+            EventDetailPanel(event: event, mark: calendar.mark(for: event.calendar), actions: actions) { selected = nil }
         }
+        .background(theme.page).tint(theme.accentDeep)
     }
 
     // MARK: - Focus

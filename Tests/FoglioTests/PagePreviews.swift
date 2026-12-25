@@ -208,9 +208,10 @@ func renderPagePreviewsIfRequested() {
     for (name, start, place, people) in [("call", -20, "https://meet.google.com/abc-defg-hij", guests), ("room", -300, "Meeting room 2", [])] {
         let event = DayEvent(id: name, title: name == "call" ? "Design review of the spring collection" : "Stand-up", start: Date().addingTimeInterval(Double(start) * 60),
                              end: Date().addingTimeInterval(Double(start + 90) * 60), location: place, organizer: people.first ?? "—", attendees: people, calendar: "Studio")
-        render("calendar-event-\(name)", width: 1000, height: 420, HStack(alignment: .top, spacing: 0) {
+        render("calendar-event-\(name)", width: 880, height: 560, HStack(alignment: .top, spacing: 0) {
             ForEach([ThemeMode.light, .dark]) { mode in
-                EventDetailSheet(event: event, mark: .violet, theme: mode.theme, actions: EventActions(open: { _ in }, takeNotes: { _ in }, addFollowUp: { _ in }))
+                EventDetailPanel(event: event, mark: .violet, actions: EventActions(open: { _ in }, takeNotes: { _ in }, addFollowUp: { _ in })) {}
+                    .frame(width: 440).environment(\.theme, mode.theme)
             }
         })
     }
