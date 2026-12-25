@@ -66,7 +66,7 @@ func TestWorkspaces(t *testing.T) {
 	send := workspaceClient(t, mux)
 
 	send("a", "GET", orgs, "", 404)
-	httpapi.RegisterLocalWorkspaces(mux, pool, slog.Default())
+	httpapi.RegisterLocalWorkspaces(mux, pool, httpapi.NewGitHub(pool, nil, slog.Default()), slog.Default())
 	send("", "GET", orgs, "", 401)
 	send("a", "POST", orgs, `{"organizationName":"Studio","teamName":"Platform","ticketKey":"bad-key"}`, 400)
 	send("a", "POST", orgs, `{"role":"owner"}`, 400)
@@ -137,7 +137,7 @@ func TestGeneratedTicketKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := httpapi.New(db.New(pool).CheckSchema, slog.Default())
-	httpapi.RegisterLocalWorkspaces(mux, pool, slog.Default())
+	httpapi.RegisterLocalWorkspaces(mux, pool, httpapi.NewGitHub(pool, nil, slog.Default()), slog.Default())
 	send := workspaceClient(t, mux)
 	key := func(r workspaceResponse) string {
 		t.Helper()
@@ -214,7 +214,7 @@ func TestOrganizationMembers(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := httpapi.New(db.New(pool).CheckSchema, slog.Default())
-	httpapi.RegisterLocalWorkspaces(mux, pool, slog.Default())
+	httpapi.RegisterLocalWorkspaces(mux, pool, httpapi.NewGitHub(pool, nil, slog.Default()), slog.Default())
 	send := workspaceClient(t, mux)
 	const create = `{"organizationName":"Studio","teamName":"Platform","ticketKey":"PLAT"}`
 	const promote = `{"role":"admin"}`

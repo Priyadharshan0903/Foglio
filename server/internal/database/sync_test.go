@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/database"
+	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
 	"github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -28,25 +29,29 @@ type syncTeam struct {
 	otherPath      string
 	userA, userB   string
 	outsider       string
+	github         *httpapi.GitHub
 	operations     int
 	operationsLock sync.Mutex
 }
 
-func newSyncTeam(t *testing.T) *syncTeam {
+func newSyncTeam(t *testing.T) *syncTeam { return newSyncTeamWith(t, nil) }
+
+func newSyncTeamWith(t *testing.T, app *githubapp.Client) *syncTeam {
 	t.Helper()
 	ctx, pool := testDatabase(t)
 	if err := database.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	httpapi.RegisterLocalWorkspaces(mux, pool, slog.Default())
+	github := httpapi.NewGitHub(pool, app, slog.Default())
+	httpapi.RegisterLocalWorkspaces(mux, pool, github, slog.Default())
 	send := workspaceClient(t, mux)
 	const create = `{"organizationName":"Studio","teamName":"Platform","ticketKey":"PLAT"}`
 	first := send("a", "POST", "/v1/orgs", create, 200)
 	other := send("c", "POST", "/v1/orgs", create, 200)
 	team := "/v1/teams/" + first.SelectedTeamID
 	send("b", "POST", "/v1/invites/accept", `{"code":"`+send("a", "POST", team+"/invites", "", 200).Code+`"}`, 200)
-	s := &syncTeam{ctx: ctx, pool: pool, mux: mux, org: first.Organizations[0].ID, path: team, otherPath: "/v1/teams/" + other.SelectedTeamID}
+	s := &syncTeam{ctx: ctx, pool: pool, github: github, mux: mux, org: first.Organizations[0].ID, path: team, otherPath: "/v1/teams/" + other.SelectedTeamID}
 	user := func(device, org string) string {
 		for _, m := range send(device, "GET", "/v1/orgs/"+org+"/members", "", 200).Members {
 			if m.IsCurrentUser {

@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -13,7 +12,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -21,7 +19,6 @@ const maxTicketRefs = 50
 
 var (
 	ticketRef       = regexp.MustCompile(`[A-Za-z][A-Za-z0-9]{0,11}-[1-9][0-9]{0,17}`)
-	repositoryName  = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$`)
 	pullRequestPath = regexp.MustCompile(`^/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/([1-9][0-9]{0,17})(/.*)?$`)
 )
 
@@ -239,26 +236,19 @@ func teamRepositories(ctx context.Context, q *db.Queries, teamID pgtype.UUID) (a
 	return map[string][]repository{"repositories": list}, nil
 }
 
-// connectRepository trusts the caller's claim to the repository. That is acceptable only
-// in local development, until a GitHub App installation can prove it (#53).
+// connectRepository only accepts what GitHub shares with the team's organization now.
 func connectRepository(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, error) {
 	var teamID pgtype.UUID
-	var input struct {
-		Repository string `json:"repository"`
-	}
-	if teamID.Scan(r.PathValue("team")) != nil || !read(r, &input) || !repositoryName.MatchString(input.Repository) {
+	id, err := strconv.ParseInt(r.PathValue("repository"), 10, 64)
+	if teamID.Scan(r.PathValue("team")) != nil || err != nil || r.ContentLength != 0 {
 		return nil, badInput
 	}
 	ctx := r.Context()
 	if err := requireManager(ctx, q, teamID, actor); err != nil {
 		return nil, err
 	}
-	id, err := q.FindRepository(ctx, input.Repository)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, &apiError{404, "Foglio has not received a pull request from this repository yet."}
-	}
-	if err != nil {
-		return nil, err
+	if _, err := q.LockSharedRepository(ctx, db.LockSharedRepositoryParams{TeamID: teamID, RepositoryID: id}); err != nil {
+		return nil, orNotFound(err, notShared)
 	}
 	if err := q.LockRepository(ctx, id); err != nil {
 		return nil, err
@@ -295,12 +285,16 @@ func disconnectRepository(r *http.Request, q *db.Queries, actor pgtype.UUID) (an
 	if _, err := q.LockTeam(ctx, db.LockTeamParams{TeamID: teamID, UserID: actor}); err != nil {
 		return nil, orNotFound(err, noTeamAccess)
 	}
+	return nil, dropRepository(ctx, q, teamID, id, actor)
+}
+
+func dropRepository(ctx context.Context, q *db.Queries, teamID pgtype.UUID, id int64, actor pgtype.UUID) error {
 	tasks, err := q.ListLinkedTasks(ctx, db.ListLinkedTasksParams{TeamID: teamID, RepositoryID: id})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if err := q.DisconnectRepository(ctx, db.DisconnectRepositoryParams{TeamID: teamID, RepositoryID: id}); err != nil {
-		return nil, err
+		return err
 	}
-	return nil, recordTasks(ctx, q, teamID, actor, tasks)
+	return recordTasks(ctx, q, teamID, actor, tasks)
 }

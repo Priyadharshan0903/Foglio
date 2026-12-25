@@ -66,7 +66,7 @@ Migration 00003 adds `org_member_events`. The workspace API writes an event in t
 
 `POST /v1/webhooks/github` stores pull request and review changes from GitHub. The route exists only when `GITHUB_WEBHOOK_SECRET` is set to at least 32 characters. It does not depend on `FOGLIO_LOCAL_DEV`. GitHub signs each request with that secret, and the server rejects a missing or wrong signature before parsing the body.
 
-Subscribe to `pull_request` and `pull_request_review` with the content type `application/json`. Other signed events, including `ping`, return `204` and are ignored. A repeated `X-GitHub-Delivery` ID also returns `204` and changes nothing. If saving fails the server returns `500` and forgets the ID, so the event can be redelivered from GitHub.
+Subscribe to `pull_request` and `pull_request_review` with the content type `application/json`. When a GitHub App is set up, `installation` and `installation_repositories` make the server ask GitHub which repositories are still shared. Other signed events, including `ping`, return `204` and are ignored. A repeated `X-GitHub-Delivery` ID also returns `204` and changes nothing. If saving fails the server returns `500` and forgets the ID, so the event can be redelivered from GitHub.
 
 To try it with a test repository you administer, create a secret in the ignored `.env` file at the repository root. Compose reads it when `make dev-backend` starts the API.
 
@@ -80,21 +80,43 @@ gh webhook forward --repo=OWNER/TEST-REPO --events=pull_request,pull_request_rev
 
 Leave the last command running, then open or edit a pull request in that repository. Forwarding adds a temporary webhook to the repository and is for development only. It covers repository webhooks, not GitHub App events. Browse the result in the `github_pull_requests` table with `make dev-db`.
 
+### Connect GitHub
+
+An organization connects GitHub through a GitHub App that can only read pull requests, repository details and organization members. To register one for development, run `make github-app` and choose **Create GitHub App** in the browser. It saves these settings in the ignored `.env` file. Run `make dev-backend` afterwards. An app made this way can only be installed on your own GitHub account.
+
+| Setting | Value |
+| --- | --- |
+| `GITHUB_APP_SLUG` | The name in `github.com/apps/<slug>`. |
+| `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` | From the app's settings page. |
+| `GITHUB_APP_PRIVATE_KEY` | The PEM file, or its base64 on one line. |
+| `FOGLIO_PUBLIC_URL` | Where a browser reaches this server. The default is `http://127.0.0.1:8788`. Other addresses need `https`. |
+
+For a hosted server, register the app by hand with the callback URL `<public URL>/v1/github/callback`, the setup URL `<public URL>/v1/github/setup` with **Redirect on update**, and the webhook URL `<public URL>/v1/webhooks/github`. Leave **Request user authorization during installation** off. Grant read access to pull requests and to organization members, and subscribe to `pull_request` and `pull_request_review`.
+
+| Method and path | Access | Result |
+| --- | --- | --- |
+| `GET /v1/orgs/{org}/github` | Members | Connected accounts. Owners and admins also see the shared repositories. |
+| `POST /v1/orgs/{org}/github/connect` | Owners | A link to open in a browser. It works once, for 15 minutes. |
+| `POST /v1/orgs/{org}/github/refresh` | Owners and admins | Asks GitHub what is shared now. |
+| `DELETE /v1/orgs/{org}/github/{installation}` | Owners | Disconnects an account and removes its pull requests from every team. |
+
+The browser signs in to GitHub first. If the app is already installed, the person chooses one of those accounts. Otherwise GitHub asks which repositories to share. Both end on a page that names the Foglio organization. Nothing is saved until the person chooses **Connect** there. They must own the GitHub account, or be an owner of the GitHub organization. Repositories the account shares later appear without another check, so only someone who controls the whole account may connect it. GitHub sign-in tokens are used for that check and never stored.
+
 ### Link pull requests to tasks
 
-An owner or admin connects a repository to a team they belong to. A pull request is then linked to a task when its title, description or branch contains the ticket ID, such as `PLAT-42` or `feature/plat-42-search`. Linked pull requests are part of each task as `pullRequests`, and a change to one sends the task in the change feed again.
+An owner or admin connects a shared repository to a team they belong to. A pull request is then linked to a task when its title, description or branch contains the ticket ID, such as `PLAT-42` or `feature/plat-42-search`. Linked pull requests are part of each task as `pullRequests`, and a change to one sends the task in the change feed again.
 
 | Method and path | Access | Result |
 | --- | --- | --- |
 | `GET /v1/teams/{team}/repositories` | Team members | Connected repositories. |
-| `POST /v1/teams/{team}/repositories` | Owners and admins on the team | Send `{"repository":"owner/name"}`. Pull requests already received are linked. |
+| `PUT /v1/teams/{team}/repositories/{repository}` | Owners and admins on the team | Connect by GitHub's numeric ID. Pull requests already received are linked. |
 | `DELETE /v1/teams/{team}/repositories/{repository}` | Owners and admins on the team | Disconnect by GitHub's numeric ID and remove its links. |
 | `POST /v1/teams/{team}/tasks/{task}/pull-requests` | Team members | Link by URL. |
 | `DELETE /v1/teams/{team}/tasks/{task}/pull-requests/{repository}/{number}` | Team members | Unlink. Later events do not add it again. |
 
 The last two need an `Idempotency-Key` header, like other task writes. Links never move a task to another column.
 
-Connect a repository only after Foglio has received a pull request event from it. The server stores events from every repository that signs with the secret and does not check who owns a repository, so keep this to local development until [#53](https://github.com/Priyadharshan0903/Foglio/issues/53) is done. Pull requests received before migration `00007` are linked after their next event.
+The server saves events from every repository that signs with the secret, but only shows them to teams that connected the repository. Connections made before migration `00008` did not need GitHub's approval and stay until someone disconnects them. Pull requests received before migration `00007` are linked after their next event.
 
 ## Team tasks and changes
 

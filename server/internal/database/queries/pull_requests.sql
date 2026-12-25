@@ -27,13 +27,11 @@ SELECT EXISTS (
     WHERE tm.team_id = $1 AND tm.user_id = $2 AND m.role IN ('owner', 'admin')
 );
 
--- name: FindRepository :one
-SELECT repository_id FROM github_pull_requests WHERE lower(repository) = lower(sqlc.arg(repository)::text)
-ORDER BY updated_at DESC LIMIT 1;
-
 -- name: ListTeamRepositories :many
-SELECT tr.repository_id, (SELECT p.repository FROM github_pull_requests p WHERE p.repository_id = tr.repository_id
-    ORDER BY p.updated_at DESC LIMIT 1)::text AS repository
+SELECT tr.repository_id, coalesce(
+    (SELECT r.name FROM github_installation_repositories r WHERE r.repository_id = tr.repository_id LIMIT 1),
+    (SELECT p.repository FROM github_pull_requests p WHERE p.repository_id = tr.repository_id ORDER BY p.updated_at DESC LIMIT 1),
+    '')::text AS repository
 FROM team_repositories tr WHERE tr.team_id = $1 ORDER BY 2;
 
 -- name: ConnectRepository :execrows

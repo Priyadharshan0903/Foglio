@@ -55,7 +55,7 @@ type pullRequestEvent struct {
 
 // RegisterGitHubWebhook accepts deliveries signed with the shared secret. GitHub has
 // no Foglio account, so the signature is the only proof of who sent the request.
-func RegisterGitHubWebhook(mux *http.ServeMux, pool *pgxpool.Pool, secret string, logger *slog.Logger) {
+func RegisterGitHubWebhook(mux *http.ServeMux, pool *pgxpool.Pool, secret string, github *GitHub, logger *slog.Logger) {
 	mux.HandleFunc("POST /v1/webhooks/github", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "application/json")
@@ -74,6 +74,10 @@ func RegisterGitHubWebhook(mux *http.ServeMux, pool *pgxpool.Pool, secret string
 			return
 		}
 		name := r.Header.Get("X-GitHub-Event")
+		if name == "installation" || name == "installation_repositories" {
+			github.accessChanged(w, r, body)
+			return
+		}
 		if name != "pull_request" && name != "pull_request_review" {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -99,6 +103,30 @@ func RegisterGitHubWebhook(mux *http.ServeMux, pool *pgxpool.Pool, secret string
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+}
+
+// accessChanged asks GitHub for the current state instead of trusting the event, so
+// late or repeated events are harmless.
+func (g *GitHub) accessChanged(w http.ResponseWriter, r *http.Request, body []byte) {
+	var event struct {
+		Installation struct {
+			ID int64 `json:"id"`
+		} `json:"installation"`
+	}
+	if json.Unmarshal(body, &event) != nil || event.Installation.ID <= 0 {
+		writeError(w, badInput, g.logger)
+		return
+	}
+	if g.app != nil {
+		// GitHub stops waiting after ten seconds.
+		ctx, cancel := context.WithTimeout(r.Context(), 9*time.Second)
+		defer cancel()
+		if err := g.changed(ctx, event.Installation.ID); err != nil {
+			writeError(w, err, g.logger)
+			return
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func validSignature(secret, header string, body []byte) bool {

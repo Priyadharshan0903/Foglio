@@ -6,14 +6,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"log/slog"
-	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
 )
 
 type githubEvent struct {
@@ -30,17 +26,7 @@ type githubSender struct {
 	deliveries int
 }
 
-func newGitHubSender(t *testing.T) *githubSender {
-	s := newSyncTeam(t)
-	httpapi.RegisterGitHubWebhook(s.mux.(*http.ServeMux), s.pool, webhookSecret, slog.Default())
-	return &githubSender{syncTeam: s}
-}
-
 func (g *githubSender) deliver(e githubEvent) int {
-	g.lock.Lock()
-	g.deliveries++
-	delivery := testID(700000 + g.deliveries)
-	g.lock.Unlock()
 	at := fmt.Sprintf("2026-01-01T10:%02d:%02dZ", e.second/60, e.second%60)
 	pr := object{"number": e.number, "title": e.title, "body": e.body, "state": "open", "draft": e.draft, "updated_at": at,
 		"html_url": fmt.Sprintf("https://github.com/studio/repo%d/pull/%d", e.repository, e.number), "head": object{"ref": e.branch}}
@@ -61,9 +47,17 @@ func (g *githubSender) deliver(e githubEvent) int {
 		event["review"] = object{"id": id, "state": e.review, "submitted_at": at, "user": object{"id": e.reviewer}}
 	}
 	body, _ := json.Marshal(event)
+	return g.signed(name, string(body))
+}
+
+func (g *githubSender) signed(name, body string) int {
+	g.lock.Lock()
+	g.deliveries++
+	delivery := testID(700000 + g.deliveries)
+	g.lock.Unlock()
 	mac := hmac.New(sha256.New, []byte(webhookSecret))
-	mac.Write(body)
-	req := httptest.NewRequest("POST", "/v1/webhooks/github", strings.NewReader(string(body)))
+	mac.Write([]byte(body))
+	req := httptest.NewRequest("POST", "/v1/webhooks/github", strings.NewReader(body))
 	req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
 	req.Header.Set("X-GitHub-Event", name)
 	req.Header.Set("X-GitHub-Delivery", delivery)
@@ -74,7 +68,9 @@ func (g *githubSender) deliver(e githubEvent) int {
 }
 
 func TestPullRequestLinks(t *testing.T) {
-	g := newGitHubSender(t)
+	g := newGitHubTeam(t)
+	g.connect(t, "a", g.org)
+	g.connect(t, "c", orgOf(t, g.syncTeam, g.otherPath))
 	tasks, repositories := g.path+"/tasks", g.path+"/repositories"
 	hook := func(e githubEvent) {
 		t.Helper()
@@ -124,13 +120,11 @@ func TestPullRequestLinks(t *testing.T) {
 	// Nothing is linked until a manager connects the repository.
 	hook(githubEvent{repository: 7, number: 5, second: 1, title: "Search", branch: "feature/plat-1-search"})
 	quiet()
-	g.send(t, "a", "POST", repositories, `{"repository":"studio/unknown"}`, 404)
-	g.send(t, "a", "POST", repositories, `{"repository":"not a name"}`, 400)
-	g.send(t, "b", "POST", repositories, `{"repository":"studio/repo7"}`, 403)
-	g.send(t, "c", "POST", repositories, `{"repository":"studio/repo7"}`, 403)
+	g.send(t, "b", "PUT", repositories+"/7", "", 403)
+	g.send(t, "c", "PUT", repositories+"/7", "", 403)
 	g.send(t, "c", "GET", repositories, "", 403)
 	for range 2 {
-		list := g.send(t, "a", "POST", repositories, `{"repository":"Studio/Repo7"}`, 200)
+		list := g.send(t, "a", "PUT", repositories+"/7", "", 200)
 		expect(t, list, object{"repositories": []any{object{"id": 7.0, "name": "studio/repo7"}}})
 	}
 	only(1, "studio/repo7#5:open:none:false")
@@ -205,9 +199,9 @@ func TestPullRequestLinks(t *testing.T) {
 
 	// The same PR number in another repository, and the same ticket ID in another organization, stay separate.
 	hook(githubEvent{repository: 8, number: 5, second: 1, title: "PLAT-1 elsewhere"})
-	g.send(t, "c", "POST", g.otherPath+"/repositories", `{"repository":"studio/repo8"}`, 200)
+	g.send(t, "c", "PUT", g.otherPath+"/repositories/8", "", 200)
 	quiet()
-	g.send(t, "a", "POST", repositories, `{"repository":"studio/repo8"}`, 200)
+	g.send(t, "a", "PUT", repositories+"/8", "", 200)
 	only(1, "studio/repo7#5:merged:approved:true studio/repo8#5:open:none:false")
 	other := g.send(t, "c", "GET", g.otherPath+"/changes", "", 200)["changes"].([]any)
 	if got := links(other[0].(object)["task"].(object)); len(other) != 1 || got != "studio/repo8#5:open:none:false" {
@@ -228,7 +222,9 @@ func TestPullRequestLinks(t *testing.T) {
 // Deliveries, connections, manual links and edits at the same time must neither
 // deadlock nor leave a task without its link.
 func TestConcurrentPullRequests(t *testing.T) {
-	g := newGitHubSender(t)
+	g := newGitHubTeam(t)
+	g.connect(t, "a", g.org)
+	g.connect(t, "c", orgOf(t, g.syncTeam, g.otherPath))
 	const count = 12
 	for i := 1; i <= count; i++ {
 		g.send(t, "a", "POST", g.path+"/tasks", newTask(i, ""), 200)
@@ -248,9 +244,8 @@ func TestConcurrentPullRequests(t *testing.T) {
 			check("edit", g.do("b", "PATCH", g.path+"/tasks/"+testID(i), g.newOp(), `{"priority":1}`).Code, 200)
 		})
 	}
-	connect := `{"repository":"studio/repo7"}`
-	wg.Go(func() { check("connect", g.do("a", "POST", g.path+"/repositories", "", connect).Code, 200) })
-	wg.Go(func() { check("connect", g.do("c", "POST", g.otherPath+"/repositories", "", connect).Code, 200) })
+	wg.Go(func() { check("connect", g.do("a", "PUT", g.path+"/repositories/7", "", "").Code, 200) })
+	wg.Go(func() { check("connect", g.do("c", "PUT", g.otherPath+"/repositories/7", "", "").Code, 200) })
 	wg.Wait()
 	close(results)
 	for problem := range results {
@@ -264,8 +259,8 @@ func TestConcurrentPullRequests(t *testing.T) {
 
 // Comparing every task with every pull request took longer than a request may.
 func TestConnectBusyRepository(t *testing.T) {
-	g := newGitHubSender(t)
-	g.deliver(githubEvent{repository: 7, number: 1, second: 1, title: "First"})
+	g := newGitHubTeam(t)
+	g.connect(t, "a", g.org)
 	team := strings.TrimPrefix(g.path, "/v1/teams/")
 	for _, sql := range []string{
 		`INSERT INTO tasks (team_id, id, ticket_number, title, status_id, rank, type, priority)
@@ -279,7 +274,7 @@ func TestConnectBusyRepository(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	g.send(t, "a", "POST", g.path+"/repositories", `{"repository":"studio/repo7"}`, 200)
+	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
 	var linked, right int
 	if err := g.pool.QueryRow(g.ctx, `SELECT count(*), count(*) FILTER (WHERE l.number = k.ticket_number + 1)
 		FROM task_pull_requests l JOIN tasks k ON k.id = l.task_id`).Scan(&linked, &right); err != nil || linked != 100 || right != 100 {

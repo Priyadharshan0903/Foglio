@@ -111,18 +111,6 @@ func (q *Queries) FindPullRequest(ctx context.Context, arg FindPullRequestParams
 	return i, err
 }
 
-const findRepository = `-- name: FindRepository :one
-SELECT repository_id FROM github_pull_requests WHERE lower(repository) = lower($1::text)
-ORDER BY updated_at DESC LIMIT 1
-`
-
-func (q *Queries) FindRepository(ctx context.Context, repository string) (int64, error) {
-	row := q.db.QueryRow(ctx, findRepository, repository)
-	var repository_id int64
-	err := row.Scan(&repository_id)
-	return repository_id, err
-}
-
 const getPullRequest = `-- name: GetPullRequest :one
 SELECT repository, title, url, state::text AS state, review::text AS review
 FROM pull_request_summaries WHERE repository_id = $1 AND number = $2
@@ -288,8 +276,10 @@ func (q *Queries) ListTaskPullRequests(ctx context.Context, arg ListTaskPullRequ
 }
 
 const listTeamRepositories = `-- name: ListTeamRepositories :many
-SELECT tr.repository_id, (SELECT p.repository FROM github_pull_requests p WHERE p.repository_id = tr.repository_id
-    ORDER BY p.updated_at DESC LIMIT 1)::text AS repository
+SELECT tr.repository_id, coalesce(
+    (SELECT r.name FROM github_installation_repositories r WHERE r.repository_id = tr.repository_id LIMIT 1),
+    (SELECT p.repository FROM github_pull_requests p WHERE p.repository_id = tr.repository_id ORDER BY p.updated_at DESC LIMIT 1),
+    '')::text AS repository
 FROM team_repositories tr WHERE tr.team_id = $1 ORDER BY 2
 `
 
