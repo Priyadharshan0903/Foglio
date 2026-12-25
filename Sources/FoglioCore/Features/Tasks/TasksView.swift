@@ -216,7 +216,7 @@ struct TasksView: View {
                         Button { create(in: workflow) } label: {
                             Label("Add task", systemImage: "plus").font(Typo.sans(12, .medium)).foregroundStyle(theme.muted)
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(11)
-                                                                .hoverHighlight(theme)
+                                .hoverHighlight(theme)
                         }.buttonStyle(.flat).accessibilityLabel("Add task to \(workflow.label)")
                     }
                 }.padding(4)
