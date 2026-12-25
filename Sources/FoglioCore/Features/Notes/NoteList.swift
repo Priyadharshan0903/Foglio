@@ -63,7 +63,7 @@ struct NoteList: View {
                 if state.selectingNotes { TickMark(on: ticked).transition(.opacity) }
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(note.displayTitle).font(Theme.font(.body, .medium)).foregroundStyle(theme.text)
+                        Text(note.displayTitle).font(Theme.font(.body, .medium)).foregroundStyle(open ? theme.accentDeep : theme.text)
                         Spacer(minLength: 0)
                         Text(period == .yesterday ? Clock.hhmm(note.updatedAt) : Relative.label(for: note.updatedAt)).font(Theme.font(.caption)).monospacedDigit()
                             .foregroundStyle(theme.muted).fixedSize()
@@ -77,10 +77,8 @@ struct NoteList: View {
             .multilineTextAlignment(.leading)
             .padding(.horizontal, 10).padding(.vertical, Theme.spaced(9)).frame(maxWidth: .infinity, alignment: .leading)
             .background {
-                if open {
-                    shape.fill(theme.raised).overlay { shape.strokeBorder(theme.line) }
-                        .shadow(color: .black.opacity(Appearance.current.shadows ? 0.07 : 0), radius: 1, y: 1)
-                } else if highlighted { shape.fill(theme.selected) }
+                // The open note has the soft accent of other choices beside a page.
+                if open { shape.fill(theme.accentSoft) } else if highlighted { shape.fill(theme.selected) }
             }
             .hoverHighlight(theme, cornerRadius: Theme.Radius.control, active: !highlighted)
             .contentShape(shape)
@@ -249,11 +247,11 @@ private struct FolderPill: View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
         Button(action: action) {
             HStack(spacing: 5) {
-                Text(label).font(Theme.font(.label, .medium)).foregroundStyle(active ? theme.text : theme.muted)
+                Text(label).font(Theme.font(.label, .medium)).foregroundStyle(active ? theme.accentDeep : theme.muted)
                 if count > 0 { Text("\(count)").font(Theme.font(.caption)).monospacedDigit().foregroundStyle(theme.muted) }
             }
             .fixedSize().padding(.horizontal, 8).frame(height: Theme.scaled(26))
-            .background(active ? theme.selected : .clear, in: shape)
+            .background(active ? theme.accentSoft : .clear, in: shape)
             .hoverHighlight(theme, cornerRadius: corner, active: !active)
             .overlay { shape.strokeBorder(targeted ? theme.accentDeep : .clear, lineWidth: 1.5) }
         }
