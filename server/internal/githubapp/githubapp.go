@@ -54,6 +54,34 @@ type Repository struct {
 	Private bool   `json:"private"`
 }
 
+// PullRequest has the same shape in GitHub's API and in its events.
+type PullRequest struct {
+	Number    int64      `json:"number"`
+	Title     string     `json:"title"`
+	Body      string     `json:"body"`
+	URL       string     `json:"html_url"`
+	State     string     `json:"state"`
+	Draft     bool       `json:"draft"`
+	MergedAt  *time.Time `json:"merged_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+	Head      struct {
+		Ref string `json:"ref"`
+	} `json:"head"`
+	Base struct {
+		Repo Repository `json:"repo"`
+	} `json:"base"`
+}
+
+type Review struct {
+	ID          int64     `json:"id"`
+	State       string    `json:"state"`
+	SubmittedAt time.Time `json:"submitted_at"`
+	// User is missing when the reviewer's account was deleted.
+	User *struct {
+		ID int64 `json:"id"`
+	} `json:"user"`
+}
+
 type Installation struct {
 	ID           int64
 	AccountID    int64
@@ -198,14 +226,66 @@ func (c *Client) Installation(ctx context.Context, id int64) (Installation, erro
 	if found.Suspended = details.SuspendedAt != nil; found.Suspended {
 		return found, nil
 	}
+	token, err := c.installationToken(ctx, id, jwt)
+	if err != nil {
+		return found, err
+	}
+	found.Repositories, err = c.repositories(ctx, token)
+	return found, err
+}
+
+func (c *Client) installationToken(ctx context.Context, id int64, jwt string) (string, error) {
 	var access struct {
 		Token string `json:"token"`
 	}
-	if err := c.send(ctx, "POST", path+"/access_tokens", jwt, nil, &access); err != nil {
-		return found, err
+	err := c.send(ctx, "POST", fmt.Sprintf("%s/app/installations/%d/access_tokens", c.config.APIURL, id), jwt, nil, &access)
+	return access.Token, err
+}
+
+// RecentPullRequests returns the 100 most recently updated pull requests, and the
+// reviews of the first 30 that wanted chooses. Each review list is another request.
+func (c *Client) RecentPullRequests(ctx context.Context, installation int64, repository string, wanted func(PullRequest) bool) ([]PullRequest, map[int64][]Review, error) {
+	jwt, err := c.appToken(time.Now())
+	if err != nil {
+		return nil, nil, err
 	}
-	found.Repositories, err = c.repositories(ctx, access.Token)
-	return found, err
+	token, err := c.installationToken(ctx, installation, jwt)
+	if err != nil {
+		return nil, nil, err
+	}
+	base := c.config.APIURL + "/repos/" + repository + "/pulls"
+	var list []PullRequest
+	if err := c.send(ctx, "GET", fmt.Sprintf("%s?state=all&sort=updated&direction=desc&per_page=%d", base, pageSize), token, nil, &list); err != nil {
+		return nil, nil, err
+	}
+	type answer struct {
+		number  int64
+		reviews []Review
+		err     error
+	}
+	answers, slots, asked := make(chan answer), make(chan struct{}, 5), 0
+	for _, pr := range list {
+		if asked == 30 || !wanted(pr) {
+			continue
+		}
+		asked++
+		go func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			a := answer{number: pr.Number}
+			a.err = c.send(ctx, "GET", fmt.Sprintf("%s/%d/reviews?per_page=%d", base, pr.Number, pageSize), token, nil, &a.reviews)
+			answers <- a
+		}()
+	}
+	reviews := map[int64][]Review{}
+	for range asked {
+		a := <-answers
+		if a.err != nil {
+			err = a.err
+		}
+		reviews[a.number] = a.reviews
+	}
+	return list, reviews, err
 }
 
 func (c *Client) repositories(ctx context.Context, token string) ([]Repository, error) {

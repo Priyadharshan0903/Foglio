@@ -109,7 +109,7 @@ An owner or admin connects a shared repository to a team they belong to. A pull 
 | Method and path | Access | Result |
 | --- | --- | --- |
 | `GET /v1/teams/{team}/repositories` | Team members | Connected repositories. |
-| `PUT /v1/teams/{team}/repositories/{repository}` | Owners and admins on the team | Connect by GitHub's numeric ID. Pull requests already received are linked. |
+| `PUT /v1/teams/{team}/repositories/{repository}` | Owners and admins on the team | Connect by GitHub's numeric ID. Loads the 100 most recently updated pull requests, with reviews for up to 30 that mention one of the team's tickets. |
 | `DELETE /v1/teams/{team}/repositories/{repository}` | Owners and admins on the team | Disconnect by GitHub's numeric ID and remove its links. |
 | `POST /v1/teams/{team}/tasks/{task}/pull-requests` | Team members | Link by URL. |
 | `DELETE /v1/teams/{team}/tasks/{task}/pull-requests/{repository}/{number}` | Team members | Unlink. Later events do not add it again. |

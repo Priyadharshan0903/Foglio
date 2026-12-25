@@ -237,7 +237,7 @@ func teamRepositories(ctx context.Context, q *db.Queries, teamID pgtype.UUID) (a
 }
 
 // connectRepository only accepts what GitHub shares with the team's organization now.
-func connectRepository(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, error) {
+func (g *GitHub) connectRepository(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, error) {
 	var teamID pgtype.UUID
 	id, err := strconv.ParseInt(r.PathValue("repository"), 10, 64)
 	if teamID.Scan(r.PathValue("team")) != nil || err != nil || r.ContentLength != 0 {
@@ -247,7 +247,8 @@ func connectRepository(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, 
 	if err := requireManager(ctx, q, teamID, actor); err != nil {
 		return nil, err
 	}
-	if _, err := q.LockSharedRepository(ctx, db.LockSharedRepositoryParams{TeamID: teamID, RepositoryID: id}); err != nil {
+	shared, err := q.LockSharedRepository(ctx, db.LockSharedRepositoryParams{TeamID: teamID, RepositoryID: id})
+	if err != nil {
 		return nil, orNotFound(err, notShared)
 	}
 	if err := q.LockRepository(ctx, id); err != nil {
@@ -269,7 +270,17 @@ func connectRepository(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, 
 			return nil, err
 		}
 	}
-	return teamRepositories(ctx, q, teamID)
+	list, err := teamRepositories(ctx, q, teamID)
+	if err != nil || g.app == nil {
+		return list, err
+	}
+	return afterCommit(func(ctx context.Context) (any, error) {
+		if err := g.importPullRequests(ctx, shared.InstallationID, id, shared.Name, shared.TicketKey); err != nil {
+			// The repository is connected either way, and later events fill the gaps.
+			g.logger.Warn("github import failed", "repository", id, "error", err)
+		}
+		return list, nil
+	}), nil
 }
 
 func disconnectRepository(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, error) {

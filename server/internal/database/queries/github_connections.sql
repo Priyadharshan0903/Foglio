@@ -84,7 +84,7 @@ WHERE o.org_id = $1 ORDER BY lower(r.name), r.repository_id;
 -- name: LockSharedRepository :one
 -- Taken before the repository lock. Removing access waits for this, then sees the new
 -- team connection and removes that too.
-SELECT r.repository_id FROM github_installation_repositories r
+SELECT r.installation_id, r.name, t.ticket_key FROM github_installation_repositories r
 JOIN org_github_installations o ON o.installation_id = r.installation_id
 JOIN teams t ON t.org_id = o.org_id
 WHERE t.id = sqlc.arg(team_id) AND r.repository_id = sqlc.arg(repository_id)

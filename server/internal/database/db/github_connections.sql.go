@@ -262,7 +262,7 @@ func (q *Queries) LockOrgOwner(ctx context.Context, arg LockOrgOwnerParams) (pgt
 }
 
 const lockSharedRepository = `-- name: LockSharedRepository :one
-SELECT r.repository_id FROM github_installation_repositories r
+SELECT r.installation_id, r.name, t.ticket_key FROM github_installation_repositories r
 JOIN org_github_installations o ON o.installation_id = r.installation_id
 JOIN teams t ON t.org_id = o.org_id
 WHERE t.id = $1 AND r.repository_id = $2
@@ -274,13 +274,19 @@ type LockSharedRepositoryParams struct {
 	RepositoryID int64
 }
 
+type LockSharedRepositoryRow struct {
+	InstallationID int64
+	Name           string
+	TicketKey      string
+}
+
 // Taken before the repository lock. Removing access waits for this, then sees the new
 // team connection and removes that too.
-func (q *Queries) LockSharedRepository(ctx context.Context, arg LockSharedRepositoryParams) (int64, error) {
+func (q *Queries) LockSharedRepository(ctx context.Context, arg LockSharedRepositoryParams) (LockSharedRepositoryRow, error) {
 	row := q.db.QueryRow(ctx, lockSharedRepository, arg.TeamID, arg.RepositoryID)
-	var repository_id int64
-	err := row.Scan(&repository_id)
-	return repository_id, err
+	var i LockSharedRepositoryRow
+	err := row.Scan(&i.InstallationID, &i.Name, &i.TicketKey)
+	return i, err
 }
 
 const lockTeams = `-- name: LockTeams :many

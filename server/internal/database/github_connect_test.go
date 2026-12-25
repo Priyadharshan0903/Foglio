@@ -17,6 +17,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -38,6 +39,8 @@ type fakeGitHub struct {
 	role      string
 	state     string
 	refuses   bool
+	pulls     []object
+	reviews   map[string][]object
 	suspended bool
 	gone      bool
 	down      bool
@@ -147,6 +150,16 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(object{"state": f.state, "role": f.role})
+	case path == "/repos/studio/repo7/pulls" && auth == "Bearer installation-token" && r.URL.Query().Get("state") == "all":
+		reply(f.pulls)
+	case strings.HasSuffix(path, "/reviews") && auth == "Bearer installation-token":
+		if f.reviews[path] == nil {
+			w.WriteHeader(500)
+			return
+		}
+		reply(f.reviews[path])
+	case strings.HasPrefix(path, "/repos/"):
+		reply([]object{})
 	default:
 		w.WriteHeader(401)
 	}
@@ -460,6 +473,76 @@ func TestConcurrentRepositoryAccess(t *testing.T) {
 		if err := g.pool.QueryRow(g.ctx, "SELECT count(*) FROM team_repositories").Scan(&kept); err != nil || kept != 0 {
 			t.Fatalf("round %d kept %d repositories: %v", round, kept, err)
 		}
+	}
+}
+
+func TestImportPullRequests(t *testing.T) {
+	g := newGitHubTeam(t)
+	g.connect(t, "a", g.org)
+	for i := 1; i <= 3; i++ {
+		g.send(t, "a", "POST", g.path+"/tasks", newTask(i, ""), 200)
+	}
+	pull := func(number int, title, state, at string, merged any) object {
+		return object{"number": number, "title": title, "body": nil, "html_url": fmt.Sprintf("https://github.com/studio/repo7/pull/%d", number),
+			"state": state, "draft": false, "merged_at": merged, "updated_at": "2026-01-01T09:00:" + at + "Z", "head": object{"ref": "work"},
+			"base": object{"repo": object{"id": 7, "full_name": "studio/renamed"}}}
+	}
+	review := func(id, user int, state, at string) object {
+		return object{"id": id, "state": state, "submitted_at": "2026-01-01T08:00:" + at + "Z", "user": object{"id": user}}
+	}
+	reviews := func(n int) string { return fmt.Sprintf("/repos/studio/repo7/pulls/%d/reviews", n) }
+	g.github.set(func(f *fakeGitHub) {
+		f.pulls = []object{pull(1, "PLAT-1 open", "open", "01", nil), pull(2, "PLAT-2 merged", "closed", "02", "2026-01-01T09:00:02Z"), pull(3, "Other", "open", "03", nil)}
+		f.reviews = map[string][]object{
+			reviews(1): {review(11, 1, "CHANGES_REQUESTED", "01"), review(12, 1, "COMMENTED", "02"), review(13, 1, "APPROVED", "03"),
+				{"id": 14, "state": "PENDING", "user": object{"id": 2}}, {"id": 15, "state": "APPROVED", "submitted_at": "2026-01-01T08:00:04Z", "user": nil}},
+			reviews(2): {},
+		}
+	})
+	// An event that is newer than GitHub's answer wins.
+	g.deliver(githubEvent{repository: 7, number: 2, second: 1, title: "PLAT-3 renamed"})
+	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
+	links := func() string {
+		t.Helper()
+		var out []string
+		for _, raw := range g.send(t, "b", "GET", g.path+"/changes", "", 200)["changes"].([]any) {
+			item := raw.(object)["task"].(object)
+			for _, p := range item["pullRequests"].([]any) {
+				out = append(out, fmt.Sprintf("%v:%v:%v:%v", item["ticketNumber"], p.(object)["number"], p.(object)["state"], p.(object)["review"]))
+			}
+		}
+		sort.Strings(out)
+		return strings.Join(out, " ")
+	}
+	if got := links(); got != "1:1:open:approved 3:2:open:none" {
+		t.Fatalf("imported %q", got)
+	}
+	// A failed import still connects, and connecting again picks up what was missed.
+	g.send(t, "a", "DELETE", g.path+"/repositories/7", "", 204)
+	g.github.set(func(f *fakeGitHub) {
+		f.pulls = append(f.pulls, pull(4, "PLAT-2 late", "open", "04", nil))
+	})
+	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
+	if got := links(); got != "1:1:open:approved 3:2:open:none" {
+		t.Fatalf("after a failed import: %q", got)
+	}
+	g.github.set(func(f *fakeGitHub) { f.reviews[reviews(4)] = []object{} })
+	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
+	if got := links(); got != "1:1:open:approved 2:4:open:none 3:2:open:none" {
+		t.Fatalf("after connecting again: %q", got)
+	}
+	// GitHub's answer has the current name, even when the saved one is old.
+	var name string
+	if err := g.pool.QueryRow(g.ctx, "SELECT repository FROM github_pull_requests WHERE repository_id = 7 AND number = 4").Scan(&name); err != nil || name != "studio/renamed" {
+		t.Fatalf("the pull request belongs to %q: %v", name, err)
+	}
+	// After a rename, another repository can take the old name. Its pull requests must not be saved as this one's.
+	other := pull(9, "PLAT-3 elsewhere", "open", "09", nil)
+	other["base"] = object{"repo": object{"id": 9, "full_name": "studio/repo7"}}
+	g.github.set(func(f *fakeGitHub) { f.pulls, f.reviews[reviews(9)] = []object{other}, []object{} })
+	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
+	if got := links(); got != "1:1:open:approved 2:4:open:none 3:2:open:none" {
+		t.Fatalf("another repository's pull requests were imported: %q", got)
 	}
 }
 

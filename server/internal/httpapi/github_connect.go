@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
@@ -31,6 +32,8 @@ var (
 	nothingShared     = &apiError{400, "This GitHub account isn’t sharing any repositories with Foglio."}
 	tooManyShared     = &apiError{400, "Foglio supports up to 1,000 repositories for each GitHub account. Choose fewer on GitHub."}
 )
+
+var errOtherRepository = errors.New("this name now belongs to another repository")
 
 type githubAccount struct {
 	ID           int64              `json:"id"`
@@ -164,6 +167,36 @@ func (g *GitHub) refresh(r *http.Request, q *db.Queries, user pgtype.UUID) (any,
 		})
 		return response, err
 	}), nil
+}
+
+// importPullRequests loads what happened before the team connected the repository.
+// Connecting it again repeats this, which also recovers missed events. The saved name can
+// be old and belong to another repository by now, so each answer's ID is checked.
+func (g *GitHub) importPullRequests(ctx context.Context, installation, id int64, name, ticketKey string) error {
+	list, reviews, err := g.app.RecentPullRequests(ctx, installation, name, func(pr githubapp.PullRequest) bool {
+		return slices.ContainsFunc(ticketRefs(pr.Title, pr.Body, pr.Head.Ref), func(ref string) bool { return strings.HasPrefix(ref, ticketKey+"-") })
+	})
+	if err != nil {
+		return err
+	}
+	for _, pr := range list {
+		if pr.Base.Repo.ID != id {
+			return errOtherRepository
+		}
+		var decisions []githubapp.Review
+		for _, r := range reviews[pr.Number] {
+			r.State = strings.ToLower(r.State)
+			if r.User != nil && (r.State == "approved" || r.State == "changes_requested" || r.State == "dismissed") {
+				decisions = append(decisions, r)
+			}
+		}
+		if err := pgx.BeginFunc(ctx, g.pool, func(tx pgx.Tx) error {
+			return savePullRequest(ctx, db.New(tx), id, pr.Base.Repo.Name, pr, decisions)
+		}); err != nil {
+			return errors.New("could not save a pull request")
+		}
+	}
+	return nil
 }
 
 // changed ignores installations that no organization uses.

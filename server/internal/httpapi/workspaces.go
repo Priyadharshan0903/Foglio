@@ -146,7 +146,7 @@ func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, github *Git
 	handle("POST /v1/teams/{team}/tasks/{task}/pull-requests", linkPullRequest)
 	handle("DELETE /v1/teams/{team}/tasks/{task}/pull-requests/{repository}/{number}", unlinkPullRequest)
 	handle("GET /v1/teams/{team}/repositories", listRepositories)
-	handle("PUT /v1/teams/{team}/repositories/{repository}", connectRepository)
+	handle("PUT /v1/teams/{team}/repositories/{repository}", github.connectRepository)
 	handle("DELETE /v1/teams/{team}/repositories/{repository}", disconnectRepository)
 	handleUpTo(maxContentBody, "POST /v1/teams/{team}/notes", createNote)
 	handleUpTo(maxContentBody, "PATCH /v1/teams/{team}/notes/{note}", updateNote)
