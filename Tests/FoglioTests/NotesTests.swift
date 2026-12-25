@@ -49,6 +49,8 @@ func notesTests() {
             "Ask Priya for staging access",
             "a todo can be the snippet when there's no paragraph"
         )
+        Check.equal(Note(body: "The ==key== idea is un<mark>believ</mark>able when x==1 or y==2").snippet,
+                    "The key idea is unbelievable when x==1 or y==2", "highlights show as text and comparisons stay")
 
         let numbered = Note(body: Markdown.serialize([
             .orderedItem("Drain the node"),

@@ -97,14 +97,14 @@ enum InlineMarkdown {
             }
             let tokens: [(String, String, InlineFormat)] = [
                 ("**", "**", .bold), ("__", "__", .bold), ("~~", "~~", .strike), ("==", "==", .highlight),
+                ("<mark>", "</mark>", .highlight),
                 ("<u>", "</u>", .underline), ("\u{0060}", "\u{0060}", .code), ("*", "*", .italic), ("_", "_", .italic),
             ]
             var consumed = false
             for (open, close, format) in tokens where rest.hasPrefix(open) {
                 let beginning = text.index(cursor, offsetBy: open.count)
                 guard let end = text.range(of: close, range: beginning..<text.endIndex), end.lowerBound > beginning else { continue }
-                // Comparisons such as “a == b” are not highlights.
-                if format == .highlight, text[beginning].isWhitespace || text[text.index(before: end.lowerBound)].isWhitespace { continue }
+                if open == "==", !isHighlight(text[beginning..<end.lowerBound], after: plain.last) { continue }
                 var attrs = attributes
                 attrs[format.key] = open
                 flush()
@@ -132,9 +132,9 @@ enum InlineMarkdown {
             var next: [Token] = []
             if let url = attrs[.noteLink] as? String { next.append(Token(open: "[", close: "](" + url + ")")) }
             for format in InlineFormat.allCases {
-                if let delimiter = attrs[format.key] as? String {
-                    next.append(Token(open: delimiter, close: format == .underline ? "</u>" : delimiter))
-                }
+                guard var open = attrs[format.key] as? String else { continue }
+                if open == "==", !highlightReadsBack(in: text, at: range.location) { open = "<mark>" }
+                next.append(Token(open: open, close: open.hasPrefix("<") ? "</" + open.dropFirst() : open))
             }
             let common = zip(stack, next).prefix { $0 == $1 }.count
             for token in stack.dropFirst(common).reversed() { output += token.close }
@@ -149,6 +149,23 @@ enum InlineMarkdown {
         }
         for token in stack.reversed() { output += token.close }
         return output
+    }
+
+    /// Comparisons are not highlights, whether spaced as in “a == b” or not, as
+    /// in “x==1 or y==2”.
+    private static func isHighlight(_ content: Substring, after previous: Character?) -> Bool {
+        guard let first = content.first, let last = content.last, !first.isWhitespace, !last.isWhitespace else { return false }
+        return previous.map { !$0.isLetter && !$0.isNumber && $0 != "=" } ?? true
+    }
+    /// Whether `==` around the highlight at this position would be read as one
+    /// again. One inside a word would not, so it is saved with a tag instead.
+    private static func highlightReadsBack(in text: NSAttributedString, at location: Int) -> Bool {
+        var range = NSRange()
+        text.attribute(InlineFormat.highlight.key, at: location, longestEffectiveRange: &range,
+                       in: NSRange(location: 0, length: text.length))
+        let string = text.string as NSString, content = string.substring(with: range)
+        return isHighlight(content[...], after: string.substring(to: range.location).last)
+            && !content.hasPrefix("=") && !content.hasSuffix("=")
     }
 
     static func appearance(_ attributes: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {
@@ -201,6 +218,6 @@ enum InlineMarkdown {
             if "\\*_\u{0060}~[]".contains(character) { output += "\\" }
             output.append(character)
         }
-        return output.replacingOccurrences(of: "==", with: "\\==")
+        return output.replacingOccurrences(of: "==", with: "\\=\\=")
     }
 }

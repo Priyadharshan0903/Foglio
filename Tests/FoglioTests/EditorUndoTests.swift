@@ -103,8 +103,20 @@ func editorUndoTests() {
         step(numbered) { numbered.moveLines(up: false) }
         Check.equal(markdown(numbered), "1. Two\n2. One", "moved items are renumbered")
 
-        for body in ["Some ==marked== text", "a == b and c == d", "x==y"] { Check.equal(markdown(editor(body)), body, "highlights and comparisons are kept") }
+        for body in ["Some ==marked== text", "a == b and c == d", "x==y", "if x==1 or y==2", "a === b", "un<mark>believ</mark>able"] { Check.equal(markdown(editor(body)), body, "highlights and comparisons are kept") }
         Check.expect(editor("a == b and c == d").string.contains("=="), "a comparison is not a highlight")
+        Check.equal(editor("if x==1 or y==2").string, "if x==1 or y==2", "comparisons without spaces stay visible")
+        Check.equal(editor("(==marked==), \"==too==\"").string, "(marked), \"too\"", "a highlight can follow punctuation")
+        for typed in ["a===b", "x==1 or y==2", "=====", "a == b"] {
+            let source = editor("Line"); source.setSelectedRange(NSRange(location: 4, length: 0))
+            step(source) { type(source, " " + typed) }
+            Check.equal(editor(markdown(source)).string, "Line " + typed, "typed “\(typed)” reads back unchanged")
+        }
+        let word = editor("unbelievable")
+        word.setSelectedRange(NSRange(location: 2, length: 6))
+        step(word) { word.toggleInline(.highlight) }
+        Check.equal(markdown(word), "un<mark>believ</mark>able", "a highlight inside a word is kept")
+        Check.expect(editor(markdown(word)).textStorage!.attribute(.backgroundColor, at: 3, effectiveRange: nil) != nil, "and is still there after reopening")
         let lines = editor("One ==two==\nThree")
         Check.expect(lines.textStorage!.attribute(.backgroundColor, at: 7, effectiveRange: nil) == nil, "a highlight stops at its last letter")
         lines.setSelectedRange(NSRange(location: 0, length: lines.string.utf16.count))
