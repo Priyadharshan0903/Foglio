@@ -30,7 +30,7 @@ Write in a familiar editor, organize tasks on a board, list or timeline, and tur
 - **Make it yours:** four themes with nine accent colors or your own, custom colors, corners and spacing, your own fonts and text sizes, a themed date picker, quick capture, a customizable global New Note shortcut, and focused Settings pages.
 - **Take your work with you:** export readable Markdown and a restorable archive with attachments. Import asks before replacing your library.
 
-Folders sit beside the notes, which are listed by when you last edited them; drop a note on a folder to move it. **•••** has **Select notes…**, to move or delete several at once, **Hide folders**, and **Recently deleted**, where a note can be restored for 10 days. Older libraries and archives still load. Foglio ignores retired activity logs and goals and leaves their original files untouched. New exports omit those sections.
+Folders are filters above the notes, which are listed by when you last edited them; drop a note on a folder pill to move it. **•••** has **Select notes…**, to move or delete several at once, **Show folders** (which gives folders their own column), and **Recently deleted**, where a note can be restored for 10 days. Older libraries and archives still load. Foglio ignores retired activity logs and goals and leaves their original files untouched. New exports omit those sections.
 
 ## Get started
 
@@ -82,7 +82,7 @@ Each project shows an avatar made from its name. To use a logo instead, right-cl
 
 **⌘M** minimizes Foglio to the Dock. Click Foglio in the Dock to restore a minimized or closed window. **⇧⌘Space** opens Quick notes in the main window and **⇧⌘T** opens Tasks.
 
-**⌘K** searches tasks, notes, pages and commands, ignoring case and accents. Type something new to draft a task; a date or priority at the end, such as "Send the proofs by Friday, urgent", is filled in for you to review. **⌘1** to **⌘4** open Today, Tasks, Notes and Calendar, and **⌘F** filters the current page. While you are writing a note, **⌘K** inserts a link, **⌘F** finds text in that note and **⇧⌘F** opens search.
+**⌘K** (or **Search…** at the top of the sidebar) searches tasks, notes, pages and commands, ignoring case and accents. Type something new to draft a task; a date or priority at the end, such as "Send the proofs by Friday, urgent", is filled in for you to review. **⌘1** to **⌘4** open Today, Tasks, Notes and Calendar, and **⌘F** filters the current page. While you are writing a note, **⌘K** inserts a link, **⌘F** finds text in that note and **⇧⌘F** opens search.
 
 Drag the edge of the sidebar to resize it, and press **⌃⌘S** to hide or show it. Foglio remembers both. Double-clicking the top of the window follows your macOS setting for title bars.
 
@@ -173,7 +173,7 @@ Lift a task card to drag a full-size preview with a shadow. A theme-colored plac
 
 Ordering survives restarts and archive export/import; new tasks appear first. Board and list share **Manual order**. The row under the views searches tasks and filters them by person, story, type and priority; choose several of each. **More** has status, project, list and sorting. **Clear** removes everything. **Group by** splits the board into rows by assignee, story or priority; dropping a card in another row gives it that value. Choosing a date/priority sort is still available; dragging or using **Move up / Move down** switches back to Manual order. Filtered views move only the chosen task and preserve the other tasks' relative order.
 
-A card shows its title, its story, labels, due date and project, then its key, estimate, priority and assignee. A blocked card is tinted and has a flag. The **+** after the last lane adds a status. To delete one you added, use **•••** on its lane and choose where its tasks go. The four built-in statuses can only be renamed. The list groups tasks by status, and a group can be collapsed. A task opens in a dialog with its description and sub-items on the left and its properties on the right. **Settings → Tasks** (or **•••** in the dialog) opens it in a side drawer instead. **New task** opens the same dialog.
+A card shows its key, estimate and priority above its title, followed by its story, labels, due date, project and assignee. A blocked card has an amber edge stripe and a **Blocked** pill. The **+** after the last lane adds a status. To delete one you added, use **•••** on its lane and choose where its tasks go. The four built-in statuses can only be renamed. The list groups tasks by status, and a group can be collapsed. A task opens in a dialog with its description and sub-items on the left and its properties on the right. **Settings → Tasks** (or **•••** in the dialog) opens it in a side drawer instead. **New task** opens the same dialog.
 
 A story can be split into **subtasks** and **sub-bugs**. They are listed in a table inside the story, where the type, status and title can be changed in place and the key opens the item. A bug has no sub-items. A sub-item shows its story on the board and at the top of its own dialog, where a click goes back to it. Any two tasks can be linked: **Link item** records that one blocks, relates to or duplicates the other, and the link shows on both. **Attach**, or a file dropped on the dialog, keeps a copy of the file with the item. Click it for Quick Look.
 

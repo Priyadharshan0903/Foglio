@@ -29,7 +29,7 @@ private enum SubItemColumn: CaseIterable, TableColumn {
     }
     var width: CGFloat? {
         switch self {
-        case .type: Theme.scaled(122)
+        case .type: Theme.scaled(132)
         case .key: Theme.scaled(92)
         case .status: Theme.scaled(150)
         case .title: nil

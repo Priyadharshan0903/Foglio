@@ -27,7 +27,7 @@ struct EventBlock: View {
 
     private static let leading: CGFloat = 11
     private static let trailing: CGFloat = 5
-    private static let vertical: CGFloat = 4
+    private static let vertical: CGFloat = 3
 
     /// How many lines the title may take above the time, or nil when there is
     /// only room for one line in all. A word that is wider than the block would
@@ -41,7 +41,7 @@ struct EventBlock: View {
         return longest > size.width - leading - trailing ? 1 : lines
     }
 
-    private static func height(of font: NSFont) -> CGFloat { (font.ascender - font.descender + font.leading).rounded(.up) }
+    private static func height(of font: NSFont) -> CGFloat { font.ascender - font.descender + font.leading }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous)
