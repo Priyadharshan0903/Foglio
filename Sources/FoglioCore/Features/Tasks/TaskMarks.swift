@@ -83,20 +83,31 @@ extension TaskPriority {
     func color(_ theme: Theme) -> Color {
         switch self {
         case .urgent: theme.attention
-        case .high: Mark.amber.color(theme)
-        case .normal: Mark.blue.color(theme)
-        case .low, .none: theme.muted
+        case .high: Mark.coral.color(theme)
+        case .normal: Mark.amber.color(theme)
+        case .low: Mark.blue.color(theme)
+        case .none: theme.muted
         }
     }
-    @MainActor func image(_ theme: Theme) -> NSImage { (self == .none ? Glyph.minus : .flag).image(tint: color(theme)) }
+    /// Points up for more pressing work, so it does not depend on color.
+    var symbol: Glyph {
+        switch self {
+        case .urgent: .chevronsUp
+        case .high: .chevronUp
+        case .normal: .equal
+        case .low: .chevronDown
+        case .none: .minus
+        }
+    }
+    @MainActor func image(_ theme: Theme) -> NSImage { symbol.image(tint: color(theme)) }
 }
 
-/// A priority flag, for rows with little room.
+/// A priority arrow, for rows with little room.
 struct PriorityMark: View {
     let priority: TaskPriority
     @Environment(\.theme) private var theme
     var body: some View {
-        Group { if priority == .none { Color.clear } else { GlyphIcon(.flag).foregroundStyle(priority.color(theme)) } }
+        Group { if priority == .none { Color.clear } else { GlyphIcon(priority.symbol).foregroundStyle(priority.color(theme)) } }
         .frame(width: Theme.scaled(16), height: Theme.scaled(16)).help(priority.label)
         .accessibilityElement(children: .ignore).accessibilityLabel(priority.label)
     }
@@ -122,7 +133,7 @@ struct PriorityChip: View {
     let priority: TaskPriority
     @Environment(\.theme) private var theme
     var body: some View {
-        TaskChip(text: priority.label, symbol: .flag, color: priority.color(theme))
+        TaskChip(text: priority.label, symbol: priority.symbol, color: priority.color(theme))
             .accessibilityElement(children: .ignore).accessibilityLabel("\(priority.label) priority")
     }
 }
@@ -152,35 +163,6 @@ struct DueLabel: View {
     }
 }
 
-/// How many sub-items are done, as a count above one segment for each.
-struct SubItemProgress: View {
-    let done: Int
-    let total: Int
-    @Environment(\.theme) private var theme
-    var body: some View {
-        VStack(spacing: 7) {
-            HStack(spacing: 6) {
-                GlyphIcon(.listChecks, .small)
-                Text("Sub-items")
-                Spacer(minLength: 0)
-                Text("\(done)/\(total)").monospacedDigit()
-            }.font(Theme.font(.label)).foregroundStyle(theme.muted)
-            // Segments become too thin to count, so a long list is one bar.
-            HStack(spacing: 3) {
-                if total <= 10 {
-                    ForEach(0..<total, id: \.self) { Capsule().fill($0 < done ? fill : theme.selected) }
-                } else {
-                    Capsule().fill(theme.selected).overlay {
-                        GeometryReader { Capsule().fill(fill).frame(width: $0.size.width * CGFloat(done) / CGFloat(total)) }
-                    }
-                }
-            }.frame(height: 4)
-        }
-        .accessibilityElement(children: .ignore).accessibilityLabel("\(done) of \(total) sub-items done")
-    }
-    private var fill: Color { theme.ownDone ?? Mark.green.vivid(theme) }
-}
-
 /// A small circle that fills as work is finished.
 struct ProgressRing: View {
     let value: Double
@@ -198,27 +180,11 @@ struct ProgressRing: View {
 struct AssigneeMark: View {
     let name: String
     var size: CGFloat = 20
-    @Environment(\.theme) private var theme
     var body: some View {
-        let ink = Mark.named(name).color(theme)
         Text(name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased())
-            .font(Theme.font(.micro, .semibold)).foregroundStyle(ink)
-            .frame(width: size, height: size).background(ink.opacity(0.16), in: Circle())
+            .font(Theme.font(.micro, .semibold)).foregroundStyle(.white)
+            .frame(width: size, height: size).background(Color(nsColor: Mark.named(name).fill), in: Circle())
             .help(name).accessibilityElement(children: .ignore).accessibilityLabel("Assigned to \(name)")
-    }
-}
-
-/// The parent of a sub-item, by its key and title.
-struct ParentLabel: View {
-    let parent: TaskItem
-    @Environment(\.theme) private var theme
-    var body: some View {
-        HStack(spacing: 5) {
-            Image(nsImage: parent.kind.image).resizable().frame(width: Theme.scaled(13), height: Theme.scaled(13))
-            Text(parent.ticketID).font(Theme.font(.caption, .medium)).monospacedDigit().foregroundStyle(theme.text)
-            Text(parent.label).font(Theme.font(.caption)).foregroundStyle(theme.muted)
-        }.lineLimit(1).help("Part of \(parent.ticketID) · \(parent.label)")
-            .accessibilityElement(children: .ignore).accessibilityLabel("Part of \(parent.ticketID), \(parent.label)")
     }
 }
 

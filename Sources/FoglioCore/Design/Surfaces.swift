@@ -14,7 +14,9 @@ extension Theme {
     /// Neutral feedback, so the accent is left for the primary action.
     var hover: Color { text.opacity(isDark ? 0.06 : 0.05) }
     var selected: Color { text.opacity(isDark ? 0.10 : 0.08) }
-    /// Board columns and grouped headers.
+    /// Behind a board lane, strong enough to separate lanes without a border.
+    var lane: Color { text.opacity(isDark ? 0.04 : 0.05) }
+    /// Property columns and grouped headers.
     var track: Color { text.opacity(isDark ? 0.025 : 0.035) }
 }
 
