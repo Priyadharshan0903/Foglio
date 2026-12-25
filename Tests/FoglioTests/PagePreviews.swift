@@ -98,6 +98,7 @@ func renderPagePreviewsIfRequested() {
     }
     samplePage("sample-board")
     samplePage("sample-compact", width: 900, height: 700)
+    samplePage("sample-wide", width: 1640, height: 700)
     for grouping in [TaskGrouping.story, .assignee] {
         state.taskGrouping = grouping
         samplePage("sample-group-\(grouping.rawValue)")
