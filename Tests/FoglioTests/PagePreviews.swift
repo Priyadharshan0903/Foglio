@@ -4,15 +4,20 @@ import SwiftUI
 
 /// Every page in a light and a dark palette, with isolated fictional data.
 /// Set FOGLIO_PAGE_PREVIEWS to an output folder, and optionally
-/// FOGLIO_PAGE_PREVIEW_ONLY to a page name. FOGLIO_SAMPLE_LIBRARY writes the
-/// same content to an empty folder, for trying the app with sample data.
+/// FOGLIO_PAGE_PREVIEW_ONLY to a page name. FOGLIO_SAMPLE_LIBRARY writes a
+/// library with sample data to a new folder, for trying the app. With
+/// FOGLIO_SAMPLE_UPDATE it also adds missing sample data to an existing one.
 @MainActor
 func renderPagePreviewsIfRequested() {
     let environment = ProcessInfo.processInfo.environment
-    if let sample = environment["FOGLIO_SAMPLE_LIBRARY"], !FileManager.default.fileExists(atPath: sample) {
-        let store = Store(root: URL(fileURLWithPath: sample)); store.load()
-        PageFixture.fill(store); store.flushPendingSaves()
-        try! PageFixture.meetings.write(toFile: sample + "/meetings.ics", atomically: true, encoding: .utf8)
+    if let sample = environment["FOGLIO_SAMPLE_LIBRARY"] {
+        let new = !FileManager.default.fileExists(atPath: sample)
+        if new || environment["FOGLIO_SAMPLE_UPDATE"] != nil {
+            let store = Store(root: URL(fileURLWithPath: sample)); store.load()
+            if new { PageFixture.fill(store) }
+            try! SampleLibrary.add(to: store); store.flushPendingSaves()
+            try! PageFixture.meetings.write(toFile: sample + "/meetings.ics", atomically: true, encoding: .utf8)
+        }
     }
     guard let path = environment["FOGLIO_PAGE_PREVIEWS"] else { return }
     let only = environment["FOGLIO_PAGE_PREVIEW_ONLY"]

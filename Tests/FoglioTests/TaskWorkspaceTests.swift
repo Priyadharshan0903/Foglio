@@ -228,6 +228,18 @@ func taskWorkspaceTests() {
         Check.expect(!exists(files[0]), "dismissing undo deletes the files")
         Check.expect(store.attachmentURL(TaskAttachment(path: "attachments/../tasks.json", name: "x")) == nil, "a path cannot leave the attachments folder")
     }
+    Check.suite("Sample library — valid, complete, and safe to add twice") {
+        let (store, root) = fresh()
+        defer { try? FileManager.default.removeItem(at: root) }
+        store.addTask(TaskItem(label: "Order paper samples", meta: "Mine", project: "Letterpress"))
+        try! SampleLibrary.add(to: store)
+        Check.expect(store.persistenceError == nil && store.tasks.allSatisfy { !$0.meta.isEmpty }, "every item has a description")
+        Check.expect(store.tasks.allSatisfy { (try? TaskRelations.validateParent(of: $0, among: store.tasks)) != nil }, "only stories have sub-items")
+        Check.equal(store.tasks.first { $0.label == "Order paper samples" }?.meta, "Mine", "existing text is kept")
+        let before = store.tasks
+        try! SampleLibrary.add(to: store)
+        Check.equal(store.tasks, before, "adding it again changes nothing")
+    }
     Check.suite("Task relations — hierarchy, dependencies, cycles, and deletion") {
         let (store, root) = fresh()
         defer { try? FileManager.default.removeItem(at: root) }
