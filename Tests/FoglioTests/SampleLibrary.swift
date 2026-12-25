@@ -132,7 +132,8 @@ enum SampleLibrary {
     static func add(to store: Store) throws {
         func find(_ title: String) -> TaskItem? { store.tasks.first { $0.label == title } }
         let today = Calendar.current.startOfDay(for: Clock.now())
-        for name in ["In review"] where !store.statuses.contains(where: { $0.name == name }) {
+        func status(_ name: String) -> TaskBoardStatus? { store.statuses.first { $0.name.caseInsensitiveCompare(name) == .orderedSame } }
+        for name in ["In review"] where status(name) == nil {
             _ = try store.addStatus(name: name, category: .inProgress)
         }
         // New tasks go to the top of a column, so the last one is added first.
@@ -141,7 +142,7 @@ enum SampleLibrary {
                                 assignee: item.assignee, labels: [item.label],
                                 dueDate: item.due.flatMap { Calendar.current.date(byAdding: .day, value: $0, to: today) }, estimate: item.points)
             store.addTask(task)
-            if let status = store.statuses.first(where: { $0.name == item.status }) { store.setStatus(taskId: task.id, statusID: status.id) }
+            if let match = status(item.status) { store.setStatus(taskId: task.id, statusID: match.id) }
         }
         for item in items {
             var task = find(item.title)!
