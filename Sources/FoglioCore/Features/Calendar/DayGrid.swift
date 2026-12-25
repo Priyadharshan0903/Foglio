@@ -82,44 +82,58 @@ struct DayGrid: View {
         let current = days.contains { calendar.isDate($0, inSameDayAs: now) } ? minute(now) : nil
         return ZStack(alignment: .topTrailing) {
             ForEach(1..<24, id: \.self) { hour in
-                // The current time takes the place of an hour beside it.
-                if current.map({ abs($0 - hour * 60) > 12 }) ?? true { label(String(format: "%02d:00", hour), theme.muted, at: hour * 60) }
+                // The current time takes the place of an hour it would touch.
+                if current.map({ abs(y($0) - y(hour * 60)) >= Theme.scaled(17) }) ?? true {
+                    Text(String(format: "%02d:00", hour)).font(Theme.font(.caption)).monospacedDigit().foregroundStyle(theme.muted)
+                        .frame(height: Theme.scaled(14)).padding(.trailing, 9).offset(y: y(hour * 60) - Theme.scaled(7))
+                }
             }
-            if let current { label(Clock.hhmm(now), theme.attention, at: current) }
+            if let current { currentTime(now).offset(y: y(current) - Theme.scaled(9)) }
         }
-        .frame(width: gutter).accessibilityHidden(true)
+        .frame(width: gutter, alignment: .trailing).accessibilityHidden(true)
     }
 
-    private func label(_ text: String, _ color: Color, at minutes: Int) -> some View {
-        Text(text).font(Theme.font(.caption)).monospacedDigit().foregroundStyle(color)
-            .frame(height: Theme.scaled(14)).padding(.trailing, 9).offset(y: y(minutes) - Theme.scaled(7))
+    private func currentTime(_ now: Date) -> some View {
+        HStack(spacing: 0) {
+            Text(Clock.hhmm(now)).font(Theme.font(.caption, .semibold)).monospacedDigit().foregroundStyle(theme.isDark ? theme.bg : .white)
+                .padding(.horizontal, 5).frame(height: Theme.scaled(18))
+                .background(theme.attention, in: RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))
+            Rectangle().fill(theme.attention.opacity(leadIn)).frame(width: 4, height: 1)
+        }.fixedSize()
     }
+
+    /// How strong the line is that leads from the current time to today.
+    private let leadIn = 0.35
 
     private func column(_ day: Date, now: Date) -> some View {
-        let slots = EventSlot.slots(events, on: day)
+        let slots = EventSlot.slots(events, on: day), today = calendar.isDate(day, inSameDayAs: now)
         return ZStack(alignment: .topLeading) {
             VStack(spacing: 0) {
                 ForEach(0..<24, id: \.self) { hour in
                     Color.clear.frame(height: hourHeight).overlay(alignment: .top) { if hour > 0 { Rectangle().fill(theme.lineSoft).frame(height: 1) } }
                 }
             }
+            if day < calendar.startOfDay(for: now), days.contains(where: { calendar.isDate($0, inSameDayAs: now) }) {
+                Rectangle().fill(theme.attention.opacity(leadIn)).frame(height: 1).offset(y: y(minute(now)) - 0.5).accessibilityHidden(true)
+            }
             GeometryReader { geometry in
                 let space = geometry.size.width - 7
                 ForEach(slots) { slot in
-                    let part = space / CGFloat(slot.columns), height = y(slot.end - slot.start) - 3
-                    EventButton(event: slot.event, actions: actions) { EventBlock(event: slot.event, mark: mark(slot.event), height: height) }
-                        .frame(width: max(0, part - 2), height: height)
+                    let part = space / CGFloat(slot.columns)
+                    let size = CGSize(width: max(0, part - 2), height: y(slot.end - slot.start) - 3)
+                    EventButton(event: slot.event, actions: actions) { EventBlock(event: slot.event, mark: mark(slot.event), size: size) }
+                        .frame(width: size.width, height: size.height)
                         .offset(x: 4 + part * CGFloat(slot.column), y: y(slot.start) + 2)
                 }
             }
-            if calendar.isDate(day, inSameDayAs: now) {
+            if today {
                 Rectangle().fill(theme.attention).frame(height: 1.5)
                     .overlay(alignment: .leading) { Circle().fill(theme.attention).frame(width: 7, height: 7).offset(x: -3) }
                     .offset(y: y(minute(now)) - 0.75).allowsHitTesting(false).accessibilityHidden(true)
             }
         }
         .frame(maxWidth: .infinity).frame(height: 24 * hourHeight)
-        .background(calendar.isDateInWeekend(day) && days.count > 1 ? theme.track : .clear)
+        .background(days.count == 1 ? .clear : today ? theme.accentSoft.opacity(0.28) : calendar.isDateInWeekend(day) ? theme.track : .clear)
         .overlay(alignment: .leading) { edge }
         .accessibilityElement(children: .contain).accessibilityLabel(CalendarPeriod.text(day, "EEEE d MMMM"))
     }

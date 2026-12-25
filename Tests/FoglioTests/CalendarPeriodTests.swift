@@ -40,6 +40,14 @@ func calendarPeriodTests() {
             Check.equal(calendar.dateComponents([.day, .hour], from: week.start, to: week.end), DateComponents(day: 7, hour: 0), "the week ends at midnight")
         }
     }
+    Check.suite("Calendar — titles fit their event") {
+        func lines(_ title: String, _ width: CGFloat, _ height: CGFloat) -> Int? { EventBlock.titleLines(title, in: CGSize(width: width, height: height)) }
+        Check.expect(lines("Stand-up", 120, 25) == nil, "half an hour has one line for the title and time")
+        Check.expect(lines("Homepage copy", 120, 53) == 2, "an hour has room for two title lines above the time")
+        Check.expect((lines("Homepage copy", 120, 109) ?? 0) > 2, "a longer event has room for more")
+        Check.expect(lines("Photography", 50, 109) == 1, "a word wider than the event is cut off, not broken")
+        Check.expect(lines("Photography", 120, 109) != 1, "but not where the word fits")
+    }
     Check.suite("Calendar — overlapping events share the width") {
         func event(_ id: String, _ start: Date, _ end: Date) -> DayEvent {
             DayEvent(id: id, title: id, start: start, end: end, location: "", organizer: "", attendees: [], calendar: "Work")

@@ -35,7 +35,7 @@ struct TaskStatusDeletion: View {
                     if let effect = effect(of: destination) { Text(effect).font(Theme.font(.caption)).foregroundStyle(theme.muted) }
                 }
             }
-            if let error { Text(error).font(Theme.font(.label)).foregroundStyle(theme.clay) }
+            if let error { NoticeBar(error) }
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
                 Button("Cancel") { dismiss() }.buttonStyle(.secondaryAction).keyboardShortcut(.cancelAction)
@@ -43,7 +43,7 @@ struct TaskStatusDeletion: View {
             }
         }
         .padding(24).frame(width: Theme.scaled(400)).foregroundStyle(theme.text).environment(\.theme, theme)
-        .background(theme.bg).tint(theme.accentDeep).preferredColorScheme(theme.isDark ? .dark : .light)
+        .sheetSurface(theme)
     }
 
     private func effect(of destination: TaskBoardStatus) -> String? {

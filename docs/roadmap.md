@@ -6,7 +6,7 @@ Start with the [local setup guide](local-development.md). For the next shared-bo
 
 ## What to pick up next
 
-- **Backend** — Confirm BizAuth discovery, client registration and token verification with the provider (#15). In parallel, design the first shared board write and catch-up endpoint (#18) around stable task IDs, per-team sequences, idempotent retries and version conflicts.
+- **Backend** — Confirm BizAuth discovery, client registration and token verification with the provider (#15). In parallel, connect the Mac app to the [task and note API](../server/README.md#team-tasks-and-changes) (#18, #20).
 - **Desktop handoff** — The [member API](../server/README.md#organization-member-api) is available for the organization settings work. Account settings [#27](https://github.com/Priyadharshan0903/Foglio/issues/27) depends on #15. Signing out must preserve unsynced work on the Mac.
 - **Next collaboration test** — Check membership revocation with two signed-in accounts, then exercise offline edits and reconnection before adding live updates (#19).
 
@@ -21,10 +21,10 @@ Start with the [local setup guide](local-development.md). For the next shared-bo
 | [#15 · M2 · BizAuth](https://github.com/Priyadharshan0903/Foglio/issues/15) | Loopback development identity in Keychain. | Confirm BizAuth client configuration and supported flows. Verify sign-in, token validation, silent refresh and sign-out. |
 | [#16 · M3 · Organizations](https://github.com/Priyadharshan0903/Foglio/issues/16) | Create organizations and teams, switch workspaces, list members, change roles and remove members. The API records organization membership changes. | Connect the desktop controls and verify revocation with two signed-in accounts. |
 | [#17 · M4 · Invitations](https://github.com/Priyadharshan0903/Foglio/issues/17) | A single-use team code expires after seven days. | Implement email, deep links, revocation, resend and rate limits. Test expired and reused invitations. |
-| [#18 · M5 · Task sync](https://github.com/Priyadharshan0903/Foglio/issues/18) | Local boards and free-text assignees. | Store tasks, statuses, relationships, ranks, versions, member IDs and ticket numbers on the server. Add a SQLite cache, offline write queue and conflict handling. Verify convergence on two Macs. |
+| [#18 · M5 · Task sync](https://github.com/Priyadharshan0903/Foglio/issues/18) | The API stores team tasks with ticket numbers, versions and a change feed. Foglio Dev syncs them and sends offline changes later. Assignees are still free text on each Mac. | Add the SQLite cache. Add column editing to the API and share assignees. Verify convergence on two Macs. |
 | [#19 · M6 · Live updates](https://github.com/Priyadharshan0903/Foglio/issues/19) | Pending | Deliver ordered team changes and presence over WebSockets. Test reconnection and missing changes after sleep. |
-| [#20 · M7 · Team notes](https://github.com/Priyadharshan0903/Foglio/issues/20) | Local Markdown and attachments. | Sync folders and notes. Preserve both versions of a concurrent offline edit and surface the conflict copy. |
-| [#21 · M8 · Pull requests](https://github.com/Priyadharshan0903/Foglio/issues/21) | Foglio Dev shows linked pull requests on cards and in a task’s Development section. Owners and admins connect repositories in Settings → Organizations. | Connect selected repositories and verify PR linking, repeated deliveries and merge updates. |
+| [#20 · M7 · Team notes](https://github.com/Priyadharshan0903/Foglio/issues/20) | The API stores team notes and keeps both versions of a conflicting edit. The Mac app still uses local Markdown and attachments. | Connect the app and show conflict copies. Share empty folders and attachments. |
+| [#21 · M8 · Pull requests](https://github.com/Priyadharshan0903/Foglio/issues/21) | The API checks signed GitHub webhooks, links pull requests to tasks by ticket ID or URL and returns them with each task. Foglio Dev shows them on cards and in a task’s Development section. | Connect repositories from the app through the GitHub App. Verify PR linking, repeated deliveries and merge updates. |
 | [#22 · M9 · Mail delivery](https://github.com/Priyadharshan0903/Foglio/issues/22) | Pending | Configure a sending domain, verify delivery and handle bounces and complaints. |
 | [#23 · M10 · Release review](https://github.com/Priyadharshan0903/Foglio/issues/23) | Agent access remains limited to Personal. | Review permissions, rate limits and logs. Test backup restoration, monitoring and opt-in team agent access. Update release documentation. |
 

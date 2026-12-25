@@ -69,12 +69,24 @@ final class AppState {
     @ObservationIgnored var taskDraftChanged = false
     /// Bumped to ask the editor to close. It confirms first when there are changes.
     private(set) var taskCloseRequests = 0
+    /// A task picked on the page while another is open in the side panel, and a
+    /// count bumped with it. The editor moves to it once its draft is saved or
+    /// discarded.
+    private(set) var taskSwitch: TaskItem?
+    private(set) var taskSwitchRequests = 0
     /// Kept until dismissed so a deletion can be undone from any page.
     var deletedTask: TaskItem?
 
+    /// Beside the side panel the page stays usable, so a task picked there
+    /// replaces the open one. A dialog covers the page, so nothing else opens.
     func openTask(_ task: TaskItem) {
-        guard taskEdit == nil else { return }
-        taskEdit = TaskPresentation(task: task, isNew: false)
+        guard let open = taskEdit else {
+            taskEdit = TaskPresentation(task: task, isNew: false)
+            return
+        }
+        guard taskPlacement == .drawer, open.id != task.id else { return }
+        taskSwitch = task
+        taskSwitchRequests += 1
     }
     /// Replaces the open task with a related one, in the same editor.
     func showRelatedTask(_ task: TaskItem) {
@@ -127,6 +139,13 @@ final class AppState {
     var selectingNotes = false
     var noteSelection: Set<UUID> = []
 
+    /// Ends a selection too, since it could hold notes that are no longer in view.
+    func showFolder(_ folder: Folder?) {
+        if showingDeletedNotes { showingDeletedNotes = false }
+        folderFilter = folder
+        endNoteSelection()
+    }
+
     /// Leaves selection mode, dropping whatever was ticked.
     func endNoteSelection() {
         selectingNotes = false
@@ -156,7 +175,6 @@ final class AppState {
         folderFilter = nil
         activeNoteId = nil
         activeBlock = nil
-        selectedEventId = nil
         endNoteSelection()
         quickNoteKey = teamID.map { "quickNoteId.\($0)" } ?? "quickNoteId"
         quickNoteId = defaults.string(forKey: quickNoteKey).flatMap(UUID.init(uuidString:)) ?? UUID()
@@ -185,7 +203,10 @@ final class AppState {
         didSet { defaults.set(calendarScope.rawValue, forKey: "calendarScope") }
     }
 
-    var taskPlacement: TaskPlacement = .dialog {
+    /// Off until chosen, because the note list has its own folder filter.
+    var noteFoldersVisible = false { didSet { defaults.set(noteFoldersVisible, forKey: "noteFoldersVisible") } }
+
+    var taskPlacement: TaskPlacement = .drawer {
         didSet { defaults.set(taskPlacement.rawValue, forKey: "taskPlacement") }
     }
 
@@ -200,14 +221,20 @@ final class AppState {
     }
     static let sidebarWidths: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (212, 252, 380)
 
+    /// The width of the task and meeting side panels, chosen by dragging their edge.
+    var sidePanelWidth: CGFloat = AppState.sidePanelWidths.ideal {
+        didSet { if sidePanelWidth != oldValue { defaults.set(Double(sidePanelWidth), forKey: "sidePanelWidth") } }
+    }
+    static let sidePanelWidths: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (380, 460, 1100)
+    static func clampedSidePanelWidth(_ width: CGFloat) -> CGFloat {
+        min(max(width.rounded(), sidePanelWidths.min), sidePanelWidths.max)
+    }
+
     /// The search palette (⌘K).
     var searching = false
 
     /// Bumped to ask the window to put the caret in the page's filter field (⌘F).
     var searchFocusRequests = 0
-
-    /// The event for Calendar to open.
-    var selectedEventId: String?
 
     var themeMode: ThemeMode = .dark { didSet { saveTheme() } }
     var accent: AccentColor = .blue { didSet { saveTheme() } }
@@ -226,7 +253,9 @@ final class AppState {
     }
     var agentConnectorEnabled = false { didSet { defaults.set(agentConnectorEnabled, forKey: "agentConnectorEnabled") } }
     var agentConnectorAllowEdits = false { didSet { defaults.set(agentConnectorAllowEdits, forKey: "agentConnectorAllowEdits") } }
-    var agentConnectorStatus = "Off"
+    var agentConnectorStatus = AgentConnectorStatus.off
+    /// A Settings page to show, taken by Settings when it opens or is already open.
+    var requestedSettingsPane: SettingsPane?
 
     private(set) var newNoteShortcut = HotKeyCenter.Shortcut.newNote
     var newNoteShortcutError: String?
@@ -284,10 +313,14 @@ final class AppState {
         if defaults.object(forKey: "sidebarWidth") != nil {
             sidebarWidth = min(max(CGFloat(defaults.double(forKey: "sidebarWidth")), Self.sidebarWidths.min), Self.sidebarWidths.max)
         }
+        if defaults.object(forKey: "sidePanelWidth") != nil {
+            sidePanelWidth = Self.clampedSidePanelWidth(CGFloat(defaults.double(forKey: "sidePanelWidth")))
+        }
+        if defaults.object(forKey: "noteFoldersVisible") != nil { noteFoldersVisible = defaults.bool(forKey: "noteFoldersVisible") }
         taskLayout = TaskLayout(rawValue: defaults.string(forKey: "taskLayout") ?? "") ?? .board
         taskGrouping = TaskGrouping(rawValue: defaults.string(forKey: "taskGrouping") ?? "") ?? .none
         calendarScope = CalendarScope(rawValue: defaults.string(forKey: "calendarScope") ?? "") ?? .week
-        taskPlacement = TaskPlacement(rawValue: defaults.string(forKey: "taskPlacement") ?? "") ?? .dialog
+        taskPlacement = TaskPlacement(rawValue: defaults.string(forKey: "taskPlacement") ?? "") ?? .drawer
         if defaults.object(forKey: "closeTaskOnOutsideClick") != nil {
             closeTaskOnOutsideClick = defaults.bool(forKey: "closeTaskOnOutsideClick")
         }

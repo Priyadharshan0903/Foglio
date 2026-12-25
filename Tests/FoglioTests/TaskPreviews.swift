@@ -55,7 +55,7 @@ func renderTaskPreviewsIfRequested() {
         let theme = mode.theme
         render("new-" + mode.rawValue, width: 1040, height: 740,
                content: TaskDetailEditor(task: TaskItem(label: "", lane: list), isNew: true,
-                                         store: store, theme: theme, onClose: {}, onDelete: {}))
+                                         store: store, theme: theme, onClose: {}, onDelete: {}).environment(\.theme, theme).background(theme.raised))
         var example = updated
         example.meta = """
         ## Verify the new collection
@@ -71,7 +71,7 @@ func renderTaskPreviewsIfRequested() {
         - [ ] Check the order of the first three items
         """
         render("code-" + mode.rawValue, width: 1040, height: 740,
-               content: TaskDetailEditor(task: example, isNew: false, store: store, theme: theme, onClose: {}, onDelete: {}))
+               content: TaskDetailEditor(task: example, isNew: false, store: store, theme: theme, onClose: {}, onDelete: {}).environment(\.theme, theme).background(theme.raised))
         render("dropdown-" + mode.rawValue, width: 600, height: 330, content:
             HStack(spacing: 20) {
                 DropdownPanel(title: "Status", theme: theme, search: "Find status", options: store.statuses.map { status in
@@ -90,7 +90,12 @@ func renderTaskPreviewsIfRequested() {
         state.taskLayout = .list
         render("list-" + mode.rawValue, width: 880, height: 720, content: TasksView(state: state, store: store))
         state.taskLayout = .board
-        render("editor-" + mode.rawValue, width: 1040, height: 740, content: TaskDetailEditor(task: updated, isNew: false, store: store, theme: mode.theme, onClose: {}, onDelete: {}))
+        render("editor-" + mode.rawValue, width: 1040, height: 740, content: TaskDetailEditor(task: updated, isNew: false, store: store, theme: mode.theme, onClose: {}, onDelete: {}).environment(\.theme, mode.theme).background(mode.theme.raised))
+    }
+    let cards = Store(root: root.appendingPathComponent("cards")); cards.load()
+    let tasks = TaskCardPreview.fill(cards)
+    for mode in ThemeMode.allCases {
+        render("cards-" + mode.rawValue, width: 760, height: 560, content: TaskCardPreview(store: cards, tasks: tasks, theme: mode.theme))
     }
     render("statuses", width: 600, height: 620, content: TaskStatusManager(store: store, theme: .dark))
     let previewToday = Calendar.current.date(from: DateComponents(year: 2026, month: 10, day: 11))!
@@ -124,6 +129,35 @@ func renderTaskPreviewsIfRequested() {
         window.close()
     }
     print("Task previews saved to \(path)")
+}
+
+/// Cards with the most and the least on them, in the narrowest lane and wider ones.
+private struct TaskCardPreview: View {
+    let store: Store
+    let tasks: [TaskItem]
+    let theme: Theme
+    var body: some View {
+        HStack(alignment: .top, spacing: 16) {
+            ForEach([196, 220, 280], id: \.self) { width in
+                VStack(spacing: 8) {
+                    ForEach(tasks) { TaskCard(task: $0, store: store, showsProject: true, shadows: true, animateCompletion: false) }
+                }.frame(width: CGFloat(width))
+            }
+        }
+        .padding(16).frame(width: 760, height: 560, alignment: .topLeading).background(theme.lane).background(theme.page).environment(\.theme, theme)
+    }
+
+    @MainActor static func fill(_ store: Store) -> [TaskItem] {
+        let story = TaskItem(label: "Publish the collection with photography from every studio", lane: store.defaultLane, type: .story)
+        var full = TaskItem(label: "Check that every photograph, caption and price in the printed catalogue matches the website before it goes to the printer", lane: store.defaultLane,
+                            priority: .urgent, project: "Spring collection for the northern studios", assignee: "Mira Holt",
+                            labels: ["Photography and captions for the catalogue", "Print"], dueDate: Clock.now(), estimate: 13, parentID: story.id)
+        full.blockedBy = [story.id]
+        let done = TaskItem(label: "Agree on the date", lane: store.defaultLane, done: true, priority: .low, estimate: 1)
+        let tasks = [full, done, TaskItem(label: "Order paper", lane: store.defaultLane)]
+        ([story] + tasks).forEach(store.addTask)
+        return tasks.compactMap { task in store.tasks.first { $0.id == task.id } }
+    }
 }
 
 /// Wrapped and truncated native strikes in their resting completed state.

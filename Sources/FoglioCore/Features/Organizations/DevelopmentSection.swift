@@ -130,6 +130,7 @@ struct TeamRepositories: View {
     @State private var error: String?
     @State private var working = false
     @State private var removing: TeamRepository?
+    @FocusState private var nameFocused: Bool
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -144,24 +145,21 @@ struct TeamRepositories: View {
                     Spacer(minLength: 0)
                     if canManage {
                         Button("Disconnect") { removing = repository }.buttonStyle(.flat).font(Theme.font(.label)).foregroundStyle(theme.muted)
-                            .modifier(SettingsFocus(theme: theme)).disabled(working).accessibilityLabel("Disconnect \(repository.name)")
+                            .modifier(SettingsFocus()).disabled(working).accessibilityLabel("Disconnect \(repository.name)")
                     }
                 }.frame(height: Theme.Size.control)
             }
             if canManage {
                 HStack(spacing: 8) {
-                    TextField("GitHub repository", text: $name, prompt: Text("owner/repository").foregroundStyle(theme.muted)).textFieldStyle(.plain).font(Theme.font(.body)).foregroundStyle(theme.text)
-                        .padding(.horizontal, 10).frame(height: Theme.scaled(33))
-                        .background(theme.field, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
-                        .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).stroke(theme.line) }
+                    TextField("GitHub repository", text: $name, prompt: Text("owner/repository").foregroundStyle(theme.muted)).font(Theme.font(.body))
+                        .focused($nameFocused).inputField(focused: nameFocused)
                         .accessibilityLabel("GitHub repository").onSubmit(connect)
-                    Button("Connect", action: connect).buttonStyle(OrganizationButton(theme: theme))
-                        .modifier(SettingsFocus(theme: theme)).disabled(working || name.isEmpty)
+                    Button("Connect", action: connect).buttonStyle(.secondaryAction).disabled(working || name.isEmpty)
                 }
             } else if session.repositories?.isEmpty == true {
                 Text("No repository is connected. Ask an owner or admin to connect one.").font(Theme.font(.label)).foregroundStyle(theme.muted)
             }
-            if let error { WorkspaceNotice(message: error) }
+            if let error { NoticeBar(error) }
         }
         .task(id: session.activeTeam?.id) { await session.loadRepositories() }
         .alert("Disconnect \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { repository in

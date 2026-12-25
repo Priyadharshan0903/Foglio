@@ -25,6 +25,24 @@ func notesTests() {
         )
     }
 
+    Check.suite("Note list groups") {
+        var calendar = Calendar(identifier: .gregorian); calendar.timeZone = TimeZone(identifier: "Europe/Stockholm")!
+        let now = calendar.date(from: DateComponents(year: 2026, month: 3, day: 30, hour: 0, minute: 20))!
+        func note(_ days: Int, hour: Int = 12) -> Note {
+            let day = calendar.date(byAdding: .day, value: -days, to: calendar.startOfDay(for: now))!
+            return Note(title: "\(days)", updatedAt: calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day)!)
+        }
+        func period(_ days: Int, hour: Int = 12) -> NotePeriod { NotePeriod(of: note(days, hour: hour).updatedAt, now: now, calendar: calendar) }
+        Check.equal(period(1, hour: 23), .yesterday, "a note from an hour ago can be from yesterday")
+        Check.equal([0, 1, 2, 7, 8, 30, 31].map { period($0) }, [.today, .yesterday, .week, .week, .month, .month, .earlier],
+                    "each period ends on a calendar day, also across a clock change")
+        Check.equal(period(-2), .today, "a date in the future counts as today")
+        let groups = NotePeriod.groups([note(3), note(5), note(40)], now: now, calendar: calendar)
+        Check.equal(groups.map(\.period), [.week, .earlier], "periods without notes are left out")
+        Check.equal(groups.first?.notes.map(\.title), ["3", "5"], "notes keep their order inside a group")
+        Check.equal(Note().displayTitle, "Untitled note", "a note without a title still has a name")
+    }
+
     Check.suite("Note snippets") {
         let note = Note(
             title: "Operator notes",
@@ -86,6 +104,21 @@ func notesTests() {
 func selectionTests() {
     func notes(_ n: Int) -> [Note] {
         (0..<n).map { Note(title: "Note \($0)") }
+    }
+
+    Check.suite("Note folders on the page") {
+        let suite = "FoglioFolders-\(UUID())", defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let state = AppState(defaults: defaults)
+        Check.expect(!state.noteFoldersVisible, "the folder column stays closed until it is asked for")
+        state.noteFoldersVisible = true
+        Check.expect(AppState(defaults: defaults).noteFoldersVisible, "showing it is remembered")
+        state.noteFoldersVisible = false
+        Check.expect(!AppState(defaults: defaults).noteFoldersVisible, "and so is hiding it again")
+        state.selectingNotes = true; state.noteSelection = [UUID()]
+        state.showFolder(.scratch)
+        Check.expect(state.folderFilter == .scratch && !state.selectingNotes && state.noteSelection.isEmpty,
+                     "another folder ends a selection that could be out of view")
     }
 
     Check.suite("What the editor shows after a delete") {

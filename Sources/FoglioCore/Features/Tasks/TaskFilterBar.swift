@@ -24,9 +24,9 @@ struct TaskFilterBar<Trailing: View>: View {
     }
 
     private func row(people: Int, compact: Bool) -> some View {
-        HStack(spacing: 4) {
-            PageFilterField(state: state, placeholder: "Search tasks", width: compact ? 130 : 190).padding(.trailing, 6)
-            PeopleFilter(names: TaskFilter.people(in: tasks), limit: people, selection: $filter.people).padding(.trailing, 6)
+        HStack(spacing: 2) {
+            PageFilterField(state: state, placeholder: "Search tasks", width: compact ? 160 : 190).padding(.trailing, 10)
+            PeopleFilter(names: TaskFilter.people(in: tasks), limit: people, selection: $filter.people).padding(.trailing, 10)
             if !compact {
                 if !stories.isEmpty { menu("Story", count: filter.stories.count, search: "Find a story", options: storyOptions) }
                 menu("Type", count: filter.kinds.count, search: "Find a type", options: kindOptions)
@@ -34,7 +34,7 @@ struct TaskFilterBar<Trailing: View>: View {
             }
             let hidden = compact ? filter.stories.count + filter.kinds.count + filter.priorities.count : 0
             ThemedDropdown(title: "More filters and sorting", theme: theme, value: hidden == 0 ? "More" : "More (\(hidden))", symbol: .listFilter,
-                           tint: hidden == 0 ? nil : theme.accentDeep, options: (compact ? compactOptions : []) + more).fixedSize()
+                           tint: hidden == 0 ? nil : theme.accentDeep, placeholder: true, options: (compact ? compactOptions : []) + more).fixedSize()
             if active {
                 Button("Clear", action: clear).buttonStyle(.flat).font(Theme.font(.label, .medium)).foregroundStyle(theme.accentDeep)
                     .padding(.horizontal, 6).frame(height: Theme.Size.control).fixedSize().help("Clear search, filters and sorting")
@@ -46,7 +46,7 @@ struct TaskFilterBar<Trailing: View>: View {
 
     private func menu(_ title: String, count: Int, search: String, options: [DropdownOption]) -> some View {
         ThemedDropdown(title: title + " filter", theme: theme, value: count == 0 ? title : "\(title) (\(count))",
-                       tint: count == 0 ? nil : theme.accentDeep, search: search, multiple: true, options: options).fixedSize()
+                       tint: count == 0 ? nil : theme.accentDeep, placeholder: true, search: search, multiple: true, options: options).fixedSize()
     }
 
     /// A submenu with nothing in it would be an item that does nothing.

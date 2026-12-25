@@ -38,7 +38,7 @@ func TestGitHubWebhook(t *testing.T) {
 	}
 	var logs bytes.Buffer
 	mux := http.NewServeMux()
-	httpapi.RegisterGitHubWebhook(mux, pool, webhookSecret, slog.New(slog.NewJSONHandler(&logs, nil)))
+	httpapi.RegisterGitHubWebhook(mux, pool, webhookSecret, httpapi.NewGitHub(pool, nil, slog.Default()), slog.New(slog.NewJSONHandler(&logs, nil)))
 	deliver := func(delivery, event, contentType, body string) *httptest.ResponseRecorder {
 		mac := hmac.New(sha256.New, []byte(webhookSecret))
 		mac.Write([]byte(body))

@@ -46,9 +46,15 @@ struct ContinuousNoteEditor: NSViewRepresentable {
     var linkColor: NSColor? = nil
     var codeBackground: NSColor? = nil
     var inset: CGFloat = 28
+    /// Off where the page around the editor scrolls instead, such as a task
+    /// description. The editor then reports the height of its text.
+    var scrolls = true
+    var onHeight: (CGFloat) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
+    /// The view scrolls to its caret while it still has no size, so a note that
+    /// is not being written in goes back to its top once it is laid out.
     func makeNSView(context: Context) -> NSScrollView {
         let view = NoteTextView()
         view.delegate = context.coordinator
@@ -87,18 +93,19 @@ struct ContinuousNoteEditor: NSViewRepresentable {
         controller.textView = view
         context.coordinator.noteID = noteID
         context.coordinator.lastPublished = markdown
-        let scroll = NSScrollView()
+        let scroll = scrolls ? NSScrollView() : PageScrollingView()
         scroll.documentView = view
-        scroll.hasVerticalScroller = true
+        scroll.hasVerticalScroller = scrolls
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
         context.coordinator.observeScroll(scroll)
-        if requestFocus {
-            DispatchQueue.main.async {
+        DispatchQueue.main.async {
+            context.coordinator.reportHeight()
+            if requestFocus {
                 view.window?.makeFirstResponder(view)
                 view.setSelectedRange(NSRange(location: view.string.utf16.count, length: 0))
-            }
+            } else { scroll.contentView.scroll(to: view.frame.origin) }
         }
         return scroll
     }
@@ -112,6 +119,7 @@ struct ContinuousNoteEditor: NSViewRepresentable {
         view.linkTextAttributes = [.foregroundColor: linkColor ?? checklistAccent, .underlineStyle: NSUnderlineStyle.single.rawValue]
         view.selectedTextAttributes = [.backgroundColor: checklistAccent.withAlphaComponent(0.22), .foregroundColor: color]
         view.insertionPointColor = checklistAccent
+        if view.textContainerInset.width != inset { view.textContainerInset.width = inset }
         view.configureChecklists(accent: checklistAccent, ink: checklistInk, outline: checklistOutline)
         (view.layoutManager as? NoteChecklistLayoutManager)?.codeBackground = codeBackground
         if coordinator.noteID != noteID || coordinator.lastPublished != markdown {
@@ -123,6 +131,7 @@ struct ContinuousNoteEditor: NSViewRepresentable {
             if changedNote { scroll.contentView.scroll(to: .zero) }
             coordinator.noteID = noteID
             coordinator.lastPublished = markdown
+            coordinator.reportHeight()
         }
         let look = Appearance.current
         if coordinator.look != look {
@@ -148,15 +157,42 @@ struct ContinuousNoteEditor: NSViewRepresentable {
         var lastPublished = ""
         var look = Appearance.current
         private var scrollObserver: NSObjectProtocol?
+        private var frameObserver: NSObjectProtocol?
+        private var reportedHeight: CGFloat = -1
 
         init(_ parent: ContinuousNoteEditor) { self.parent = parent }
-        deinit { if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) } }
+        deinit {
+            if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
+            if let frameObserver { NotificationCenter.default.removeObserver(frameObserver) }
+        }
 
         func observeScroll(_ scroll: NSScrollView) {
             scroll.contentView.postsBoundsChangedNotifications = true
-            scrollObserver = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main) { [weak self] _ in
+            scrollObserver = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main) { [weak self, weak scroll] _ in
+                // An editor that does not scroll keeps its text at the top, even
+                // when the caret moves past the part that is shown.
+                if let self, let scroll, !self.parent.scrolls, scroll.contentView.bounds.origin != .zero {
+                    scroll.contentView.scroll(to: .zero)
+                }
                 self?.refreshSelection()
             }
+            // A new width wraps the text again, which changes its height.
+            scroll.postsFrameChangedNotifications = true
+            frameObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: scroll, queue: .main) { [weak self] _ in
+                DispatchQueue.main.async { self?.reportHeight() }
+            }
+        }
+
+        /// The height of the text and the space above and below it.
+        func reportHeight() {
+            guard !parent.scrolls, let view = parent.controller.textView, let manager = view.layoutManager, let container = view.textContainer else { return }
+            (view.enclosingScrollView as? PageScrollingView)?.pinToTop()
+            manager.ensureLayout(for: container)
+            let height = (manager.usedRect(for: container).height + 2 * view.textContainerInset.height).rounded(.up)
+            guard abs(height - reportedHeight) >= 1 else { return }
+            reportedHeight = height
+            let report = parent.onHeight
+            DispatchQueue.main.async { report(height) }
         }
 
         func publish() {
@@ -165,6 +201,7 @@ struct ContinuousNoteEditor: NSViewRepresentable {
             lastPublished = value
             parent.onChange(value)
             refreshSelection()
+            reportHeight()
         }
 
         func textDidChange(_ notification: Notification) { publish() }
@@ -549,8 +586,10 @@ final class NoteTextView: NSTextView {
         didInsertEditorText(value)
     }
 
+    /// macOS offers shortcuts to every view in the window, so an idle note must
+    /// pass them on. Otherwise it takes ⌘K from search, and ⌘B changes its text.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if handleEditorKey(event) { return true }
+        if window?.firstResponder === self, handleEditorKey(event) { return true }
         return super.performKeyEquivalent(with: event)
     }
 
@@ -565,5 +604,23 @@ final class NoteTextView: NSTextView {
         textStorage?.replaceCharacters(in: range, with: text)
         setSelectedRange(NSRange(location: range.location + text.length, length: 0))
         didChangeText()
+    }
+}
+
+/// Leaves the scroll wheel to the page around it, for an editor that grows
+/// with its text instead of scrolling.
+private final class PageScrollingView: NSScrollView {
+    override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
+
+    override func tile() {
+        super.tile()
+        pinToTop()
+    }
+
+    /// A clip that starts shorter than its text leaves the text view above
+    /// the top edge once it grows, so the start of the text would be hidden.
+    func pinToTop() {
+        if let document = documentView, document.frame.origin != .zero { document.setFrameOrigin(.zero) }
+        if contentView.bounds.origin != .zero { contentView.scroll(to: .zero) }
     }
 }
