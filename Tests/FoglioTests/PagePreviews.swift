@@ -230,7 +230,7 @@ func renderPagePreviewsIfRequested() {
 
 /// Drawn as the active window, because the system colours controls differently
 /// in inactive ones, without taking focus from other apps.
-private final class ActiveWindow: NSWindow {
+final class ActiveWindow: NSWindow {
     override var isKeyWindow: Bool { true }
     override var isMainWindow: Bool { true }
     @objc(hasKeyAppearance) func previewKeyAppearance() -> Bool { true }
