@@ -1,6 +1,6 @@
 # Foglio team API
 
-Start with the [contributor setup guide](../docs/local-development.md). The [HTTP contract](../contracts/openapi.yaml) covers readiness and development-only organization, team and invite routes. Membership is stored in PostgreSQL. Notes, tasks and agent connections remain on the Mac.
+Start with the [contributor setup guide](../docs/local-development.md). The [HTTP contract](../contracts/openapi.yaml) covers readiness, GitHub webhooks and development-only organization, team and invite routes. Membership is stored in PostgreSQL. Notes, tasks and agent connections remain on the Mac.
 
 ## Local development
 
@@ -61,3 +61,23 @@ These routes use the same development credential and transaction as the rest of 
 Owners are protected. A caller cannot change their own role or remove themselves. A nonmember gets `403`. Only an authorized manager can learn that a target has no membership through a `404` response. Refresh the directory after a successful change.
 
 Migration 00003 adds `org_member_events`. The workspace API writes an event in the same transaction as each new organization grant, role change or removal. Existing grants are left in place without backfilling history. Repeating a grant or requesting the same role produces no extra event. SQL edits made outside the API bypass this history.
+
+## GitHub webhooks
+
+`POST /v1/github/webhook` stores pull request and review changes from GitHub. The route exists only when `GITHUB_WEBHOOK_SECRET` is set to at least 32 characters. It does not depend on `FOGLIO_LOCAL_DEV`. GitHub signs each request with that secret, and the server rejects a missing or wrong signature before parsing the body.
+
+Subscribe to `pull_request` and `pull_request_review` with the content type `application/json`. Other signed events, including `ping`, return `204` and are ignored. A repeated `X-GitHub-Delivery` ID also returns `204` and changes nothing. If saving fails the server returns `500` and forgets the ID, so the event can be redelivered from GitHub.
+
+To try it with a test repository you administer, create a secret in the ignored `.env` file at the repository root. Compose reads it when `make dev-backend` starts the API.
+
+```sh
+echo "GITHUB_WEBHOOK_SECRET=$(openssl rand -hex 32)" >> .env
+make dev-backend
+gh extension install cli/gh-webhook
+gh webhook forward --repo=OWNER/TEST-REPO --events=pull_request,pull_request_review \
+  --url=http://127.0.0.1:8788/v1/github/webhook --secret="$(sed -n 's/^GITHUB_WEBHOOK_SECRET=//p' .env)"
+```
+
+Leave the last command running, then open or edit a pull request in that repository. Forwarding adds a temporary webhook to the repository and is for development only. It covers repository webhooks, not GitHub App events. Browse the result in the `github_pull_requests` table with `make dev-db`.
+
+The server currently stores events for every repository that signs with the secret. Limiting them to repositories connected to a team, and linking pull requests to tasks, is tracked in [#21](https://github.com/Priyadharshan0903/Foglio/issues/21).
