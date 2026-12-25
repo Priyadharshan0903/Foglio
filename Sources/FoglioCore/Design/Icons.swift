@@ -102,10 +102,10 @@ enum Lucide: String, CaseIterable {
     static let control = Lucide.chevronUp
 
     @MainActor func image(_ size: Theme.IconSize = .regular) -> NSImage {
-        let key = "\(rawValue) \(size.rawValue)"
+        let points = size.points, key = "\(rawValue) \(points)"
         if let image = Self.cache[key] { return image }
         let image = Bundle.module.url(forResource: rawValue, withExtension: "svg").flatMap(NSImage.init(contentsOf:)) ?? NSImage()
-        image.size = NSSize(width: size.rawValue, height: size.rawValue)
+        image.size = NSSize(width: points, height: points)
         image.isTemplate = true
         Self.cache[key] = image
         return image

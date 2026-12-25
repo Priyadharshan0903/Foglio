@@ -18,8 +18,8 @@ struct NoteEditor: View {
                 toolbar
                 ScrollView {
                     RawTextEditor(
-                        text: bodyBinding, font: Typo.monoNSFont(13), textColor: NSColor(theme.text),
-                        allowsNewlines: true, lineSpacing: 5, caretAtEnd: false, minHeight: 420,
+                        text: bodyBinding, font: Typo.noteCodeNSFont(), textColor: NSColor(theme.text),
+                        allowsNewlines: true, lineSpacing: Appearance.current.noteLineSpacing, caretAtEnd: false, minHeight: 420,
                         escapeResignsFocus: true, onEnter: {}, onBackspaceWhenEmpty: {},
                         onEscape: { store.flushPendingSaves() }, onBlur: { store.flushPendingSaves() }
                     )

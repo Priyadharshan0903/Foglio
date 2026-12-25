@@ -128,7 +128,7 @@ struct TasksView: View {
                 filterButtons(compact: true)
             }
         }
-        .padding(.horizontal, 11).frame(height: 42)
+        .padding(.horizontal, 11).frame(height: Theme.scaled(42))
     }
 
     private func filterButtons(compact: Bool) -> some View {
@@ -307,7 +307,7 @@ struct TasksView: View {
                     if due { DueLabel(task: task).fixedSize() }
                     if task.taskPriority != .none { PriorityMark(priority: task.taskPriority) }
                     if let name = task.assignee, !name.isEmpty { AssigneeMark(name: name, size: 24) }
-                }.frame(height: 24)
+                }.frame(height: Theme.scaled(24))
             }
             .padding(12).frame(maxWidth: .infinity, alignment: .leading)
             .background(theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
@@ -331,7 +331,7 @@ struct TasksView: View {
             if let symbol { LucideIcon(symbol, .small) }
             Text(text).font(Theme.font(.caption)).lineLimit(1)
         }
-        .foregroundStyle(color ?? theme.muted).padding(.horizontal, 6).frame(height: 19)
+        .foregroundStyle(color ?? theme.muted).padding(.horizontal, 6).frame(height: Theme.scaled(19))
         .overlay { RoundedRectangle(cornerRadius: Theme.Radius.small).strokeBorder(theme.line) }
     }
 
@@ -383,7 +383,7 @@ struct TasksView: View {
                 PriorityMark(priority: task.taskPriority)
                 TypeMark(type: task.taskType)
                 Text(task.ticketID).font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted).lineLimit(1)
-                    .frame(minWidth: 50, alignment: .leading).fixedSize()
+                    .frame(minWidth: Theme.scaled(50), alignment: .leading).fixedSize()
                 statusIcon(store.status(for: task))
                 TaskTitle(task: task, theme: theme, font: Theme.font(.body, .medium), lineLimit: 1,
                           animateCompletion: completingTaskIDs.contains(task.id)).layoutPriority(1)
@@ -396,7 +396,7 @@ struct TasksView: View {
                         Text(task.lane.label).font(Theme.font(.label)).foregroundStyle(theme.muted).lineLimit(1)
                     }
                     if let project = task.project, !project.isEmpty, state.taskProject == nil {
-                        ProjectLabel(name: project, store: store).frame(width: 112, alignment: .leading)
+                        ProjectLabel(name: project, store: store).frame(width: Theme.scaled(112), alignment: .leading)
                     }
                 } else if let project = task.project, !project.isEmpty, state.taskProject == nil {
                     ProjectMark(name: project, store: store).help(project)
@@ -405,7 +405,7 @@ struct TasksView: View {
                 Group { if let name = task.assignee, !name.isEmpty { AssigneeMark(name: name) } else { Color.clear } }
                     .frame(width: 20, height: 20)
                 Group { if task.dueDate != nil { DueLabel(task: task) } else { Color.clear } }
-                    .frame(width: 48, height: 16, alignment: .trailing)
+                    .frame(width: Theme.scaled(48), height: Theme.scaled(16), alignment: .trailing)
             }
             .padding(.horizontal, 10).frame(height: Theme.Size.listRow).hoverHighlight(theme, cornerRadius: Theme.Radius.control)
             .overlay(alignment: .bottom) { Rectangle().fill(theme.lineSoft).frame(height: 1) }

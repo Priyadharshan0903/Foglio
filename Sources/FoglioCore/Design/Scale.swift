@@ -4,21 +4,27 @@ import SwiftUI
 // view takes everything about its look from one place.
 
 extension Theme {
+    /// A length that follows the text size, in whole points.
+    static func scaled(_ length: CGFloat) -> CGFloat { (length * Appearance.current.textScale).rounded() }
+
     /// Text sizes. `document` is the body of notes and task descriptions.
     enum TextSize: CGFloat, CaseIterable {
         case micro = 10, caption = 11, label = 12, body = 13, document = 14, heading = 15, title = 22, display = 26
+        var points: CGFloat { (rawValue * Appearance.current.textScale * 2).rounded() / 2 }
     }
 
     enum IconSize: CGFloat, CaseIterable {
         case small = 12, regular = 15, large = 18, hero = 32
+        var points: CGFloat { scaled(rawValue) }
     }
 
-    /// Heights. Buttons, fields, tabs and menu rows are all `control`.
+    /// Heights. Buttons, fields, tabs and menu rows are all `control`. They grow
+    /// with the text inside them.
     enum Size {
-        static let control: CGFloat = 28
-        static let row: CGFloat = 32
-        static let listRow: CGFloat = 36
-        static let bar: CGFloat = 44
+        static var control: CGFloat { scaled(28) }
+        static var row: CGFloat { scaled(32) }
+        static var listRow: CGFloat { scaled(36) }
+        static var bar: CGFloat { scaled(44) }
     }
 
     enum Radius {

@@ -78,6 +78,22 @@ extension NoteTextView {
         restyle(storage)
     }
 
+    /// Applies a new line spacing or text size. Table cells keep their borders.
+    func refreshParagraphs() {
+        guard let storage = textStorage else { return }
+        var runs: [(NSRange, NSParagraphStyle)] = []
+        storage.enumerateAttributes(in: NSRange(location: 0, length: storage.length)) { attrs, range, _ in
+            guard let old = attrs[.paragraphStyle] as? NSParagraphStyle else { return }
+            let style = NoteStyle(rawValue: attrs[.noteStyle] as? String ?? "") ?? .body
+            let fresh = NoteDocument.attributes(for: style, color: ink, level: attrs[.noteLevel] as? Int ?? 0)[.paragraphStyle] as! NSParagraphStyle
+            guard !old.textBlocks.isEmpty else { return runs.append((range, fresh)) }
+            let cell = old.mutableCopy() as! NSMutableParagraphStyle
+            cell.lineSpacing = fresh.lineSpacing
+            runs.append((range, cell))
+        }
+        for (range, style) in runs { storage.addAttribute(.paragraphStyle, value: style, range: range) }
+    }
+
     func restyle(_ text: NSMutableAttributedString) {
         var runs: [(NSRange, [NSAttributedString.Key: Any])] = []
         text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attrs, range, _ in

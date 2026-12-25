@@ -123,6 +123,13 @@ struct ContinuousNoteEditor: NSViewRepresentable {
             coordinator.noteID = noteID
             coordinator.lastPublished = markdown
         }
+        let look = Appearance.current
+        if coordinator.look != look {
+            coordinator.look = look
+            view.refreshParagraphs()
+            view.refreshInlineAppearance()
+            view.typingAttributes = NoteDocument.attributes(for: view.currentStyle, color: color)
+        }
         if view.ink != color {
             view.ink = color
             view.textStorage?.addAttribute(.foregroundColor, value: color,
@@ -138,6 +145,7 @@ struct ContinuousNoteEditor: NSViewRepresentable {
         var parent: ContinuousNoteEditor
         var noteID: UUID?
         var lastPublished = ""
+        var look = Appearance.current
         private var scrollObserver: NSObjectProtocol?
 
         init(_ parent: ContinuousNoteEditor) { self.parent = parent }

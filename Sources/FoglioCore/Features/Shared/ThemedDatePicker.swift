@@ -93,7 +93,7 @@ struct ThemedDateCalendar: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
                 ForEach(0..<7, id: \.self) { index in
                     Text(dates.weekdays[index]).font(Theme.font(.micro, .medium)).foregroundStyle(theme.muted)
-                        .frame(height: 22).accessibilityHidden(true)
+                        .frame(height: Theme.scaled(22)).accessibilityHidden(true)
                 }
                 ForEach(dates.days(in: month), id: \.self) { date in day(date) }
             }
@@ -112,7 +112,7 @@ struct ThemedDateCalendar: View {
                     .buttonStyle(.flat).modifier(DatePickerFocus(theme: theme)).disabled(selection == nil)
                     .opacity(selection == nil ? 0.45 : 1)
             }
-        }.padding(16).frame(width: 292)
+        }.padding(16).frame(width: Theme.scaled(292))
             .tint(theme.accentDeep).preferredColorScheme(theme.isDark ? .dark : .light)
             .onExitCommand(perform: onClose)
             .onAppear { focusedDay = dates.calendar.startOfDay(for: selection ?? today) }

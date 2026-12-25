@@ -96,7 +96,7 @@ struct TaskDetailEditor: View {
                                    placeholder: "Add a description…", accessibilityName: "Task description")
                     subtasks
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                properties.frame(width: 296).frame(maxHeight: .infinity, alignment: .top)
+                properties.frame(width: Theme.scaled(296)).frame(maxHeight: .infinity, alignment: .top)
                     .overlay(alignment: .leading) { Rectangle().fill(theme.line).frame(width: 1) }
             }
             footer
@@ -326,7 +326,7 @@ struct TaskDetailEditor: View {
     }
     private func property<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         HStack(spacing: 6) {
-            Text(title).font(Theme.font(.label)).foregroundStyle(theme.muted).frame(width: 78, alignment: .leading)
+            Text(title).font(Theme.font(.label)).foregroundStyle(theme.muted).frame(width: Theme.scaled(78), alignment: .leading)
             content()
         }
     }

@@ -8,7 +8,7 @@ enum NativeMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.appearance = NSAppearance(named: theme.isDark ? .darkAqua : .aqua)
-        menu.font = Typo.sansNSFont(Theme.TextSize.body.rawValue)
+        menu.font = Typo.sansNSFont(Theme.TextSize.body.points)
         for option in options {
             let target = MenuAction(option.action)
             let key = shortcut(option.hint)
