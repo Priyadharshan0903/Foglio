@@ -13,29 +13,46 @@ struct ActionButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+        let pressed = configuration.isPressed
         configuration.label.font(Theme.font(.label, primary ? .semibold : .medium)).lineLimit(1)
             .foregroundStyle(primary ? theme.onAccent : theme.text)
-            .padding(.horizontal, 11).frame(height: Theme.Size.control)
-            .background {
-                shape.fill(primary ? theme.accent : theme.raised)
-                shape.fill(primary ? Color.black.opacity(hovering ? 0.08 : 0) : hovering ? theme.hover : .clear)
-                shape.strokeBorder(primary ? .clear : theme.line)
-            }
-            .controlGlass(in: shape)
-            .contentShape(shape).opacity(!enabled ? 0.45 : configuration.isPressed ? 0.75 : 1)
+            .padding(.horizontal, 12).frame(height: Theme.Size.control)
+            .background(feedback(pressed: pressed), in: shape)
+            .glassControl(primary ? theme.accent : theme.raised, line: primary ? .clear : theme.line, film: primary ? .accent : .control, in: shape)
+            .modifier(SolidEdge(shape: shape, highlight: primary ? 0.24 : theme.isDark ? 0.07 : 0, lifted: enabled && !pressed))
+            .contentShape(shape).opacity(enabled ? 1 : 0.45)
             .onHover { hovering = $0 }
             .motion(Motion.fade, value: hovering)
+            .motion(Motion.fade, value: pressed)
+    }
+
+    /// A primary button moves away from the color of its label, so the label
+    /// gets easier to read under the pointer, not harder.
+    private func feedback(pressed: Bool) -> Color {
+        guard enabled, hovering || pressed else { return .clear }
+        guard primary else { return pressed ? theme.selected : theme.hover }
+        let lightLabel = Shade.contrast(Shade.hex(theme.onAccent), 0) > 4.5
+        return (lightLabel ? Color.black : .white).opacity(pressed ? 0.2 : 0.1)
     }
 }
 
-private extension View {
-    /// Adds the system's edge light and press response around a filled control.
-    @ViewBuilder func controlGlass(in shape: RoundedRectangle) -> some View {
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) { glassEffect(.regular.interactive(), in: shape) } else { self }
-        #else
-        self
-        #endif
+/// The lit top edge and small shadow that glass draws by itself.
+private struct SolidEdge<S: InsettableShape>: ViewModifier {
+    let shape: S
+    let highlight: Double
+    let lifted: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if Glass.available {
+            content
+        } else {
+            content
+                .overlay {
+                    shape.strokeBorder(LinearGradient(colors: [.white.opacity(highlight), .clear], startPoint: .top, endPoint: .center))
+                        .allowsHitTesting(false)
+                }
+                .shadow(color: .black.opacity(lifted && Appearance.current.shadows ? 0.08 : 0), radius: 1, y: 1)
+        }
     }
 }
 

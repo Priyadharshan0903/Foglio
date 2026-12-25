@@ -2,8 +2,8 @@ import SwiftUI
 import AppKit
 import CoreText
 
-/// The interface is set in Inter Tight and code in Geist Mono. Geist can be
-/// chosen in Settings.
+/// Titles are set in Inter Tight, the rest of the interface in Geist and code in
+/// Geist Mono. Settings can replace the pair with one font for everything.
 ///
 /// These are **variable** fonts: one file per family carrying a `wght` axis,
 /// with no static `InterTight-Medium.ttf` to ask for by name. So
@@ -71,7 +71,12 @@ enum Typo {
         return "families=\(names) wghtTrait=[\(postscript)]"
     }
 
-    /// The interface font chosen in Settings.
+    /// The interface font at the size of a title or a label.
+    static func interfaceNSFont(_ size: Theme.TextSize, _ weight: Font.Weight = .regular) -> NSFont {
+        let chosen = Appearance.current.interfaceFont
+        return font(chosen == .foglio && size.isDisplay ? .interTight : chosen, size.points, weight)
+    }
+    /// The interface font chosen in Settings, for text smaller than a title.
     static func sansNSFont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> NSFont { font(Appearance.current.interfaceFont, size, weight) }
     /// The code font chosen in Settings.
     static func monoNSFont(_ size: CGFloat, _ weight: Font.Weight = .regular) -> NSFont { font(Appearance.current.codeFont, size, weight) }
@@ -97,6 +102,7 @@ enum Typo {
     private static func make(_ face: Typeface, _ size: CGFloat, _ weight: Font.Weight) -> NSFont {
         let system = NSFont.systemFont(ofSize: size, weight: nativeWeight(weight))
         switch face {
+        case .foglio: return font(.geist, size, weight)
         case .interTight, .geist: return families[face].map { bundled($0, size, weight) } ?? system
         case .geistMono: return families[face].map { bundled($0, size, weight) } ?? .monospacedSystemFont(ofSize: size, weight: nativeWeight(weight))
         case .systemMono: return .monospacedSystemFont(ofSize: size, weight: nativeWeight(weight))
@@ -143,6 +149,6 @@ enum Typo {
 
 extension Theme {
     /// The only way for a view to pick a font, so every page uses the same sizes.
-    static func font(_ size: TextSize, _ weight: Font.Weight = .regular) -> Font { Font(Typo.sansNSFont(size.points, weight) as CTFont) }
+    static func font(_ size: TextSize, _ weight: Font.Weight = .regular) -> Font { Font(Typo.interfaceNSFont(size, weight) as CTFont) }
     static func code(_ size: TextSize, _ weight: Font.Weight = .regular) -> Font { Font(Typo.monoNSFont(size.points, weight) as CTFont) }
 }

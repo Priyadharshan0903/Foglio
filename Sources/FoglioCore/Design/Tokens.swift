@@ -98,7 +98,7 @@ extension Theme {
             accent: Color(hex: tones.fill),
             onAccent: Color(hex: tones.label),
             accentDeep: Color(hex: tones.ink),
-            accentSoft: Color(hex: tones.fill, alpha: isDark ? 0.22 : 0.12),
+            accentSoft: Color(hex: tones.fill, alpha: isDark ? 0.17 : 0.12),
             ok: Color(hex: ok),
             clay: Color(hex: clay),
             // The inverted card is the palette turned over: the ink becomes the
@@ -107,8 +107,8 @@ extension Theme {
             invText: Color(hex: bg),
             invMuted: invMuted.map { Color(hex: $0) } ?? Color(hex: bg, alpha: 0.6),
             shadowFloat: isDark
-                ? ShadowSpec(color: .black.opacity(0.6), radius: 20, y: 16)
-                : ShadowSpec(color: Color(hex: text, alpha: 0.22), radius: 18, y: 14),
+                ? ShadowSpec(color: .black.opacity(0.5), radius: 20, y: 12)
+                : ShadowSpec(color: Color(hex: text, alpha: 0.16), radius: 18, y: 10),
             shadowWin: isDark
                 ? ShadowSpec(color: .black.opacity(0.65), radius: 38, y: 32)
                 : ShadowSpec(color: Color(hex: text, alpha: 0.28), radius: 35, y: 30)
@@ -121,8 +121,9 @@ extension Theme {
     static let midnight = ThemeMode.midnight.theme
 }
 
-/// The accent, picked separately from the theme. Each has values for light and
-/// dark surfaces that keep labels and links readable.
+/// The accent, picked separately from the theme. Fills in one mode have a
+/// similar lightness, so no accent is louder than another. Amber is lighter,
+/// because it turns brown at the lightness of the rest.
 enum AccentColor: String, CaseIterable, Identifiable {
     case blue, indigo, violet, pink, orange, amber, green, teal, graphite
 
@@ -134,28 +135,28 @@ enum AccentColor: String, CaseIterable, Identifiable {
 
     var light: Tones {
         switch self {
-        case .blue: (0x4A73B8, 0xFFFFFF, 0x3F66A6)
-        case .indigo: (0x6365B0, 0xFFFFFF, 0x5355A0)
-        case .violet: (0x7D62B3, 0xFFFFFF, 0x6C53A0)
-        case .pink: (0xA8557C, 0xFFFFFF, 0x94476C)
-        case .orange: (0xAA5F3D, 0xFFFFFF, 0x904C2D)
-        case .amber: (0xE3BC78, 0x1B1E23, 0x7D5A1F)
-        case .green: (0x4A7D5E, 0xFFFFFF, 0x3C6B4F)
-        case .teal: (0x3F777C, 0xFFFFFF, 0x32666A)
+        case .blue: (0x2566E6, 0xFFFFFF, 0x1D55C5)
+        case .indigo: (0x5E5EDE, 0xFFFFFF, 0x4F4FBF)
+        case .violet: (0x8155CE, 0xFFFFFF, 0x6D46B0)
+        case .pink: (0xC13976, 0xFFFFFF, 0xA42D63)
+        case .orange: (0xB84E04, 0xFFFFFF, 0x9D4101)
+        case .amber: (0xE8A93A, 0x14161A, 0x7F5712)
+        case .green: (0x077F45, 0xFFFFFF, 0x006B39)
+        case .teal: (0x017B80, 0xFFFFFF, 0x06676B)
         case .graphite: (0x2B2D31, 0xFFFFFF, 0x1B1E23)
         }
     }
 
     var dark: Tones {
         switch self {
-        case .blue: (0x9DBBEC, 0x14161A, 0xB5CDF5)
-        case .indigo: (0xB0B1EA, 0x14161A, 0xC4C5F3)
-        case .violet: (0xC4B0EA, 0x14161A, 0xD4C4F2)
-        case .pink: (0xE8AFC7, 0x14161A, 0xF1C4D7)
-        case .orange: (0xEBB596, 0x14161A, 0xF3C9B0)
-        case .amber: (0xE6C48C, 0x14161A, 0xF0D5A8)
-        case .green: (0x9FCBAA, 0x14161A, 0xB7DABF)
-        case .teal: (0x94CBCB, 0x14161A, 0xAEDBDA)
+        case .blue: (0x4E86F7, 0x14161A, 0x86B1FE)
+        case .indigo: (0x7980F5, 0x14161A, 0xA0A9FB)
+        case .violet: (0x9E79E8, 0x14161A, 0xBAA4F2)
+        case .pink: (0xE06597, 0x14161A, 0xEB93B3)
+        case .orange: (0xE27B47, 0x14161A, 0xE89F7D)
+        case .amber: (0xE9B24C, 0x14161A, 0xF0CC88)
+        case .green: (0x5EB47D, 0x14161A, 0x8BC39C)
+        case .teal: (0x50AFB4, 0x14161A, 0x84C0C3)
         case .graphite: (0xD4D6DA, 0x14161A, 0xF0F1F3)
         }
     }
@@ -183,17 +184,17 @@ enum ThemeMode: String, CaseIterable, Identifiable {
     private func make(accent: AccentColor) -> Theme {
         switch self {
         case .light:
-            .make(isDark: false, desk: 0xF1F1F3, bg: 0xFBFBFC, surface: 0xFFFFFF, raised: 0xFFFFFF, field: 0xF6F6F8, codeBg: 0xF6F6F8,
+            .make(isDark: false, desk: 0xE7EBF1, bg: 0xF3F5F8, surface: 0xF3F5F8, raised: 0xFFFFFF, field: 0xEBEEF2, codeBg: 0xEEF1F5,
                   text: 0x101114, muted: 0x5E6169, accent: accent, ok: 0x3A7358, clay: 0xA2481F)
         case .paper:
-            .make(isDark: false, desk: 0xE0DACE, bg: 0xF4F0E8, surface: 0xFCFAF5, raised: 0xFFFEFB, field: 0xF1ECE2, codeBg: 0xEFE9DD,
+            .make(isDark: false, desk: 0xEFEADF, bg: 0xF6F2E9, surface: 0xF6F2E9, raised: 0xFFFDF8, field: 0xF1ECE1, codeBg: 0xEFE9DD,
                   text: 0x27231D, muted: 0x6B6254, accent: accent, ok: 0x376E54, clay: 0xA2481F)
         case .dark:
-            .make(isDark: true, desk: 0x0B0C0E, bg: 0x16171A, surface: 0x1D1F22, raised: 0x26282C, field: 0x16171A, codeBg: 0x111214,
-                  text: 0xEAEBED, muted: 0x9297A0, accent: accent, ok: 0x7CC497, clay: 0xE0876A, invMuted: 0x5B6069)
+            .make(isDark: true, desk: 0x1A1C22, bg: 0x202229, surface: 0x26282F, raised: 0x2D3038, field: 0x1C1E24, codeBg: 0x1A1C22,
+                  text: 0xEAEBED, muted: 0x9CA1AA, accent: accent, ok: 0x7CC497, clay: 0xE0876A, invMuted: 0x5B6069)
         case .midnight:
-            .make(isDark: true, desk: 0x080B14, bg: 0x111624, surface: 0x182031, raised: 0x202A3E, field: 0x111624, codeBg: 0x0C111D,
-                  text: 0xE4E9F2, muted: 0x8E99AE, accent: accent, ok: 0x7CC497, clay: 0xE0876A, invMuted: 0x565F70)
+            .make(isDark: true, desk: 0x141A29, bg: 0x1A2133, surface: 0x212A3E, raised: 0x283348, field: 0x161C2C, codeBg: 0x141A29,
+                  text: 0xE4E9F2, muted: 0x9AA4B8, accent: accent, ok: 0x7CC497, clay: 0xE0876A, invMuted: 0x565F70)
         }
     }
 

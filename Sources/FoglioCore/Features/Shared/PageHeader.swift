@@ -17,8 +17,8 @@ struct PageHeader<Mark: View, Actions: View>: View {
                 SidebarToggle().padding(.leading, 62).transition(.opacity)
             }
             mark
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Theme.font(.title, .medium)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(Theme.font(.title, .semibold)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
                 if let subtitle {
                     Text(subtitle).font(Theme.font(.body)).monospacedDigit().foregroundStyle(theme.muted)
                 }
@@ -55,6 +55,13 @@ struct PageToolbar<Content: View>: View {
 struct PageLine: View {
     @Environment(\.theme) private var theme
     var body: some View { Rectangle().fill(theme.line).frame(height: 1).accessibilityHidden(true) }
+}
+
+/// Between columns. A shape stays below the page header, where a color fill
+/// would run up behind it.
+struct ColumnLine: View {
+    @Environment(\.theme) private var theme
+    var body: some View { Rectangle().fill(theme.line).frame(width: 1).accessibilityHidden(true) }
 }
 
 /// Shows or hides the sidebar. Lives in the sidebar, or in the page header
@@ -115,7 +122,8 @@ struct PageFilterField: View {
             } else if !focused { KeyBadge("⌘F") }
         }
         .padding(.horizontal, 9).frame(minWidth: minWidth, idealWidth: width, maxWidth: width).frame(height: Theme.Size.control)
-        .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(focused ? theme.accentDeep : theme.line) }
+        .glassControl(theme.raised, line: theme.line, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(focused ? theme.accentDeep : .clear).allowsHitTesting(false) }
         // The whole field takes the click, not only the text line inside it.
         .contentShape(Rectangle()).onTapGesture { focused = true }
         .onChange(of: state.searchFocusRequests) { _, _ in focused = true }

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -22,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/text/unicode/norm"
 )
 
 type organization struct {
@@ -57,10 +59,15 @@ var (
 
 type operation func(*http.Request, *db.Queries, pgtype.UUID) (any, error)
 
+// afterCommit is an operation's answer when it still has to call GitHub, which must
+// not happen while the transaction holds locks.
+type afterCommit func(context.Context) (any, error)
+
 // RegisterLocalWorkspaces is only for the loopback development stack. A random
 // installation secret stands in for sign-in. Never accept a client-supplied user ID.
-func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, logger *slog.Logger) {
-	handle := func(route string, op operation) {
+// Each body is read before the transaction starts, so a slow upload holds no locks.
+func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, github *GitHub, logger *slog.Logger) {
+	handleUpTo := func(maxBody int64, route string, op operation) {
 		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("Content-Type", "application/json")
@@ -72,9 +79,14 @@ func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, logger *slo
 			}
 			hash := sha256.Sum256(secret)
 			subject := hex.EncodeToString(hash[:])
+			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+			if err != nil {
+				writeError(w, badInput, logger)
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(body))
 			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 			defer cancel()
-			r.Body = http.MaxBytesReader(w, r.Body, 4096)
 			var response any
 			err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 				q := db.New(tx)
@@ -95,6 +107,11 @@ func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, logger *slo
 				response, err = op(r.WithContext(ctx), q, user)
 				return err
 			})
+			if next, ok := response.(afterCommit); ok && err == nil {
+				ctx, cancel := context.WithTimeout(r.Context(), githubTimeout)
+				defer cancel()
+				response, err = next(ctx)
+			}
 			if err != nil {
 				writeError(w, err, logger)
 				return
@@ -106,6 +123,7 @@ func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, logger *slo
 			json.NewEncoder(w).Encode(response)
 		})
 	}
+	handle := func(route string, op operation) { handleUpTo(4096, route, op) }
 	handle("GET /v1/orgs", func(r *http.Request, q *db.Queries, user pgtype.UUID) (any, error) {
 		return list(r.Context(), q, user, nil)
 	})
@@ -114,8 +132,25 @@ func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, logger *slo
 	handle("GET /v1/orgs/{org}/members", listMembers)
 	handle("PATCH /v1/orgs/{org}/members/{user}", editMember)
 	handle("DELETE /v1/orgs/{org}/members/{user}", editMember)
+	handle("GET /v1/orgs/{org}/github", github.show)
+	handle("POST /v1/orgs/{org}/github/connect", github.start)
+	handle("POST /v1/orgs/{org}/github/refresh", github.refresh)
+	handle("DELETE /v1/orgs/{org}/github/{installation}", github.disconnect)
 	handle("POST /v1/teams/{team}/invites", invite)
 	handle("POST /v1/invites/accept", accept)
+	handle("GET /v1/teams/{team}/statuses", listStatuses)
+	handle("GET /v1/teams/{team}/changes", listChanges)
+	handleUpTo(maxContentBody, "POST /v1/teams/{team}/tasks", createTask)
+	handleUpTo(maxContentBody, "PATCH /v1/teams/{team}/tasks/{task}", updateTask)
+	handle("DELETE /v1/teams/{team}/tasks/{task}", deleteTask)
+	handle("POST /v1/teams/{team}/tasks/{task}/pull-requests", linkPullRequest)
+	handle("DELETE /v1/teams/{team}/tasks/{task}/pull-requests/{repository}/{number}", unlinkPullRequest)
+	handle("GET /v1/teams/{team}/repositories", listRepositories)
+	handle("PUT /v1/teams/{team}/repositories/{repository}", github.connectRepository)
+	handle("DELETE /v1/teams/{team}/repositories/{repository}", disconnectRepository)
+	handleUpTo(maxContentBody, "POST /v1/teams/{team}/notes", createNote)
+	handleUpTo(maxContentBody, "PATCH /v1/teams/{team}/notes/{note}", updateNote)
+	handle("DELETE /v1/teams/{team}/notes/{note}", deleteNote)
 }
 
 func writeError(w http.ResponseWriter, err error, logger *slog.Logger) {
@@ -158,6 +193,21 @@ func validName(s string) bool {
 	return s != "" && utf8.RuneCountInString(s) <= 120 && strings.IndexFunc(s, unicode.IsControl) == -1
 }
 
+// baseTicketKey takes the first four letters of a team name. Accents are dropped, and a
+// name with no Latin letters gives TEAM.
+func baseTicketKey(name string) string {
+	key := ""
+	for _, r := range norm.NFD.String(strings.ToUpper(name)) {
+		if r >= 'A' && r <= 'Z' && len(key) < 4 {
+			key += string(r)
+		}
+	}
+	if key == "" {
+		return "TEAM"
+	}
+	return key
+}
+
 func create(r *http.Request, q *db.Queries, user pgtype.UUID) (any, error) {
 	var input struct {
 		OrganizationName string `json:"organizationName"`
@@ -170,7 +220,7 @@ func create(r *http.Request, q *db.Queries, user pgtype.UUID) (any, error) {
 	input.OrganizationName = strings.TrimSpace(input.OrganizationName)
 	input.TeamName = strings.TrimSpace(input.TeamName)
 	input.TicketKey = strings.ToUpper(strings.TrimSpace(input.TicketKey))
-	if !validName(input.TeamName) || !ticketKey.MatchString(input.TicketKey) {
+	if !validName(input.TeamName) || (input.TicketKey != "" && !ticketKey.MatchString(input.TicketKey)) {
 		return nil, badInput
 	}
 	ctx := r.Context()
@@ -189,6 +239,16 @@ func create(r *http.Request, q *db.Queries, user pgtype.UUID) (any, error) {
 			return nil, err
 		}
 		if err = q.AddOrganizationOwner(ctx, db.AddOrganizationOwnerParams{OrgID: org, UserID: user}); err != nil {
+			return nil, err
+		}
+	}
+	if err := q.LockTicketKeys(ctx, org); err != nil {
+		return nil, err
+	}
+	if input.TicketKey == "" {
+		var err error
+		input.TicketKey, err = q.FreeTicketKey(ctx, db.FreeTicketKeyParams{Base: baseTicketKey(input.TeamName), OrgID: org})
+		if err != nil {
 			return nil, err
 		}
 	}

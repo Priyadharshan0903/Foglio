@@ -1,230 +1,199 @@
 import SwiftUI
 
-/// The day at a glance: the next meeting, work that needs attention and
-/// recent notes. Teams have no calendar, so they see upcoming due dates.
+/// The day as one timeline: meetings that are over, a line at the current time,
+/// the meeting under way or next, the work that needs attention, the rest of
+/// the day and what is due soon. Recent notes sit under the title. Teams have
+/// no calendar, so they see only tasks.
 struct TodayView: View {
     @Bindable var state: AppState
     let store: Store
     let calendar: CalendarSource
     let teamActive: Bool
+    @State private var selected: DayEvent?
     private var theme: Theme { state.theme }
+    private var actions: EventActions {
+        EventActions(open: { selected = $0 }, takeNotes: { state.takeNotes(on: $0, in: store) }, addFollowUp: { state.addFollowUp(for: $0, in: store) })
+    }
     private var hasCalendar: Bool { !teamActive && !calendar.needsSetup }
 
     var body: some View {
         // Keeps the current time, relative labels and date right while open.
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let summary = TodaySummary(tasks: store.manuallyOrderedTasks, category: { store.status(for: $0).category })
-            let events = hasCalendar ? calendar.events(on: context.date).sorted { $0.start < $1.start } : []
-            VStack(spacing: 0) {
-                PageHeader(context.date.formatted(.dateTime.weekday(.wide).day().month(.wide)), subtitle: summary.line(meetings: hasCalendar ? events.count : nil)) {
-                    Button("Quick note") { state.openQuickNote(in: store) }.buttonStyle(.secondaryAction)
-                    Button { state.createTask(in: store) } label: { Label("New task", icon: .plus) }.buttonStyle(.primaryAction)
-                }.overlay(alignment: .bottom) { PageLine() }
-                GeometryReader { geometry in
-                    let wide = geometry.size.width >= 820
-                    HStack(spacing: 0) {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 28) {
-                                if let next = events.first(where: { $0.end > context.date }) { meeting(next) }
-                                if store.tasks.isEmpty && store.notes.isEmpty { empty } else {
-                                    focus(summary)
-                                    recentNotes(columns: geometry.size.width >= 620 ? 3 : 2)
-                                }
-                                if !wide { side(summary, events, now: context.date) }
-                            }.padding(.horizontal, 28).padding(.vertical, 24)
-                                .frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity)
+            let events = hasCalendar ? calendar.events(on: context.date) : []
+            GeometryReader { geometry in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if store.tasks.isEmpty && store.notes.isEmpty && events.isEmpty { empty } else {
+                            timeline(summary, TodayTimeline(events: events, now: context.date), now: context.date,
+                                     namesProjects: geometry.size.width >= Theme.scaled(720))
                         }
-                        if wide {
-                            Divider().overlay(theme.line)
-                            ScrollView { side(summary, events, now: context.date).padding(18) }.frame(width: Theme.scaled(276))
-                        }
+                        if !teamActive && !hasCalendar { calendarPrompt }
                     }
+                    .padding(.horizontal, Theme.Size.gutter - 10).padding(.vertical, 16)
+                    .frame(width: Self.columnWidth(in: geometry.size.width)).frame(maxWidth: .infinity)
                 }
+            }
+            .pageBar(theme) {
+                VStack(alignment: .leading, spacing: 0) {
+                    PageHeader(context.date.formatted(.dateTime.weekday(.wide).day().month(.wide)), subtitle: summary.line(meetings: hasCalendar ? events.count : nil)) {
+                        Button("Quick note") { state.openQuickNote(in: store) }.buttonStyle(.secondaryAction)
+                        Button { state.createTask(in: store) } label: { Label("New task", icon: .plus) }.buttonStyle(.primaryAction)
+                    }
+                    recentNotes
+                }.overlay(alignment: .bottom) { PageLine() }
             }
             // Calendar may have been left on other dates, or a new week has begun.
             .task(id: hasCalendar ? CalendarSource.week(containing: context.date).start : nil) {
                 if hasCalendar, !calendar.range.contains(Date()) { await calendar.refresh() }
             }
         }
+        .sidePanel(item: selected, width: $state.sidePanelWidth) { event in
+            EventDetailPanel(event: event, mark: calendar.mark(for: event.calendar), actions: actions) { selected = nil }
+        }
         .background(theme.page).tint(theme.accentDeep)
     }
 
-    // MARK: - Next meeting
+    /// Three quarters of a wide page, centred, and the whole page when narrow.
+    static func columnWidth(in page: CGFloat) -> CGFloat {
+        page < Theme.scaled(900) ? page : (page * 0.75).rounded()
+    }
 
-    private func meeting(_ event: DayEvent) -> some View {
-        HStack(alignment: .top, spacing: 20) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(Clock.hhmm(event.start)).font(Theme.font(.title, .semibold)).monospacedDigit().foregroundStyle(theme.text)
-                Text(DayEvent.span(Int(event.end.timeIntervalSince(event.start) / 60)))
-                    .font(Theme.font(.label)).foregroundStyle(theme.muted)
-            }.frame(width: Theme.scaled(70), alignment: .leading)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(event.title).font(Theme.font(.heading, .semibold)).foregroundStyle(theme.text).lineLimit(2)
-                    Spacer(minLength: 12)
-                    Text(event.relative).font(Theme.font(.label, .medium)).foregroundStyle(theme.attention).fixedSize()
+    // MARK: - Timeline
+
+    @ViewBuilder private func timeline(_ summary: TodaySummary, _ day: TodayTimeline, now: Date, namesProjects: Bool) -> some View {
+        let groups = summary.focusGroups(limit: 10)
+        if !day.earlier.isEmpty {
+            heading("Earlier")
+            ForEach(day.earlier) { event($0, now: now, highlighted: false) }
+        }
+        if hasCalendar { NowLine(now: now).padding(.vertical, 6).motion(value: day.earlier.count) }
+        ForEach(day.current) { event($0, now: now, highlighted: true) }
+        ForEach(groups, id: \.reason) { group in
+            heading(group.reason.rawValue, count: group.tasks.count)
+            ForEach(group.tasks) { task in
+                row(task, namesProject: namesProjects, pressing: group.reason != .started).transition(.opacity)
+            }
+        }
+        if summary.focus.count > 10 {
+            Button("\(summary.focus.count - 10) more in Tasks") { state.taskProject = nil; state.section = .tasks }
+                .buttonStyle(.flat).font(Theme.font(.label, .medium)).foregroundStyle(theme.accentDeep)
+                .padding(.leading, TodayColumn.time + 20).padding(.vertical, 8)
+        }
+        if summary.focus.isEmpty && !store.tasks.isEmpty {
+            Text("Nothing is due today or in progress.").font(Theme.font(.body)).foregroundStyle(theme.muted)
+                .padding(.leading, TodayColumn.time + 20).padding(.vertical, 10)
+        }
+        if !day.later.isEmpty {
+            heading("Later today")
+            ForEach(day.later) { event($0, now: now, highlighted: false) }
+        }
+        if !summary.upcoming.isEmpty {
+            heading("Coming up")
+            ForEach(summary.upcoming, id: \.day) { group in
+                ForEach(Array(group.tasks.enumerated()), id: \.element.id) { index, task in
+                    row(task, namesProject: namesProjects, pressing: false, time: index == 0 ? dayLabel(group.day) : nil)
                 }
-                Text(event.attendees.isEmpty ? event.location : event.attendees.prefix(4).joined(separator: ", "))
-                    .font(Theme.font(.body)).foregroundStyle(theme.muted).lineLimit(1)
-                HStack(spacing: 8) {
-                    if let url = event.joinURL {
-                        Button { NSWorkspace.shared.open(url) } label: { Label("Join", icon: .video) }
-                            .buttonStyle(.primaryAction)
+            }
+        }
+    }
+
+    private func event(_ event: DayEvent, now: Date, highlighted: Bool) -> some View {
+        TimelineEventRow(event: event, mark: calendar.mark(for: event.calendar), now: now, highlighted: highlighted,
+                         selected: selected?.id == event.id, actions: actions)
+    }
+
+    private func dayLabel(_ day: Date) -> String {
+        Calendar.current.isDateInTomorrow(day) ? "Tmrw" : day.formatted(.dateTime.weekday(.abbreviated).day())
+    }
+
+    private func heading(_ text: String, count: Int = 0) -> some View {
+        HStack(spacing: 6) {
+            Text(text).font(Theme.font(.caption, .semibold)).foregroundStyle(theme.muted)
+            if count > 0 { Text("\(count)").font(Theme.font(.caption)).monospacedDigit().foregroundStyle(theme.muted) }
+        }
+        .padding(.leading, TodayColumn.time + 20).padding(.top, 16).padding(.bottom, 4)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    // MARK: - Recent notes
+
+    @ViewBuilder private var recentNotes: some View {
+        let notes = store.notes.sorted { $0.updatedAt > $1.updatedAt }.prefix(5)
+        if !notes.isEmpty {
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    Text("Recent notes").font(Theme.font(.label)).foregroundStyle(theme.muted).padding(.trailing, 4)
+                    ForEach(Array(notes)) { note in
+                        Button { state.openNote(note) } label: {
+                            HStack(spacing: 6) {
+                                GlyphIcon(.fileText, .small).foregroundStyle(theme.muted)
+                                Text(note.displayTitle).font(Theme.font(.label, .medium)).foregroundStyle(theme.text).lineLimit(1)
+                            }
+                            .padding(.horizontal, 9).frame(height: Theme.scaled(26))
+                            .background(theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))
+                            .overlay { RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous).strokeBorder(theme.line) }
+                            .hoverHighlight(theme, cornerRadius: Theme.Radius.small)
+                        }.buttonStyle(.flat).help(origin(note)).accessibilityLabel("\(note.displayTitle), \(origin(note))")
                     }
-                    Button("Take notes") { state.takeNotes(on: event, in: store) }.buttonStyle(.secondaryAction)
-                    Button("Add follow-up") { state.addFollowUp(for: event, in: store) }.buttonStyle(.secondaryAction)
-                }.padding(.top, 11)
-            }
-        }
-        .padding(16).background(theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
-        .overlay { RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(theme.line) }
-    }
-
-    // MARK: - Focus
-
-    private func focus(_ summary: TodaySummary) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            title("Focus", count: summary.focus.count) { EmptyView() }
-            if summary.focus.isEmpty {
-                Text("Nothing is due today or in progress.").font(Theme.font(.body)).foregroundStyle(theme.muted).padding(.vertical, 8)
-            }
-            ForEach(summary.focus.prefix(10)) { task in row(task) }
-            if summary.focus.count > 10 {
-                Button("View all tasks") { state.taskProject = nil; state.section = .tasks }
-                    .buttonStyle(.flat).font(Theme.font(.body)).foregroundStyle(theme.accentDeep).padding(.vertical, 8)
-            }
+                    Button("All notes") { state.section = .notes }.buttonStyle(.flat)
+                        .font(Theme.font(.label, .medium)).foregroundStyle(theme.accentDeep).padding(.leading, 4)
+                }.padding(.horizontal, Theme.Size.gutter).padding(.bottom, 12)
+            }.scrollIndicators(.never)
         }
     }
 
-    private func row(_ task: TaskItem) -> some View {
-        HStack(spacing: 4) {
-            Button { store.setDone(taskId: task.id, done: true) } label: {
-                StatusMark(status: store.status(for: task)).frame(width: Theme.Size.control, height: Theme.Size.listRow)
+    /// A task in the timeline. `time` fills the time column, as the day of the
+    /// first task due on it.
+    private func row(_ task: TaskItem, namesProject: Bool, pressing: Bool, time: String? = nil) -> some View {
+        HStack(spacing: 10) {
+            Text(time ?? "").font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted).lineLimit(1)
+                .frame(width: TodayColumn.time, alignment: .leading)
+            Button { Motion.perform { store.setDone(taskId: task.id, done: true) } } label: {
+                StatusMark(status: store.status(for: task)).frame(width: Theme.IconSize.regular.points, height: Theme.Size.listRow)
+                    .contentShape(Rectangle().inset(by: -6))
             }.buttonStyle(.flat).help("Mark as done").accessibilityLabel("Mark \(task.label) as done")
             Button { state.openTask(task) } label: {
                 HStack(spacing: 10) {
-                    TypeMark(kind: task.kind)
-                    Text(task.ticketID).font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted)
+                    Text(task.ticketID).font(Theme.code(.label)).foregroundStyle(theme.muted)
                         .frame(minWidth: Theme.scaled(48), alignment: .leading).fixedSize()
                     Text(task.label).font(Theme.font(.body, .medium)).foregroundStyle(theme.text).lineLimit(1).layoutPriority(1)
                     Spacer(minLength: 8)
-                    if let name = task.assignee, !name.isEmpty { AssigneeMark(name: name) }
-                    if let project = task.project, !project.isEmpty {
-                        ProjectLabel(name: project, store: store).frame(maxWidth: 120, alignment: .leading)
-                    }
-                    PriorityMark(priority: task.taskPriority)
-                    DueLabel(task: task).frame(width: Theme.scaled(46), alignment: .trailing)
-                }.frame(height: Theme.Size.listRow)
-            }.buttonStyle(.flat).help("Open task")
+                    // Fixed slots, so the same facts line up from row to row.
+                    ZStack(alignment: .leading) {
+                        if let project = task.project, !project.isEmpty { ProjectLabel(name: project, store: store, showsName: namesProject) }
+                    }.frame(width: Theme.scaled(namesProject ? 140 : 18), alignment: .leading)
+                    ZStack { if let name = task.assignee, !name.isEmpty { AssigneeMark(name: name) } }.frame(width: Theme.scaled(22))
+                    ZStack { if task.taskPriority != .none { PriorityMark(priority: task.taskPriority) } }.frame(width: Theme.IconSize.regular.points)
+                    DueLabel(task: task).padding(.horizontal, 7).frame(height: Theme.scaled(22))
+                        .background(pressing ? theme.attention.opacity(0.11) : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))
+                        .frame(minWidth: Theme.scaled(56), alignment: .trailing)
+                }.frame(height: Theme.Size.listRow).contentShape(Rectangle())
+            }.buttonStyle(.flat).help("Open \(task.ticketID)")
         }
-        .padding(.trailing, 8).hoverHighlight(theme, cornerRadius: Theme.Radius.control)
-        .overlay(alignment: .bottom) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
+        .padding(.horizontal, 10).hoverHighlight(theme, cornerRadius: Theme.Radius.control)
     }
 
-    // MARK: - Notes
-
-    @ViewBuilder private func recentNotes(columns: Int) -> some View {
-        let notes = store.notes.sorted { $0.updatedAt > $1.updatedAt }.prefix(columns)
-        if !notes.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                title("Recent notes") { EmptyView() }
-                // Fixed columns, so a single note keeps the size of a card.
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: columns), spacing: 10) {
-                    ForEach(Array(notes)) { note in
-                        Button { state.openNote(note) } label: {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(note.title.isEmpty ? "Untitled" : note.title).font(Theme.font(.body, .semibold))
-                                    .foregroundStyle(theme.text).lineLimit(1)
-                                Text(note.snippet).font(Theme.font(.label)).foregroundStyle(theme.muted)
-                                    .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
-                                Text("\(note.folder.label) · \(Calendar.current.isDateInToday(note.updatedAt) ? Clock.hhmm(note.updatedAt) : note.updatedAt.formatted(.dateTime.day().month(.abbreviated)))")
-                                    .font(Theme.font(.caption)).foregroundStyle(theme.muted).lineLimit(1).padding(.top, 5)
-                            }
-                            .padding(13).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
-                            .overlay { RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(theme.line) }
-                            .hoverHighlight(theme)
-                        }.buttonStyle(.flat)
-                    }
-                }
-            }
+    private var calendarPrompt: some View {
+        HStack(spacing: 12) {
+            GlyphIcon(.calendar).foregroundStyle(theme.muted)
+            Text("Connect a calendar to see today’s meetings here.").font(Theme.font(.body)).foregroundStyle(theme.muted)
+            Spacer(minLength: 8)
+            Button("Set up calendar") { state.section = .calendar }.buttonStyle(.secondaryAction)
         }
+        .padding(.leading, TodayColumn.time + 20).padding(.trailing, 10).padding(.top, 24)
+    }
+
+    private func origin(_ note: Note) -> String {
+        "\(note.folder.label) · \(Calendar.current.isDateInToday(note.updatedAt) ? Clock.hhmm(note.updatedAt) : note.updatedAt.formatted(.dateTime.day().month(.abbreviated)))"
     }
 
     private var empty: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("This workspace is empty").font(Theme.font(.heading, .semibold)).foregroundStyle(theme.text)
-            Text("Add a task or write a note. Both are saved on this Mac.").font(Theme.font(.body)).foregroundStyle(theme.muted)
-        }.padding(.vertical, 20)
-    }
-
-    // MARK: - Side column
-
-    @ViewBuilder private func side(_ summary: TodaySummary, _ events: [DayEvent], now: Date) -> some View {
-        VStack(alignment: .leading, spacing: 24) {
-            if hasCalendar {
-                VStack(alignment: .leading, spacing: 6) {
-                    title("Schedule") {
-                        Button("Calendar") { state.section = .calendar }.buttonStyle(.flat)
-                            .font(Theme.font(.label)).foregroundStyle(theme.accentDeep)
-                    }
-                    if events.isEmpty { Text("No meetings today.").font(Theme.font(.body)).foregroundStyle(theme.muted) }
-                    ForEach(events) { event in schedule(event, now: now) }
-                }
+        EmptyMessage("Nothing here yet", teamActive ? "Tasks that need attention and recent notes appear here." : "Tasks that need attention and recent notes appear here. Both are saved on this Mac.") {
+            HStack(spacing: 8) {
+                Button("Write a note") { state.openQuickNote(in: store) }.buttonStyle(.secondaryAction)
+                Button("Add a task") { state.createTask(in: store) }.buttonStyle(.secondaryAction)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                title("Upcoming") { EmptyView() }
-                if summary.upcoming.isEmpty {
-                    Text("Nothing is due in the next two weeks.").font(Theme.font(.body)).foregroundStyle(theme.muted)
-                }
-                ForEach(summary.upcoming, id: \.day) { group in
-                    Text(Calendar.current.isDateInTomorrow(group.day) ? "Tomorrow" : group.day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
-                        .font(Theme.font(.label)).foregroundStyle(theme.muted).padding(.top, 8)
-                    ForEach(group.tasks) { task in
-                        Button { state.openTask(task) } label: {
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                StatusMark(status: store.status(for: task))
-                                Text(task.label).font(Theme.font(.body)).foregroundStyle(theme.text)
-                                    .lineLimit(2).multilineTextAlignment(.leading)
-                                Spacer(minLength: 0)
-                            }.padding(.vertical, 5).hoverHighlight(theme, cornerRadius: Theme.Radius.small)
-                        }.buttonStyle(.flat).help("Open \(task.ticketID)")
-                    }
-                }
-            }
-            if !teamActive && !hasCalendar {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Connect a calendar to see today’s meetings here.").font(Theme.font(.body)).foregroundStyle(theme.muted)
-                    Button("Set up calendar") { state.section = .calendar }.buttonStyle(.secondaryAction)
-                }
-            }
-        }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func schedule(_ event: DayEvent, now: Date) -> some View {
-        let current = event.start <= now && event.end > now
-        return Button { state.selectedEventId = event.id; state.section = .calendar } label: {
-            HStack(alignment: .top, spacing: 10) {
-                Text(Clock.hhmm(event.start)).font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted)
-                    .frame(width: Theme.scaled(36), alignment: .leading)
-                RoundedRectangle(cornerRadius: 1).fill(current ? theme.attention : theme.line).frame(width: 2)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(event.title).font(Theme.font(.body, .medium)).foregroundStyle(theme.text).lineLimit(2).multilineTextAlignment(.leading)
-                    Text(DayEvent.span(Int(event.end.timeIntervalSince(event.start) / 60)))
-                        .font(Theme.font(.label)).foregroundStyle(theme.muted)
-                }
-                Spacer(minLength: 0)
-            }.padding(.vertical, 6).fixedSize(horizontal: false, vertical: true)
-                .opacity(event.end <= now ? 0.55 : 1).hoverHighlight(theme, cornerRadius: Theme.Radius.small)
-        }.buttonStyle(.flat).help("Show in Calendar")
-    }
-
-    private func title<Trailing: View>(_ text: String, count: Int = 0, @ViewBuilder trailing: () -> Trailing) -> some View {
-        HStack(spacing: 7) {
-            Text(text).font(Theme.font(.body, .semibold)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
-            if count > 0 { Text("\(count)").font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted) }
-            Spacer()
-            trailing()
-        }.frame(minHeight: 28)
+        }.padding(.vertical, 56).frame(maxWidth: .infinity)
     }
 }

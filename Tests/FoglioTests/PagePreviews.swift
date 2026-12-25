@@ -20,7 +20,7 @@ func renderPagePreviewsIfRequested() {
         }
     }
     guard let path = environment["FOGLIO_PAGE_PREVIEWS"] else { return }
-    let only = environment["FOGLIO_PAGE_PREVIEW_ONLY"]
+    let only = environment["FOGLIO_PAGE_PREVIEW_ONLY"].map { $0.split(separator: ",").map(String.init) }
     Typo.registerBundledFonts()
     let output = URL(fileURLWithPath: path)
     try! FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
@@ -37,12 +37,13 @@ func renderPagePreviewsIfRequested() {
     calendar.backend = .file; calendar.chooseImport(at: feed)
 
     func render<Content: View>(_ name: String, width: CGFloat = 1240, height: CGFloat = 780, _ content: Content) {
-        if let only, !name.hasPrefix(only) { return }
+        if let only, !only.contains(where: name.hasPrefix) { return }
         let host = NSHostingView(rootView: content)
         let window = ActiveWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.contentView = host
         host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.7)); host.layoutSubtreeIfNeeded()
+        if let distance = environment["FOGLIO_PAGE_PREVIEW_SCROLL"].flatMap(Double.init) { scroll(host, by: distance) }
         if environment["FOGLIO_PAGE_PREVIEW_LIVE"] != nil, let image = liveImage(of: window) {
             try! NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!
                 .write(to: output.appendingPathComponent(name + ".png"))
@@ -87,6 +88,16 @@ func renderPagePreviewsIfRequested() {
     page("search", .today) { state.searching = true }
     page("search-board", .tasks) { state.taskLayout = .board; state.searching = true }
     page("notes", .notes)
+    page("notes-folders", .notes) { state.noteFoldersVisible = true }
+    state.noteFoldersVisible = false
+    page("notes-empty", .notes) { state.showFolder(store.addFolder(named: "Invoices")) }
+    store.deleteFolder(Folder("Invoices")); state.showFolder(nil)
+    page("notes-filter", .notes) { state.search = "nothing like this" }
+    page("notes-select", .notes) { state.search = ""; state.selectingNotes = true; state.noteSelection = Set(store.notes.prefix(2).map(\.id)) }
+    state.section = .notes; state.endNoteSelection()
+    render("notes-wide", width: 1720, height: 780, MainWindowView(state: state, store: store, calendar: calendar))
+    page("notes-deleted", .notes) { state.showingDeletedNotes = true }
+    state.section = .today; state.endNoteSelection()
     page("board", .tasks) { state.taskLayout = .board }
     let sampleStore = Store(root: root.appendingPathComponent("sample")); sampleStore.load()
     try! SampleLibrary.add(to: sampleStore)
@@ -97,6 +108,9 @@ func renderPagePreviewsIfRequested() {
         }
     }
     samplePage("sample-board")
+    if let story = sampleStore.tasks.first(where: { task in task.kind == .story && sampleStore.tasks.contains { $0.parentID == task.id } }) {
+        state.openTask(story); samplePage("sample-story"); state.closeTask()
+    }
     samplePage("sample-compact", width: 900, height: 700)
     samplePage("sample-wide", width: 1640, height: 700)
     if let status = sampleStore.statuses.first(where: { !$0.isBuiltIn }) {
@@ -123,14 +137,14 @@ func renderPagePreviewsIfRequested() {
     if let item = store.tasks.first(where: { $0.kind == .subBug }) { state.showRelatedTask(item) }
     page("sub-item", .tasks)
     if let task = store.tasks.first(where: { !($0.blockedBy ?? []).isEmpty }) { state.showRelatedTask(task) }
-    state.taskPlacement = .drawer
-    page("drawer", .tasks)
+    state.taskPlacement = .dialog
+    page("dialog", .tasks)
     // Tall enough for every section under the description.
     for mode in [ThemeMode.dark, .light] {
         state.themeMode = mode
         render("sections-\(mode.rawValue)", height: 1240, MainWindowView(state: state, store: store, calendar: calendar))
     }
-    state.taskPlacement = .dialog; state.closeTask()
+    state.taskPlacement = .drawer; state.closeTask()
     page("new-task", .tasks) { state.createTask(in: store) }
     state.closeTask()
     render("style-settings", width: 1000, height: 1360, SettingsView(state: state, store: store).environment(\.theme, state.theme))
@@ -172,13 +186,32 @@ func renderPagePreviewsIfRequested() {
     page("calendar", .calendar) { state.calendarScope = .week }
     page("calendar-day", .calendar) { state.calendarScope = .day }
     page("calendar-month", .calendar) { state.calendarScope = .month }
+    // Event sizes from a narrow week with overlaps to a wide one, ahead and past.
+    let blocks: [(String, CGFloat, CGFloat)] = [("Photography", 34, 109), ("Photography", 60, 109), ("Printer visit", 60, 53), ("Stand-up", 60, 25),
+                                                ("Stand-up", 122, 25), ("Launch check", 122, 39), ("Client presentation", 122, 81), ("Catalogue review", 78, 53)]
+    render("calendar-blocks", width: 760, height: 520, VStack(spacing: 0) {
+        ForEach([ThemeMode.light, .dark]) { mode in
+            VStack(spacing: 10) {
+                ForEach([1.0, -30], id: \.self) { hours in
+                    HStack(alignment: .top, spacing: 8) {
+                        ForEach(blocks.indices, id: \.self) { index in
+                            let (title, width, height) = blocks[index], start = Date().addingTimeInterval(hours * 3600)
+                            EventBlock(event: DayEvent(id: "\(index)", title: title, start: start, end: start.addingTimeInterval(3600), location: "", organizer: "—", attendees: [], calendar: "Studio"),
+                                       mark: Mark.allCases[index % Mark.allCases.count], size: CGSize(width: width, height: height)).frame(width: width, height: height)
+                        }
+                    }
+                }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity).background(mode.theme.page).environment(\.theme, mode.theme)
+        }
+    })
     let guests = ["Mira Olsen", "Jonah Beck", "Priya Shah", "Tom Avery", "Lena Fox", "Sam Reed", "Ida Holm", "Noor Aziz"]
     for (name, start, place, people) in [("call", -20, "https://meet.google.com/abc-defg-hij", guests), ("room", -300, "Meeting room 2", [])] {
         let event = DayEvent(id: name, title: name == "call" ? "Design review of the spring collection" : "Stand-up", start: Date().addingTimeInterval(Double(start) * 60),
                              end: Date().addingTimeInterval(Double(start + 90) * 60), location: place, organizer: people.first ?? "—", attendees: people, calendar: "Studio")
-        render("calendar-event-\(name)", width: 1000, height: 420, HStack(alignment: .top, spacing: 0) {
+        render("calendar-event-\(name)", width: 880, height: 560, HStack(alignment: .top, spacing: 0) {
             ForEach([ThemeMode.light, .dark]) { mode in
-                EventDetailSheet(event: event, mark: .violet, theme: mode.theme, actions: EventActions(open: { _ in }, takeNotes: { _ in }, addFollowUp: { _ in }))
+                EventDetailPanel(event: event, mark: .violet, actions: EventActions(open: { _ in }, takeNotes: { _ in }, addFollowUp: { _ in })) {}
+                    .frame(width: 440).environment(\.theme, mode.theme)
             }
         })
     }
@@ -193,7 +226,7 @@ func renderPagePreviewsIfRequested() {
             }
         })
     }
-    if environment["FOGLIO_PAGE_PREVIEW_LIVE"] != nil && only == "menus" {
+    if environment["FOGLIO_PAGE_PREVIEW_LIVE"] != nil && only == ["menus"] {
         for mode in [ThemeMode.light, .midnight] {
             let theme = mode.theme
             for (kind, right) in [("menu", false), ("menu", true), ("search", false), ("search", true), ("date", true)] {
@@ -224,7 +257,7 @@ func renderPagePreviewsIfRequested() {
 
 /// Drawn as the active window, because the system colours controls differently
 /// in inactive ones, without taking focus from other apps.
-private final class ActiveWindow: NSWindow {
+final class ActiveWindow: NSWindow {
     override var isKeyWindow: Bool { true }
     override var isMainWindow: Bool { true }
     @objc(hasKeyAppearance) func previewKeyAppearance() -> Bool { true }
@@ -233,10 +266,20 @@ private final class ActiveWindow: NSWindow {
     @objc(_hasActiveControls) func previewActiveControls() -> Bool { true }
 }
 
+/// Moves every list down, to show what lies behind the page headers.
+@MainActor
+private func scroll(_ view: NSView, by distance: Double) {
+    if let scroll = view as? NSScrollView, let document = scroll.documentView {
+        let clip = scroll.contentView, end = document.frame.height - clip.bounds.height + clip.contentInsets.top
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: clip.bounds.minY + min(distance, max(0, end)))); scroll.reflectScrolledClipView(clip)
+    }
+    view.subviews.forEach { scroll($0, by: distance) }
+}
+
 /// Glass and materials are drawn by the window server, so they are missing from
 /// `cacheDisplay`. This shows the window briefly and reads back its own image.
 @MainActor
-private func liveImage(of window: NSWindow) -> CGImage? {
+func liveImage(of window: NSWindow) -> CGImage? {
     showLive(window)
     return capture([window.windowNumber])
 }
@@ -355,5 +398,29 @@ enum PageFixture {
             ("Release checklist", "Freeze on Tuesday and publish on Wednesday.\n\n```swift\nlet pages = products.filter(\\.isReady)\npublish(pages)\n```", studio, nil),
             ("Launch plan", "Six product pages, one announcement and a mailing on the same day.\n\n## This week\n\n- [x] Agree the product list\n- [ ] Finish product pages\n    - [x] Copy\n    - [ ] Photography\n- [ ] Schedule the mailing\n\n## Order\n\n1. Product pages\n    1. Prices ==checked twice==\n    2. Stock levels\n2. Announcement\n    - Website\n    - Newsletter", studio, launch.label)
         ] { store.upsert(Note(title: title, body: body, folder: folder, pin: pin)) }
+        dateNotes(in: store, day: day)
+    }
+
+    /// Adds older and deleted notes. The store stamps every edit with the
+    /// present, so past dates arrive with an archive.
+    private static func dateNotes(in store: Store, day: (Int) -> Date) {
+        var archive = Exporter.archive(from: store)
+        let ages = ["Launch plan": 0, "Release checklist": 1, "Supplier call": 4, "Welcome to Foglio": 45]
+        for index in archive.notes.indices { if let age = ages[archive.notes[index].title] {
+            archive.notes[index].updatedAt = min(day(-age).addingTimeInterval(9.5 * 3600), Clock.now())
+        } }
+        let studio = Folder("Studio")
+        archive.notes += [
+            Note(title: "Photography brief", body: "Natural light, plain backgrounds, and one close view of each paper.", folder: studio, updatedAt: day(-6)),
+            Note(title: "Paper stock comparison", body: "The cotton sheet holds colour best. The recycled one ships sooner.", updatedAt: day(-16)),
+            Note(title: "Returns policy questions", body: "Who pays for the return label when an order arrives damaged?", folder: Folder("Operations"), updatedAt: day(-22))
+        ]
+        archive.folders = (archive.folders ?? []) + [Folder("Operations")]
+        archive.trash = [
+            Note(title: "Old mailing draft", body: "The first version of the spring announcement.", folder: studio, deletedAt: day(-1)),
+            Note(title: "Venue options", body: "Three rooms near the station, all free in March.", deletedAt: day(-6)),
+            Note(title: "Call with the framer", body: "Quoted per metre. Ask again in autumn.", folder: Folder("Operations"), deletedAt: day(-10))
+        ]
+        store.replaceAll(with: archive)
     }
 }

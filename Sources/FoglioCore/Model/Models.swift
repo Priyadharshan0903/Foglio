@@ -153,6 +153,8 @@ struct Note: Identifiable, Equatable, Codable {
     /// knowing the trash exists.
     var deletedAt: Date?
 
+    var displayTitle: String { title.isEmpty ? "Untitled note" : title }
+
     var blocks: [Block] {
         get { Markdown.parse(body) }
         set { body = Markdown.serialize(newValue) }

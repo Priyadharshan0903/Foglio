@@ -126,7 +126,7 @@ func runSearchKeyboardTests() {
             }
             for (letter, code) in zip("proof", [35, 15, 31, 31, 3] as [UInt16]) { press(String(letter), code) }
             Check.equal((window.firstResponder as? NSTextView)?.string, "proof", "typing fills the field, opened from " + place)
-            press("\u{F701}", 125); press("\r", 36)
+            wait(); press("\u{F701}", 125); press("\r", 36)
             wait(2) { !state.searching && state.taskEdit != nil }
             Check.expect(!state.searching && state.taskEdit?.task.label == "Proof the menu", "the arrow and Return open the second result, from " + place)
             state.searching = false; state.closeTask()
@@ -137,7 +137,17 @@ func runSearchKeyboardTests() {
         use(from: "a page where a task was just closed")
         state.searchFocusRequests += 1; wait()
         use(from: "the filter field")
-        state.openNote(store.notes[0], startWriting: true); wait()
+        func shortcut(_ key: String, _ code: UInt16) -> Bool {
+            window.contentView!.performKeyEquivalent(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code)!)
+        }
+        let note = store.notes[0]
+        state.openNote(note); wait(); window.makeFirstResponder(nil)
+        Check.expect(!shortcut("k", 40) && !shortcut("b", 11), "a note nobody is typing in leaves ⌘K to search and ⌘B unused")
+        state.section = .today; wait()
+        state.openNote(note, startWriting: true); wait()
+        Check.expect(window.firstResponder is NSTextView && shortcut("b", 11), "a note being written takes its own shortcuts")
         use(from: "a note")
     }
 }

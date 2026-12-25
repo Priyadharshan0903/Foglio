@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
+	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -30,31 +31,13 @@ type pullRequestEvent struct {
 		ID       int64  `json:"id"`
 		FullName string `json:"full_name"`
 	} `json:"repository"`
-	PullRequest struct {
-		Number    int64      `json:"number"`
-		Title     string     `json:"title"`
-		URL       string     `json:"html_url"`
-		State     string     `json:"state"`
-		Draft     bool       `json:"draft"`
-		MergedAt  *time.Time `json:"merged_at"`
-		UpdatedAt time.Time  `json:"updated_at"`
-		Head      struct {
-			Ref string `json:"ref"`
-		} `json:"head"`
-	} `json:"pull_request"`
-	Review *struct {
-		ID          int64     `json:"id"`
-		State       string    `json:"state"`
-		SubmittedAt time.Time `json:"submitted_at"`
-		User        *struct {
-			ID int64 `json:"id"`
-		} `json:"user"`
-	} `json:"review"`
+	PullRequest githubapp.PullRequest `json:"pull_request"`
+	Review      *githubapp.Review     `json:"review"`
 }
 
 // RegisterGitHubWebhook accepts deliveries signed with the shared secret. GitHub has
 // no Foglio account, so the signature is the only proof of who sent the request.
-func RegisterGitHubWebhook(mux *http.ServeMux, pool *pgxpool.Pool, secret string, logger *slog.Logger) {
+func RegisterGitHubWebhook(mux *http.ServeMux, pool *pgxpool.Pool, secret string, github *GitHub, logger *slog.Logger) {
 	mux.HandleFunc("POST /v1/webhooks/github", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "application/json")
@@ -73,6 +56,10 @@ func RegisterGitHubWebhook(mux *http.ServeMux, pool *pgxpool.Pool, secret string
 			return
 		}
 		name := r.Header.Get("X-GitHub-Event")
+		if name == "installation" || name == "installation_repositories" {
+			github.accessChanged(w, r, body)
+			return
+		}
 		if name != "pull_request" && name != "pull_request_review" {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -98,6 +85,30 @@ func RegisterGitHubWebhook(mux *http.ServeMux, pool *pgxpool.Pool, secret string
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+}
+
+// accessChanged asks GitHub for the current state instead of trusting the event, so
+// late or repeated events are harmless.
+func (g *GitHub) accessChanged(w http.ResponseWriter, r *http.Request, body []byte) {
+	var event struct {
+		Installation struct {
+			ID int64 `json:"id"`
+		} `json:"installation"`
+	}
+	if json.Unmarshal(body, &event) != nil || event.Installation.ID <= 0 {
+		writeError(w, badInput, g.logger)
+		return
+	}
+	if g.app != nil {
+		// GitHub stops waiting after ten seconds.
+		ctx, cancel := context.WithTimeout(r.Context(), 9*time.Second)
+		defer cancel()
+		if err := g.changed(ctx, event.Installation.ID); err != nil {
+			writeError(w, err, g.logger)
+			return
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func validSignature(secret, header string, body []byte) bool {
@@ -127,26 +138,49 @@ func saveDelivery(ctx context.Context, pool *pgxpool.Pool, delivery pgtype.UUID,
 		if err != nil || added == 0 {
 			return err
 		}
-		pr := e.PullRequest
-		merged := pgtype.Timestamptz{}
-		if pr.MergedAt != nil {
-			merged = pgtype.Timestamptz{Time: *pr.MergedAt, Valid: true}
+		var reviews []githubapp.Review
+		if name == "pull_request_review" && e.decidesReview() {
+			reviews = append(reviews, *e.Review)
 		}
-		if err := q.SavePullRequest(ctx, db.SavePullRequestParams{
-			RepositoryID: e.Repository.ID, Number: pr.Number, Repository: e.Repository.FullName,
-			Title: pr.Title, Url: pr.URL, HeadRef: pr.Head.Ref, State: pr.State, Draft: pr.Draft,
-			MergedAt: merged, UpdatedAt: pgtype.Timestamptz{Time: pr.UpdatedAt, Valid: true},
+		return savePullRequest(ctx, q, e.Repository.ID, e.Repository.FullName, e.PullRequest, reviews)
+	})
+}
+
+// savePullRequest expects only reviews that approve, request changes or were dismissed.
+func savePullRequest(ctx context.Context, q *db.Queries, repositoryID int64, repository string, pr githubapp.PullRequest, reviews []githubapp.Review) error {
+	if err := q.LockRepository(ctx, repositoryID); err != nil {
+		return err
+	}
+	key := db.GetPullRequestParams{RepositoryID: repositoryID, Number: pr.Number}
+	before, err := q.GetPullRequest(ctx, key)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	merged := pgtype.Timestamptz{}
+	if pr.MergedAt != nil {
+		merged = pgtype.Timestamptz{Time: *pr.MergedAt, Valid: true}
+	}
+	if err := q.SavePullRequest(ctx, db.SavePullRequestParams{
+		RepositoryID: repositoryID, Number: pr.Number, Repository: repository,
+		Title: pr.Title, Url: pr.URL, HeadRef: pr.Head.Ref, State: pr.State, Draft: pr.Draft,
+		MergedAt: merged, UpdatedAt: pgtype.Timestamptz{Time: pr.UpdatedAt, Valid: true},
+		TicketRefs: ticketRefs(pr.Title, pr.Body, pr.Head.Ref),
+	}); err != nil {
+		return err
+	}
+	for _, r := range reviews {
+		if err := q.SaveReview(ctx, db.SaveReviewParams{
+			ID: r.ID, RepositoryID: repositoryID, Number: pr.Number, ReviewerID: r.User.ID,
+			State: r.State, SubmittedAt: pgtype.Timestamptz{Time: r.SubmittedAt, Valid: true},
 		}); err != nil {
 			return err
 		}
-		if name != "pull_request_review" || !e.decidesReview() {
-			return nil
-		}
-		return q.SaveReview(ctx, db.SaveReviewParams{
-			ID: e.Review.ID, RepositoryID: e.Repository.ID, Number: pr.Number, ReviewerID: e.Review.User.ID,
-			State: e.Review.State, SubmittedAt: pgtype.Timestamptz{Time: e.Review.SubmittedAt, Valid: true},
-		})
-	})
+	}
+	after, err := q.GetPullRequest(ctx, key)
+	if err != nil {
+		return err
+	}
+	return syncPullRequest(ctx, q, repositoryID, pr.Number, before != after)
 }
 
 // Comments and edits leave a reviewer's earlier decision in place. GitHub sends no

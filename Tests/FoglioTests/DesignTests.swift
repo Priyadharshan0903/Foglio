@@ -62,7 +62,14 @@ func themeTests() {
         Check.equal(Theme.Size.control, 30, "controls keep their size by default")
         Typo.registerBundledFonts()
         let standard = Typo.sansNSFont(13).familyName
-        Check.equal(standard, "Inter Tight", "the default font comes with the app")
+        Check.equal(standard, "Geist", "the default font comes with the app")
+        Check.equal([Theme.TextSize.title, .display].map { Typo.interfaceNSFont($0).familyName }, ["Inter Tight", "Inter Tight"], "titles use the tighter font")
+        Check.expect(Theme.TextSize.allCases.filter { !$0.isDisplay }.allSatisfy { Typo.interfaceNSFont($0).familyName == "Geist" }, "smaller text uses the roomier font")
+        let kept = try! JSONDecoder().decode(Appearance.self, from: Data(#"{"interfaceFont":"inter-tight"}"#.utf8))
+        state.appearance = kept
+        Check.expect(kept.interfaceFont == .interTight && Typo.interfaceNSFont(.caption).familyName == "Inter Tight", "a saved font is used at every size")
+        state.appearance = Appearance()
+        Check.equal(AppState(defaults: defaults).appearance.interfaceFont, .foglio, "the default pair is kept after a restart")
         Check.equal([Typeface.geist, .geistMono].map { Typo.font($0, 13).familyName }, ["Geist", "Geist Mono"], "Geist can still be chosen")
         state.appearance.interfaceFont = .init(family: "Helvetica Neue")
         state.appearance.textScale = 1.3
@@ -78,11 +85,34 @@ func themeTests() {
         Check.equal(Typo.sansNSFont(13).familyName, "Helvetica Neue", "the note font does not change the app")
         Check.expect(AppState(defaults: defaults).appearance == state.appearance, "the look is kept after a restart")
 
+        var measure = Appearance()
+        Check.equal(measure.noteInset(in: 600), 24, "a narrow note uses the space it has")
+        Check.equal(measure.noteInset(in: 1120), 200, "a wide page keeps the text centered")
+        measure.textScale = 1.25
+        Check.equal(measure.noteInset(in: 1120), 110, "larger text gets a wider column")
+        measure.noteWidth = Appearance.noteWidths.upperBound
+        Check.equal(measure.noteInset(in: 3000), 24, "full width has no limit")
+        Check.expect(measure.withStandardText.noteWidth == 720 && measure.withStandardStyle.noteWidth == 1000, "the text width is restored with the text")
+
         state.appearance.interfaceFont = .init(family: "A font that is not installed")
         Check.equal(Typo.sansNSFont(13).familyName, NSFont.systemFont(ofSize: 13).familyName, "a missing font falls back to the system font")
         defaults.set(Data(#"{"textScale": 9, "noteSize": "large", "codeFont": "system-mono", "future": 1}"#.utf8), forKey: "appearance")
         let damaged = AppState(defaults: defaults).appearance
         Check.expect(damaged.textScale == 1.3 && damaged.noteSize == 14 && damaged.codeFont == .systemMono, "values out of range or unreadable do not break the look")
+        let older = try! JSONDecoder().decode(Appearance.self, from: Data(#"{"transparency":true}"#.utf8))
+        Check.equal(older.glassClarity, 0.5, "looks saved before the glass setting keep the default glass")
+        var clear = Appearance(); clear.glassClarity = 1
+        var frosted = Appearance(); frosted.glassClarity = 0
+        Appearance.current = clear; let clearPanel = Glass.Film.panel.opacity, clearAccent = Glass.Film.accent.opacity
+        Appearance.current = frosted; let frostedPanel = Glass.Film.panel.opacity
+        var solid = Appearance(); solid.transparency = false
+        Appearance.current = solid
+        Check.equal(Glass.Film.panel.opacity, 1, "without transparency every surface is solid")
+        Appearance.current = Appearance()
+        if Glass.available {
+            Check.expect(clearPanel < frostedPanel && clearPanel > 0 && frostedPanel < 1, "clear glass shows more than frosted glass")
+            Check.expect(clearAccent > 0.9, "an accent button keeps its color, so its label stays readable")
+        }
 
         let source = "# Title\n- One **bold** `code`\n    - Two\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n```\nlet a = 1\n```"
         Appearance.current = Appearance()
@@ -146,6 +176,16 @@ func themeTests() {
             Check.expect(t.isDark == (luminance(t.bg) < luminance(t.text)), "\(name) is honest about being \(t.isDark ? "dark" : "light")")
             Check.expect(contrast(t.text, t.bg) >= 7 && contrast(t.text, t.surface) >= 7, "\(name) text reads on pages and cards")
             Check.expect(contrast(t.text, t.chrome) >= 7 && contrast(t.muted, t.chrome) >= 3.8, "\(name) sidebar labels read (\(ratio(t.muted, t.chrome)))")
+            let planes = [t.chrome, t.page, t.card].map(luminance)
+            Check.expect(planes[0] < planes[1] && planes[1] < planes[2] && planes[2] <= luminance(t.raised), "\(name) sidebar, page, cards and panels each get lighter")
+            Check.expect(luminance(composite(t.lane, over: t.page)) < planes[1], "\(name) lanes lie below the page, so cards stand out")
+            for ground in [t.chrome, t.page, t.card, t.raised] {
+                Check.expect(contrast(t.accentDeep, composite(t.accentSoft, over: ground)) >= 4.5, "\(name) accented text reads on its own wash")
+            }
+            // The least of the accent that glass leaves over the brightest or darkest background.
+            for behind in [Color.white, .black] {
+                Check.expect(contrast(t.onAccent, composite(t.accent.opacity(0.94), over: behind)) >= 4.5, "\(name) button label reads over clear glass")
+            }
             for mark in Mark.allCases {
                 Check.expect(contrast(mark.color(t), t.page) >= 4 && contrast(mark.color(t), t.card) >= 4, "\(name) \(mark) mark reads on pages and cards")
                 Check.expect(contrast(mark.color(t), mark.soft(t)) >= 4.5, "\(name) \(mark) tag reads on its pastel")
@@ -230,7 +270,7 @@ func themeSurfaceTests() {
         ("COMPLETED TODAY", \.ok, \.surface),
         // TasksView.swift:551 — the tick inside a checked box
         ("a task's tick", \.bg, \.ok),
-        // TrashView.swift:92
+        // TaskStatusManager.swift
         ("warning ink", \.clay, \.surface),
         // NotesView.swift:502
         ("the notes selection tick", \.surface, \.accentDeep),

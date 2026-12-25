@@ -15,6 +15,7 @@ import (
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/database"
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
+	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
 	"github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -57,6 +58,10 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	if webhookSecret != "" && len(webhookSecret) < 32 {
 		return errors.New("GITHUB_WEBHOOK_SECRET must be at least 32 characters, or unset to disable GitHub webhooks")
 	}
+	app, err := githubAppFromEnv()
+	if err != nil {
+		return fmt.Errorf("GitHub App settings: %w", err)
+	}
 	addr := os.Getenv("HTTP_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:8788"
@@ -66,11 +71,15 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		return fmt.Errorf("listen: %w", err)
 	}
 	handler := httpapi.New(db.New(pool).CheckSchema, logger)
+	github := httpapi.NewGitHub(pool, app, logger)
 	if os.Getenv("FOGLIO_LOCAL_DEV") == "1" {
-		httpapi.RegisterLocalWorkspaces(handler, pool, logger)
+		httpapi.RegisterLocalWorkspaces(handler, pool, github, logger)
+		if app != nil {
+			httpapi.RegisterGitHubConnect(handler, github)
+		}
 	}
 	if webhookSecret != "" {
-		httpapi.RegisterGitHubWebhook(handler, pool, webhookSecret, logger)
+		httpapi.RegisterGitHubWebhook(handler, pool, webhookSecret, github, logger)
 	}
 	server := &http.Server{
 		Handler:           handler,
@@ -81,6 +90,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		MaxHeaderBytes:    32 << 10,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 	}
+	go github.KeepUp(ctx)
 	logger.Info("team API listening", "address", listener.Addr().String())
 	result := make(chan error, 1)
 	go func() { result <- server.Serve(listener) }()
@@ -92,4 +102,20 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		defer cancel()
 		return server.Shutdown(shutdownCtx)
 	}
+}
+
+// githubAppFromEnv returns nil when no GitHub App is set up. Half a setup is an error,
+// so a typo cannot silently turn the feature off.
+func githubAppFromEnv() (*githubapp.Client, error) {
+	config := githubapp.Config{
+		Slug: os.Getenv("GITHUB_APP_SLUG"), ClientID: os.Getenv("GITHUB_APP_CLIENT_ID"),
+		ClientSecret: os.Getenv("GITHUB_APP_CLIENT_SECRET"), PrivateKey: os.Getenv("GITHUB_APP_PRIVATE_KEY"),
+	}
+	if config == (githubapp.Config{}) {
+		return nil, nil
+	}
+	if config.PublicURL = os.Getenv("FOGLIO_PUBLIC_URL"); config.PublicURL == "" {
+		config.PublicURL = "http://127.0.0.1:8788"
+	}
+	return githubapp.New(config)
 }

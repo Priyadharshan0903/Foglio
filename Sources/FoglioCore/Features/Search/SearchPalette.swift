@@ -42,8 +42,6 @@ struct SearchPalette: View {
 }
 
 /// The search field and its results, with the row the arrow keys are on.
-/// Focus is asked for in a task, because the page behind is disabled in the
-/// same update, and that would hand the keyboard back to the window.
 private struct SearchPanel: View {
     @Binding var query: String
     let theme: Theme
@@ -53,14 +51,11 @@ private struct SearchPanel: View {
     @State private var cursor = 0
     @FocusState private var focused: Bool
 
-    /// Light enough for the page to show through the glass.
-    private static let tint = 0.3
-
     var body: some View {
         GlassGroup {
             VStack(spacing: 8) {
-                field.glassPanel(theme, cornerRadius: Theme.Radius.pill, tint: Self.tint)
-                list.glassPanel(theme, cornerRadius: Theme.Radius.pill, tint: Self.tint)
+                field.glassPanel(theme, cornerRadius: Theme.Radius.pill, film: .search)
+                list.glassPanel(theme, cornerRadius: Theme.Radius.pill, film: .search)
             }
         }
         .onKeyPress(keys: [.upArrow, .downArrow]) { key in
@@ -70,7 +65,16 @@ private struct SearchPanel: View {
         }
         .onExitCommand(perform: close)
         .accessibilityElement(children: .contain).accessibilityLabel("Search").accessibilityAddTraits(.isModal)
-        .task { focused = true }
+        .task { await takeKeyboard() }
+    }
+
+    /// Asks until the field has the keyboard. A single request is dropped when
+    /// it comes before the field is ready, and typing then goes nowhere.
+    private func takeKeyboard() async {
+        for _ in 0..<100 where !focused {
+            focused = true
+            do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
+        }
     }
 
     /// Draws its own prompt, because the system fades one on glass until it is
