@@ -1,8 +1,3 @@
--- name: AddDefaultStatuses :exec
-INSERT INTO statuses (team_id, id, name, category, position) VALUES
-    ($1, 'backlog', 'Backlog', 'backlog', 0), ($1, 'todo', 'To do', 'todo', 1),
-    ($1, 'in_progress', 'In progress', 'inProgress', 2), ($1, 'done', 'Done', 'done', 3);
-
 -- name: ListStatuses :many
 SELECT id, name, category FROM statuses WHERE team_id = $1 ORDER BY position, id;
 

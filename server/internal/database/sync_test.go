@@ -287,22 +287,59 @@ func TestChangeFeed(t *testing.T) {
 	}
 }
 
-func TestExistingTeamsGetStatuses(t *testing.T) {
+// readerFunc runs code at the moment the server reads a request body.
+type readerFunc func([]byte) (int, error)
+
+func (f readerFunc) Read(p []byte) (int, error) { return f(p) }
+
+func TestSlowUploadDoesNotBlockTheTeam(t *testing.T) {
+	s := newSyncTeam(t)
+	tasks := s.path + "/tasks"
+	s.send(t, "a", "POST", tasks, newTask(1, ""), 200)
+
+	body, other := strings.NewReader(`{"title":"Slow"}`), 0
+	req := httptest.NewRequest("PATCH", tasks+"/"+testID(1), readerFunc(func(p []byte) (int, error) {
+		if other == 0 {
+			other = s.do("b", "POST", tasks, s.newOp(), newTask(2, "")).Code
+		}
+		return body.Read(p)
+	}))
+	req.Header.Set("Authorization", "Bearer "+strings.Repeat("a", 64))
+	req.Header.Set("Idempotency-Key", s.newOp())
+	rec := httptest.NewRecorder()
+	s.mux.ServeHTTP(rec, req)
+	if other != 200 || rec.Code != 200 {
+		t.Fatalf("a write during the upload returned %d and the upload returned %d, want 200 for both", other, rec.Code)
+	}
+	s.send(t, "a", "PATCH", tasks+"/"+testID(1), `{"title":"`+strings.Repeat("x", 2<<20)+`"}`, 400)
+}
+
+// The old server can still create teams between the migration and the new release,
+// so teams added with plain SQL before and after migration 00005 both need columns.
+func TestEveryTeamGetsStatuses(t *testing.T) {
 	ctx, pool := testDatabase(t)
 	if err := database.MigrateTo(ctx, pool, 4); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `WITH o AS (INSERT INTO organizations (name) VALUES ('Studio') RETURNING id)
-		INSERT INTO teams (org_id, name, ticket_key) SELECT id, 'Platform', 'PLAT' FROM o`); err != nil {
-		t.Fatal(err)
+	addTeam := func(key string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `WITH o AS (INSERT INTO organizations (name) VALUES ('Studio') RETURNING id)
+			INSERT INTO teams (org_id, name, ticket_key) SELECT id, 'Platform', $1 FROM o`, key); err != nil {
+			t.Fatal(err)
+		}
 	}
+	addTeam("OLD")
 	if err := database.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	var got string
-	err := pool.QueryRow(ctx, "SELECT string_agg(id || ':' || category, ',' ORDER BY position) FROM statuses").Scan(&got)
-	if err != nil || got != "backlog:backlog,todo:todo,in_progress:inProgress,done:done" {
-		t.Fatalf("existing team has columns %q: %v", got, err)
+	addTeam("NEW")
+	for _, key := range []string{"OLD", "NEW"} {
+		var got string
+		err := pool.QueryRow(ctx, `SELECT coalesce(string_agg(s.id || ':' || s.category, ',' ORDER BY s.position), '')
+			FROM statuses s JOIN teams t ON t.id = s.team_id WHERE t.ticket_key = $1`, key).Scan(&got)
+		if err != nil || got != "backlog:backlog,todo:todo,in_progress:inProgress,done:done" {
+			t.Fatalf("team %s has columns %q: %v", key, got, err)
+		}
 	}
 	for range 2 {
 		if err := database.MigrateTo(ctx, pool, 4); err != nil {
