@@ -16,26 +16,11 @@ struct ActionButtonStyle: ButtonStyle {
         configuration.label.font(Theme.font(.label, primary ? .semibold : .medium)).lineLimit(1)
             .foregroundStyle(primary ? theme.onAccent : theme.text)
             .padding(.horizontal, 11).frame(height: Theme.Size.control)
-            .background {
-                shape.fill(primary ? theme.accent : theme.raised)
-                shape.fill(primary ? Color.black.opacity(hovering ? 0.08 : 0) : hovering ? theme.hover : .clear)
-                shape.strokeBorder(primary ? .clear : theme.line)
-            }
-            .controlGlass(in: shape)
+            .background((primary ? Color.black.opacity(0.08) : theme.hover).opacity(hovering ? 1 : 0), in: shape)
+            .glassControl(primary ? theme.accent : theme.raised, line: primary ? .clear : theme.line, film: primary ? .accent : .control, in: shape)
             .contentShape(shape).opacity(!enabled ? 0.45 : configuration.isPressed ? 0.75 : 1)
             .onHover { hovering = $0 }
             .motion(Motion.fade, value: hovering)
-    }
-}
-
-private extension View {
-    /// Adds the system's edge light and press response around a filled control.
-    @ViewBuilder func controlGlass(in shape: RoundedRectangle) -> some View {
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) { glassEffect(.regular.interactive(), in: shape) } else { self }
-        #else
-        self
-        #endif
     }
 }
 

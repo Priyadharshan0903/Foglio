@@ -10,6 +10,18 @@ enum Glass {
         #endif
         return false
     }
+
+    /// How much of the palette lies over the glass. Each kind of surface has its
+    /// own amount at the middle of the setting; busier text needs more.
+    enum Film: Double {
+        case search = 0.3, control = 0.42, sidebar = 0.58, panel = 0.56, bar = 0.6, reading = 0.78, accent = 0.92
+        var opacity: Double {
+            guard Glass.available else { return 1 }
+            // An accent button keeps its color, because its label depends on it.
+            let reach = self == .accent ? 0.12 : 0.7
+            return min(max(rawValue + (0.5 - Appearance.current.glassClarity) * reach, 0.05), 0.98)
+        }
+    }
 }
 
 /// Draws the glass panels inside it together, so they share one light and blend
@@ -27,15 +39,14 @@ struct GlassGroup<Content: View>: View {
 }
 
 extension View {
-    /// A floating panel. The tint keeps text readable over busy content; panels
-    /// with little text can let more of the glass through.
-    @ViewBuilder func glassPanel(_ theme: Theme, cornerRadius: CGFloat, tint: Double = 0.74) -> some View {
+    /// A floating panel.
+    @ViewBuilder func glassPanel(_ theme: Theme, cornerRadius: CGFloat, film: Glass.Film = .panel) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         #if compiler(>=6.2)
         if #available(macOS 26.0, *), Glass.available {
             // The palette sits above the glass, because the system greys a
             // glass tint when the window is inactive.
-            background(theme.raised.opacity(tint)).clipShape(shape).glassEffect(.regular, in: shape)
+            background(theme.raised.opacity(film.opacity)).clipShape(shape).glassEffect(.regular, in: shape)
         } else {
             solidPanel(theme, shape)
         }
@@ -44,9 +55,53 @@ extension View {
         #endif
     }
 
+    /// A control that lies on the page, such as a button. The color sits above
+    /// the glass, so its label reads the same in inactive windows.
+    @ViewBuilder func glassControl<S: InsettableShape>(_ fill: Color, line: Color, film: Glass.Film = .control, in shape: S) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *), Glass.available {
+            background(fill.opacity(film.opacity), in: shape).overlay { shape.strokeBorder(line.opacity(0.7)).allowsHitTesting(false) }
+                .glassEffect(.regular.interactive(), in: shape)
+        } else {
+            background(fill, in: shape).overlay { shape.strokeBorder(line).allowsHitTesting(false) }
+        }
+        #else
+        background(fill, in: shape).overlay { shape.strokeBorder(line).allowsHitTesting(false) }
+        #endif
+    }
+
+    /// The top of a page, with the content scrolling behind it.
+    @ViewBuilder func pageBar<Bar: View>(_ theme: Theme, @ViewBuilder _ bar: () -> Bar) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *), Glass.available {
+            scrollEdgeEffectStyle(.soft, for: .top).safeAreaBar(edge: .top, spacing: 0) { bar().background(theme.page.opacity(Glass.Film.bar.opacity)) }
+        } else {
+            safeAreaInset(edge: .top, spacing: 0) { bar().background(theme.page) }
+        }
+        #else
+        safeAreaInset(edge: .top, spacing: 0) { bar().background(theme.page) }
+        #endif
+    }
+
+    /// The background of a sheet.
+    func sheetSurface(_ theme: Theme) -> some View {
+        background(theme.bg.opacity(Glass.Film.reading.opacity)).presentationBackground(.regularMaterial)
+            .tint(theme.accentDeep).preferredColorScheme(theme.isDark ? .dark : .light)
+    }
+
     private func solidPanel(_ theme: Theme, _ shape: RoundedRectangle) -> some View {
         background(theme.raised).clipShape(shape).overlay { shape.strokeBorder(theme.line) }.shadow(theme.shadowFloat)
     }
+}
+
+/// The desktop, blurred, behind part of the window.
+struct DesktopBlur: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar; view.blendingMode = .behindWindow; view.state = .followsWindowActiveState
+        return view
+    }
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
 enum PanelPlacement: Equatable {
@@ -86,7 +141,7 @@ struct OverlayPanel<Content: View>: View {
                     .onTapGesture(perform: onBackdrop).accessibilityHidden(true)
                 // One view for both placements, so switching keeps the draft inside.
                 content.frame(width: size.width, height: size.height)
-                    .glassPanel(theme, cornerRadius: Theme.Radius.panel)
+                    .glassPanel(theme, cornerRadius: Theme.Radius.panel, film: .reading)
                     .scaleEffect(still || drawer ? 1 : 0.97)
                     .padding(drawer ? inset : 0).frame(maxWidth: .infinity, alignment: drawer ? .trailing : .center)
                     .offset(x: still || !drawer ? 0 : size.width + 3 * inset)

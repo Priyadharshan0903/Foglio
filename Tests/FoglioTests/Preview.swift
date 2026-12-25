@@ -97,10 +97,10 @@ func renderPreviewsIfRequested() {
     for mode in [ThemeMode.light, .dark] {
         render("task-editor-" + mode.rawValue, width: 1080, height: 800,
                content: TaskDetailEditor(task: TaskItem(label: "Review the new designs", lane: store.defaultLane, meta: RichEditorPreview.sample, workflow: .inProgress),
-                                         isNew: false, store: store, theme: mode.theme, onClose: {}, onDelete: {}))
+                                         isNew: false, store: store, theme: mode.theme, onClose: {}, onDelete: {}).background(mode.theme.surface))
     }
     render("task-editor-validation", width: 1080, height: 800,
-           content: TaskDetailEditor(task: TaskItem(lane: store.defaultLane), isNew: false, store: store, theme: .light, onClose: {}, onDelete: {}))
+           content: TaskDetailEditor(task: TaskItem(lane: store.defaultLane), isNew: false, store: store, theme: .light, onClose: {}, onDelete: {}).background(Theme.light.surface))
     for mode in ThemeMode.allCases {
         render("rich-editor-" + mode.rawValue, width: 680, height: 640,
                content: RichEditorPreview(theme: mode.theme, root: root))

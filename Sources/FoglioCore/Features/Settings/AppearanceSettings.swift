@@ -41,7 +41,12 @@ struct AppearanceSettings: View {
                 }
             }
             SettingsCard("Effects") {
-                SettingsToggle("Transparency", hint: "Glass in the sidebar and floating panels, on macOS 26 and later.", isOn: $state.appearance.transparency)
+                SettingsToggle("Transparency", hint: "Liquid Glass in the sidebar, page headers, buttons and panels, on macOS 26 and later.", isOn: $state.appearance.transparency)
+                if Glass.available {
+                    slider("Glass", hint: "How clearly what is behind shows through.", $state.appearance.glassClarity, in: Appearance.glassClarities, step: 0.1) {
+                        $0 < 0.3 ? "Frosted" : $0 > 0.7 ? "Clear" : "Balanced"
+                    }
+                }
                 SettingsToggle("Shadows", hint: "Below cards and floating panels.", isOn: $state.appearance.shadows)
                 SettingsToggle("Animations", hint: "Always off while Reduce Motion is on in System Settings.", isOn: $state.appearance.animations)
             }

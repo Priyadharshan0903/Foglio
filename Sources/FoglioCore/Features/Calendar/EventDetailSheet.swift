@@ -23,7 +23,7 @@ struct EventDetailSheet: View {
             footer
         }
         .frame(width: Theme.scaled(500)).environment(\.theme, theme)
-        .background(theme.bg).tint(theme.accentDeep).preferredColorScheme(theme.isDark ? .dark : .light)
+        .sheetSurface(theme)
         .onExitCommand { dismiss() }
     }
 

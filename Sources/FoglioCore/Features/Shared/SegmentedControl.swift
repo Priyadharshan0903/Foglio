@@ -38,7 +38,7 @@ struct SegmentedControl<Value: Hashable>: View {
                 .padding(.horizontal, 11).frame(maxWidth: fills ? .infinity : nil, maxHeight: .infinity)
                 .background {
                     if active {
-                        shape.fill(theme.raised).overlay { shape.strokeBorder(theme.line) }.matchedGeometryEffect(id: "selection", in: namespace)
+                        Color.clear.glassControl(theme.raised, line: theme.line, in: shape).matchedGeometryEffect(id: "selection", in: namespace)
                     }
                 }
         }.buttonStyle(.flat).focusable(false)

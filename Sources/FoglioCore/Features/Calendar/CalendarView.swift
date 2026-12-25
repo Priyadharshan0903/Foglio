@@ -131,7 +131,7 @@ struct CalendarView: View {
             Button("Done") { choosingSource = false }.buttonStyle(.secondaryAction).keyboardShortcut(.cancelAction)
         }
         .padding(20).frame(width: Theme.scaled(600)).environment(\.theme, theme)
-        .background(theme.bg).tint(theme.accentDeep).preferredColorScheme(theme.isDark ? .dark : .light)
+        .sheetSurface(theme)
         .onAppear { openedURL = calendar.subscriptionURL }
     }
 }

@@ -41,12 +41,12 @@ struct TaskBoard<Menu: View>: View {
     var body: some View {
         GeometryReader { geometry in
             let width = BoardLayout.laneWidth(in: geometry.size.width - 2 * Theme.Size.gutter, lanes: store.statuses.count, gap: gap)
-            let height = max(180, geometry.size.height - 28)
+            let height = max(180, geometry.size.height - 16)
             ScrollView(.horizontal) {
                 Group {
                     if state.taskGrouping == .none { lanes(width: width, height: height) } else { rows(width: width, height: height + 16) }
                 }
-                .padding(.top, 12).padding(.horizontal, Theme.Size.gutter)
+                .padding(.horizontal, Theme.Size.gutter)
                 .background(TaskDragAutoScroll(isDragging: draggedID != nil, axis: .horizontal).allowsHitTesting(false).accessibilityHidden(true))
             }.scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         }

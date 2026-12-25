@@ -92,6 +92,20 @@ func themeTests() {
         defaults.set(Data(#"{"textScale": 9, "noteSize": "large", "codeFont": "system-mono", "future": 1}"#.utf8), forKey: "appearance")
         let damaged = AppState(defaults: defaults).appearance
         Check.expect(damaged.textScale == 1.3 && damaged.noteSize == 14 && damaged.codeFont == .systemMono, "values out of range or unreadable do not break the look")
+        let older = try! JSONDecoder().decode(Appearance.self, from: Data(#"{"transparency":true}"#.utf8))
+        Check.equal(older.glassClarity, 0.5, "looks saved before the glass setting keep the default glass")
+        var clear = Appearance(); clear.glassClarity = 1
+        var frosted = Appearance(); frosted.glassClarity = 0
+        Appearance.current = clear; let clearPanel = Glass.Film.panel.opacity, clearAccent = Glass.Film.accent.opacity
+        Appearance.current = frosted; let frostedPanel = Glass.Film.panel.opacity
+        var solid = Appearance(); solid.transparency = false
+        Appearance.current = solid
+        Check.equal(Glass.Film.panel.opacity, 1, "without transparency every surface is solid")
+        Appearance.current = Appearance()
+        if Glass.available {
+            Check.expect(clearPanel < frostedPanel && clearPanel > 0 && frostedPanel < 1, "clear glass shows more than frosted glass")
+            Check.expect(clearAccent > 0.8, "an accent button keeps its color, so its label stays readable")
+        }
 
         let source = "# Title\n- One **bold** `code`\n    - Two\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n```\nlet a = 1\n```"
         Appearance.current = Appearance()

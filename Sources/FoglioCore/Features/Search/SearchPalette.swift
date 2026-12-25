@@ -53,14 +53,11 @@ private struct SearchPanel: View {
     @State private var cursor = 0
     @FocusState private var focused: Bool
 
-    /// Light enough for the page to show through the glass.
-    private static let tint = 0.3
-
     var body: some View {
         GlassGroup {
             VStack(spacing: 8) {
-                field.glassPanel(theme, cornerRadius: Theme.Radius.pill, tint: Self.tint)
-                list.glassPanel(theme, cornerRadius: Theme.Radius.pill, tint: Self.tint)
+                field.glassPanel(theme, cornerRadius: Theme.Radius.pill, film: .search)
+                list.glassPanel(theme, cornerRadius: Theme.Radius.pill, film: .search)
             }
         }
         .onKeyPress(keys: [.upArrow, .downArrow]) { key in

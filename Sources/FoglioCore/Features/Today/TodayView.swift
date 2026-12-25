@@ -19,34 +19,34 @@ struct TodayView: View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let summary = TodaySummary(tasks: store.manuallyOrderedTasks, category: { store.status(for: $0).category })
             let events = hasCalendar ? calendar.events(on: context.date).sorted { $0.start < $1.start } : []
-            VStack(spacing: 0) {
+            GeometryReader { geometry in
+                let wide = geometry.size.width >= 820
+                let column = min(geometry.size.width - (wide ? Theme.scaled(276) : 0), 860) - 2 * Theme.Size.gutter
+                HStack(spacing: 0) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 28) {
+                            if let next = events.first(where: { $0.end > context.date }) {
+                                NextMeeting(event: next, mark: calendar.mark(for: next.calendar), actions: actions)
+                            }
+                            if store.tasks.isEmpty && store.notes.isEmpty { empty } else {
+                                focus(summary, namesProjects: column >= Theme.scaled(600))
+                                recentNotes(columns: geometry.size.width >= 620 ? 3 : 2)
+                            }
+                            if !wide { side(summary, events, now: context.date) }
+                        }.padding(.horizontal, Theme.Size.gutter).padding(.vertical, 24)
+                            .frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity)
+                    }
+                    if wide {
+                        ColumnLine()
+                        ScrollView { side(summary, events, now: context.date).padding(18) }.frame(width: Theme.scaled(276))
+                    }
+                }
+            }
+            .pageBar(theme) {
                 PageHeader(context.date.formatted(.dateTime.weekday(.wide).day().month(.wide)), subtitle: summary.line(meetings: hasCalendar ? events.count : nil)) {
                     Button("Quick note") { state.openQuickNote(in: store) }.buttonStyle(.secondaryAction)
                     Button { state.createTask(in: store) } label: { Label("New task", icon: .plus) }.buttonStyle(.primaryAction)
                 }.overlay(alignment: .bottom) { PageLine() }
-                GeometryReader { geometry in
-                    let wide = geometry.size.width >= 820
-                    let column = min(geometry.size.width - (wide ? Theme.scaled(276) : 0), 860) - 2 * Theme.Size.gutter
-                    HStack(spacing: 0) {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 28) {
-                                if let next = events.first(where: { $0.end > context.date }) {
-                                    NextMeeting(event: next, mark: calendar.mark(for: next.calendar), actions: actions)
-                                }
-                                if store.tasks.isEmpty && store.notes.isEmpty { empty } else {
-                                    focus(summary, namesProjects: column >= Theme.scaled(600))
-                                    recentNotes(columns: geometry.size.width >= 620 ? 3 : 2)
-                                }
-                                if !wide { side(summary, events, now: context.date) }
-                            }.padding(.horizontal, Theme.Size.gutter).padding(.vertical, 24)
-                                .frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity)
-                        }
-                        if wide {
-                            Divider().overlay(theme.line)
-                            ScrollView { side(summary, events, now: context.date).padding(18) }.frame(width: Theme.scaled(276))
-                        }
-                    }
-                }
             }
             // Calendar may have been left on other dates, or a new week has begun.
             .task(id: hasCalendar ? CalendarSource.week(containing: context.date).start : nil) {
