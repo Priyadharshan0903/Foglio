@@ -3,10 +3,3 @@
 //   sqlc v1.32.0
 
 package db
-
-type GithubInstallationRepository struct {
-	InstallationID int64
-	RepositoryID   int64
-	Name           string
-	Private        bool
-}

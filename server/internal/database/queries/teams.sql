@@ -2,7 +2,7 @@
 -- Check the serving role's access without reading personal or team records.
 SELECT u.id, o.id, om.role, t.ticket_key, tm.team_id, ev.id, gd.id, pr.number, rv.id,
     st.id, tk.id, tb.task_id, ch.seq, nt.id, tr.repository_id, tp.number,
-    gi.id, gr.repository_id, go.org_id, ga.org_id
+    gi.id, gr.pulls_checked_at, go.org_id, ga.org_id
 FROM users u, organizations o, org_members om, teams t, team_members tm, team_invites ti, org_member_events ev,
     github_deliveries gd, github_pull_requests pr, github_reviews rv,
     statuses st, tasks tk, task_blocks tb, changes ch, notes nt, team_repositories tr, task_pull_requests tp,

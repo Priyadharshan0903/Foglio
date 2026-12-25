@@ -106,6 +106,8 @@ The browser signs in to GitHub first. If the app is already installed, the perso
 
 An owner or admin connects a shared repository to a team they belong to. A pull request is then linked to a task when its title, description or branch contains the ticket ID, such as `PLAT-42` or `feature/plat-42-search`. This also works when the pull request came before the task. Linked pull requests are part of each task as `pullRequests`, and a change to one sends the task in the change feed again.
 
+Foglio also asks GitHub every two to three minutes for pull requests that changed in connected repositories, so a missed event is not lost. Each check covers the 100 most recently updated ones. Large servers check 20 repositories a minute, oldest first. This needs the GitHub App and works without webhooks.
+
 | Method and path | Access | Result |
 | --- | --- | --- |
 | `GET /v1/teams/{team}/repositories` | Team members | Connected repositories. |

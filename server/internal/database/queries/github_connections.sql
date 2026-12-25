@@ -99,3 +99,29 @@ ORDER BY tr.repository_id, tr.team_id;
 
 -- name: LockTeams :many
 SELECT id FROM teams WHERE id = ANY(sqlc.arg(ids)::uuid[]) ORDER BY id FOR NO KEY UPDATE;
+
+-- name: ClaimRepositoriesToCheck :many
+-- Marks them as tried, so another server or a failing repository cannot hold up the rest.
+UPDATE github_installation_repositories r SET pulls_tried_at = now()
+FROM (
+    SELECT c.installation_id, c.repository_id
+    FROM github_installation_repositories c JOIN github_installations i ON i.id = c.installation_id
+    WHERE NOT i.suspended AND (c.pulls_tried_at IS NULL OR c.pulls_tried_at < now() - interval '2 minutes')
+      AND EXISTS (SELECT 1 FROM team_repositories tr WHERE tr.repository_id = c.repository_id)
+    ORDER BY c.pulls_tried_at NULLS FIRST LIMIT 20 FOR UPDATE OF c SKIP LOCKED
+) due
+WHERE r.installation_id = due.installation_id AND r.repository_id = due.repository_id
+RETURNING r.installation_id, r.repository_id, r.name, r.pulls_checked_at, ARRAY(
+    SELECT t.ticket_key FROM team_repositories tr JOIN teams t ON t.id = tr.team_id WHERE tr.repository_id = r.repository_id
+)::text[] AS ticket_keys;
+
+-- name: FinishRepositoryCheck :exec
+-- Does nothing if a team connected the repository meanwhile, which asks for a full check.
+UPDATE github_installation_repositories SET pulls_checked_at = sqlc.arg(checked_at)
+WHERE installation_id = sqlc.arg(installation_id) AND repository_id = sqlc.arg(repository_id)
+  AND pulls_checked_at IS NOT DISTINCT FROM sqlc.narg(previous);
+
+-- name: CheckRepositoryFully :exec
+-- Run this after connecting commits. Connecting shares a lock on this row, so two people
+-- updating it inside that transaction would wait for each other forever.
+UPDATE github_installation_repositories SET pulls_checked_at = NULL WHERE repository_id = $1;

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -275,8 +276,13 @@ func (g *GitHub) connectRepository(r *http.Request, q *db.Queries, actor pgtype.
 		return list, err
 	}
 	return afterCommit(func(ctx context.Context) (any, error) {
-		if err := g.importPullRequests(ctx, shared.InstallationID, id, shared.Name, shared.TicketKey); err != nil {
-			// The repository is connected either way, and later events fill the gaps.
+		if added == 1 {
+			if err := db.New(g.pool).CheckRepositoryFully(ctx, id); err != nil {
+				return nil, err
+			}
+		}
+		if err := g.importPullRequests(ctx, shared.InstallationID, id, shared.Name, []string{shared.TicketKey}, time.Time{}, importReviews); err != nil {
+			// The repository is connected either way, and CatchUp tries again.
 			g.logger.Warn("github import failed", "repository", id, "error", err)
 		}
 		return list, nil

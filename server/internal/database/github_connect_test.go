@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
 	"github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
@@ -38,6 +39,7 @@ type fakeGitHub struct {
 	hidden    int
 	pulls     []object
 	reviews   map[string][]object
+	lists     int
 	suspended bool
 	gone      bool
 	down      bool
@@ -141,6 +143,7 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		list(visible)
 	case path == "/repos/studio/repo7/pulls" && auth == "Bearer installation-token" && r.URL.Query().Get("state") == "all":
+		f.lists++
 		reply(f.pulls)
 	case strings.HasSuffix(path, "/reviews") && auth == "Bearer installation-token":
 		if f.reviews[path] == nil {
@@ -587,5 +590,97 @@ func TestConnectInstalledApp(t *testing.T) {
 	rec = g.browse("GET", "/v1/github/callback?code=good&state="+g.begin(t, "a", g.org), nil)
 	if rec.Code != 303 || !strings.Contains(rec.Header().Get("Location"), "/installations/new?") {
 		t.Fatalf("no account left returned %d", rec.Code)
+	}
+}
+
+func TestCatchUp(t *testing.T) {
+	g := newGitHubTeam(t)
+	g.connect(t, "a", g.org)
+	for i := 1; i <= 3; i++ {
+		g.send(t, "a", "POST", g.path+"/tasks", newTask(i, ""), 200)
+	}
+	at := func(ago time.Duration) string { return time.Now().Add(-ago).UTC().Format(time.RFC3339) }
+	pull := func(number int, title, state string, ago time.Duration) object {
+		return object{"number": number, "title": title, "html_url": fmt.Sprintf("https://github.com/studio/repo7/pull/%d", number),
+			"state": state, "updated_at": at(ago), "head": object{"ref": "work"}}
+	}
+	reviews := func(n int) string { return fmt.Sprintf("/repos/studio/repo7/pulls/%d/reviews", n) }
+	set := func(list ...object) {
+		g.github.set(func(f *fakeGitHub) {
+			f.pulls, f.reviews = list, map[string][]object{reviews(1): {}, reviews(2): {}}
+		})
+	}
+	cursor := 0.0
+	// run catches up as if the last round was long ago, and returns the changed tasks.
+	run := func() string {
+		t.Helper()
+		if _, err := g.pool.Exec(g.ctx, "UPDATE github_installation_repositories SET pulls_tried_at = now() - interval '1 hour'"); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.syncTeam.github.CatchUp(g.ctx); err != nil {
+			t.Fatal(err)
+		}
+		page := g.send(t, "b", "GET", fmt.Sprintf("%s/changes?after=%.0f", g.path, cursor), "", 200)
+		cursor = page["cursor"].(float64)
+		var out []string
+		for _, raw := range page["changes"].([]any) {
+			item := raw.(object)["task"].(object)
+			line := fmt.Sprintf("%v:", item["ticketNumber"])
+			for _, p := range item["pullRequests"].([]any) {
+				line += fmt.Sprintf("%v-%v-%v", p.(object)["number"], p.(object)["state"], p.(object)["review"])
+			}
+			out = append(out, line)
+		}
+		sort.Strings(out)
+		return strings.Join(out, " ")
+	}
+	want := func(what, wanted string) {
+		t.Helper()
+		if got := run(); got != wanted {
+			t.Fatalf("%s: got %q, want %q", what, got, wanted)
+		}
+	}
+	lists := func() (n int) {
+		g.github.set(func(f *fakeGitHub) { n = f.lists })
+		return n
+	}
+	set(pull(1, "PLAT-1 first", "open", time.Hour))
+	want("no team uses the repository", "1: 2: 3:")
+	if lists() != 0 {
+		t.Fatal("a repository no team uses was checked")
+	}
+	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
+	want("connecting", "1:1-open-none")
+
+	set(pull(1, "PLAT-2 renamed", "open", 0))
+	want("a missed rename", "1: 2:1-open-none")
+	want("nothing new", "")
+
+	// A failed round must not lose what changed before it.
+	g.github.set(func(f *fakeGitHub) {
+		f.pulls, f.reviews = []object{pull(1, "PLAT-2 renamed", "closed", 0)}, nil
+	})
+	want("reviews unavailable", "")
+	if _, err := g.pool.Exec(g.ctx, "UPDATE github_installation_repositories SET pulls_checked_at = now() - interval '1 day' WHERE repository_id = 7"); err != nil {
+		t.Fatal(err)
+	}
+	set(pull(1, "PLAT-2 renamed", "closed", 3*time.Hour))
+	if _, err := g.pool.Exec(g.ctx, "UPDATE github_pull_requests SET updated_at = now() - interval '4 hours'"); err != nil {
+		t.Fatal(err)
+	}
+	want("the next round", "2:1-closed-none")
+
+	set(pull(2, "PLAT-3 long before the last round", "open", 24*time.Hour))
+	want("an old pull request", "")
+
+	before := lists()
+	if err := g.syncTeam.github.CatchUp(g.ctx); err != nil || lists() != before {
+		t.Fatalf("a repository was checked twice in a row, %v", err)
+	}
+	// Losing access without an event removes the pull requests.
+	g.github.set(func(f *fakeGitHub) { f.gone = true })
+	want("uninstalled", "2:")
+	if got := g.shared(t, "a"); got != "" {
+		t.Fatalf("still shares %s", got)
 	}
 }

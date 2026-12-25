@@ -90,6 +90,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		MaxHeaderBytes:    32 << 10,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 	}
+	go github.KeepUp(ctx)
 	logger.Info("team API listening", "address", listener.Addr().String())
 	result := make(chan error, 1)
 	go func() { result <- server.Serve(listener) }()
