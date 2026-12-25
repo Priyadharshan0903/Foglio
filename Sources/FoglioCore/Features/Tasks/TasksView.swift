@@ -33,7 +33,7 @@ struct TasksView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            filters
+            filterChips
             if laneEdit != nil { listNameField.padding(.horizontal, 24).padding(.bottom, 12) }
             Group {
                 switch state.taskLayout {
@@ -43,6 +43,7 @@ struct TasksView: View {
                 }
             }.motion(Motion.fade, value: state.taskLayout)
         }
+        .motion(Motion.fade, value: activeFilters.map(\.label))
         .background(theme.page).tint(theme.accentDeep).environment(\.theme, theme)
         // Track completion above the status groups: a moved card gets a new
         // SwiftUI identity in its destination column (in both layouts).
@@ -78,92 +79,90 @@ struct TasksView: View {
     private var counts: [TaskStatus: Int] {
         TaskListQuery.counts(scopedTasks, list: selectedList, search: state.search)
     }
+    /// A project is a page of its own, so it is not counted or cleared here.
     private var hasFilters: Bool {
-        selectedList != nil || selectedPriority != nil || selectedType != nil || state.taskProject != nil || !state.search.isEmpty
+        selectedList != nil || selectedPriority != nil || selectedType != nil || !state.search.isEmpty
     }
     private func clearFilters() {
         selectedList = nil
         selectedPriority = nil
         selectedType = nil
-        state.taskProject = nil
         state.search = ""
         status = .all
+        sort = .manual
     }
 
     private var header: some View {
-        PageHeader {
-            if let project = state.taskProject {
-                HStack(spacing: 8) {
-                    Menu { ProjectLogoActions(name: project, store: store) } label: { ProjectMark(name: project, store: store, size: 24) }
+        let done = scopedTasks.filter(\.done).count
+        return VStack(spacing: 0) {
+            PageHeader(title: state.taskProject ?? "All tasks", subtitle: "\(scopedTasks.count - done) open · \(done) completed") {
+                if let project = state.taskProject {
+                    Menu { ProjectLogoActions(name: project, store: store) } label: { ProjectMark(name: project, store: store, size: 36) }
                         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                         .help("Project logo").accessibilityLabel("Logo for \(project)")
-                    Text(project)
                 }
-            } else {
-                Text("All tasks")
+            } actions: {
+                Button { state.createTask(in: store, lane: selectedList, priority: selectedPriority, type: selectedType) } label: {
+                    Label("New task", icon: .plus)
+                }.buttonStyle(.primaryAction)
             }
-        } controls: {
-            PageTabs(selection: $state.taskLayout, tabs: [
-                (.board, "Board", .columns, nil), (.list, "List", .list, nil),
-                (.timeline, "Timeline", .gantt, nil)
-            ]).accessibilityLabel("Task view")
-            Spacer(minLength: 0)
-            PageFilterField(state: state, placeholder: "Filter tasks")
-            Button { state.createTask(in: store, lane: selectedList, priority: selectedPriority, type: selectedType) } label: {
-                Label("New task", icon: .plus)
-            }.buttonStyle(.primaryAction).fixedSize()
+            PageToolbar {
+                PageTabs(selection: $state.taskLayout, tabs: [(.board, "Board", .columns), (.list, "List", .list), (.timeline, "Timeline", .gantt)])
+                    .accessibilityLabel("Task view")
+                Spacer(minLength: 0)
+                PageFilterField(state: state, placeholder: "Filter tasks")
+                ThemedDropdown(title: "Filter and sort", theme: theme, value: "Filter", symbol: .listFilter, outlined: true, options: filterOptions).fixedSize()
+                ThemedDropdown(title: "Manage board", theme: theme, symbol: .ellipsis, options: managementOptions)
+            }
         }
     }
 
-    private var filters: some View {
-        HStack(spacing: 10) {
-            PageTabs(selection: $status, tabs: TaskStatus.allCases.map { ($0, $0.label, nil, counts[$0, default: 0]) })
-                .accessibilityLabel("Filter tasks by status")
-            Spacer(minLength: 0)
-            if hasFilters {
-                Button("Clear filters", action: clearFilters).buttonStyle(.flat)
-                    .font(Theme.font(.label)).foregroundStyle(theme.accentDeep).fixedSize()
-            }
-            ViewThatFits(in: .horizontal) {
-                filterButtons(compact: false).fixedSize()
-                filterButtons(compact: true)
-            }
-        }
-        .padding(.horizontal, 11).frame(height: Theme.scaled(42))
-    }
-
-    private func filterButtons(compact: Bool) -> some View {
-        HStack(spacing: 2) {
-            ThemedDropdown(title: "Project", theme: theme, value: compact ? nil : state.taskProject ?? "Project",
-                           symbol: .layers, image: state.taskProject.map { ProjectMark.image($0, store: store) }, placeholder: state.taskProject == nil, options: [
-                DropdownOption("All projects", selected: state.taskProject == nil) { state.taskProject = nil }
-            ] + projects.map { value in
+    private var filterOptions: [DropdownOption] {
+        [
+            .submenu("Show", TaskStatus.allCases.map { value in
+                DropdownOption("\(value.label) (\(counts[value, default: 0]))", selected: status == value) { status = value }
+            }, symbol: .listChecks),
+            .submenu("Project", [DropdownOption("All projects", selected: state.taskProject == nil) { state.taskProject = nil }] + projects.map { value in
                 DropdownOption(value, image: ProjectMark.image(value, store: store), selected: value == state.taskProject) { state.taskProject = value }
-            }).frame(maxWidth: compact ? 32 : 145)
-            ThemedDropdown(title: "Type", theme: theme, value: compact ? nil : selectedType?.label ?? "Type",
-                           symbol: .shapes, image: selectedType?.image, placeholder: selectedType == nil, options: [
-                DropdownOption("Any type", selected: selectedType == nil) { selectedType = nil }
-            ] + TaskType.allCases.map { type in
+            }, symbol: .layers),
+            .submenu("Type", [DropdownOption("Any type", selected: selectedType == nil) { selectedType = nil }] + TaskType.allCases.map { type in
                 DropdownOption(type.label, image: type.image, selected: type == selectedType) { selectedType = type }
-            })
-            ThemedDropdown(title: "Priority", theme: theme, value: compact ? nil : selectedPriority?.label ?? "Priority",
-                           symbol: selectedPriority?.symbol ?? .chart, placeholder: selectedPriority == nil, options: [
-                DropdownOption("Any priority", selected: selectedPriority == nil) { selectedPriority = nil }
-            ] + TaskPriority.allCases.map { priority in
+            }, symbol: .shapes),
+            .submenu("Priority", [DropdownOption("Any priority", selected: selectedPriority == nil) { selectedPriority = nil }] + TaskPriority.allCases.map { priority in
                 DropdownOption(priority.label, priority.symbol, selected: priority == selectedPriority) { selectedPriority = priority }
-            })
-            ThemedDropdown(title: "List", theme: theme, value: compact ? nil : selectedList?.label ?? "All lists",
-                           symbol: .list, placeholder: selectedList == nil,
-                           options: [DropdownOption("All lists", selected: selectedList == nil) { selectedList = nil }] +
-                store.lanes.map { lane in
-                    DropdownOption(lane.label, selected: selectedList == lane) { selectedList = lane }
-                }).frame(maxWidth: compact ? 32 : 145)
-            Divider().overlay(theme.line).frame(height: 16).padding(.horizontal, 6)
-            ThemedDropdown(title: "Sort tasks", theme: theme, symbol: .arrowUpDown,
-                           placeholder: sort == .manual, options: TaskSort.allCases.map { order in
+            }, symbol: .chart),
+            .submenu("List", [DropdownOption("All lists", selected: selectedList == nil) { selectedList = nil }] + store.lanes.map { lane in
+                DropdownOption(lane.label, selected: selectedList == lane) { selectedList = lane }
+            }, symbol: .list),
+            .divider,
+            .submenu("Sort by", TaskSort.allCases.map { order in
                 DropdownOption(order.label, selected: sort == order) { sort = order }
-            }).accessibilityValue(sort.label)
-            ThemedDropdown(title: "Manage board", theme: theme, symbol: .ellipsis, options: managementOptions)
+            }, symbol: .arrowUpDown)
+        ]
+    }
+
+    /// Everything that hides or reorders tasks, so none of it is only in a menu.
+    /// The project is already the page's title.
+    private var activeFilters: [(label: String, clear: () -> Void)] {
+        var filters: [(String, () -> Void)] = []
+        if status != .all { filters.append((status.label, { status = .all })) }
+        if let selectedType { filters.append((selectedType.label, { self.selectedType = nil })) }
+        if let selectedPriority { filters.append((selectedPriority.label, { self.selectedPriority = nil })) }
+        if let selectedList { filters.append((selectedList.label, { self.selectedList = nil })) }
+        if sort != .manual { filters.append(("Sorted by \(sort.label.lowercased())", { sort = .manual })) }
+        return filters
+    }
+
+    @ViewBuilder private var filterChips: some View {
+        let filters = activeFilters
+        if !filters.isEmpty {
+            FlowLayout(spacing: 6) {
+                ForEach(filters, id: \.label) { filter in FilterChip(label: filter.label, clear: filter.clear) }
+                Button("Clear all") { clearFilters() }.buttonStyle(.flat)
+                    .font(Theme.font(.label, .medium)).foregroundStyle(theme.accentDeep).frame(height: FilterChip.height).padding(.horizontal, 4)
+            }
+            .padding(.horizontal, Theme.Size.gutter).padding(.top, 12)
+            .transition(.opacity)
         }
     }
 
@@ -495,3 +494,21 @@ struct TasksView: View {
 }
 
 private struct LaneEdit { var lane: Lane?; var text: String }
+
+/// One active filter, which its button removes.
+private struct FilterChip: View {
+    static var height: CGFloat { Theme.scaled(24) }
+    let label: String
+    let clear: () -> Void
+    @Environment(\.theme) private var theme
+    var body: some View {
+        Button(action: clear) {
+            HStack(spacing: 5) {
+                Text(label).font(Theme.font(.label, .medium)).lineLimit(1)
+                GlyphIcon(.x, .small)
+            }
+            .foregroundStyle(theme.accentDeep).padding(.leading, 9).padding(.trailing, 7).frame(height: Self.height)
+            .background(theme.accentSoft, in: Capsule()).contentShape(Capsule())
+        }.buttonStyle(.flat).help("Remove this filter").accessibilityLabel("Remove filter: \(label)")
+    }
+}

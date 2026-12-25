@@ -159,7 +159,7 @@ Read an item before editing and pass its current `revision`. Stale edits return 
 
 Lift a task card to drag a full-size preview with a shadow. A theme-colored placeholder reserves its destination while nearby cards move to make room; the lane highlight and insertion line show where it will land. Hold the card near a lane's top or bottom to scroll through a longer column, or near the board's left or right edge to reach other lanes. Scrolling speeds up toward the edge and stops when you move away or end the drag. Dropping saves the move; cancelling restores the original layout without changing stored order.
 
-Ordering survives restarts and archive export/import; new tasks appear first. Board and list share **Manual order**. Choosing a date/priority sort is still available; dragging or using **Move up / Move down** switches back to Manual order. Filtered views move only the chosen task and preserve the other tasks' relative order.
+Ordering survives restarts and archive export/import; new tasks appear first. Board and list share **Manual order**. **Filter**, next to the views, narrows tasks by status, project, type, priority or list and sorts them; active filters appear under the tabs, where a click removes one. Choosing a date/priority sort is still available; dragging or using **Move up / Move down** switches back to Manual order. Filtered views move only the chosen task and preserve the other tasks' relative order.
 
 The timeline shows each task from the day it was created to its due date, grouped by project. Open work that is long overdue stays at the left edge, and tasks without a due date are counted below the chart.
 

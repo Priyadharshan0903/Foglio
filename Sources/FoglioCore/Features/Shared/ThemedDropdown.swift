@@ -23,8 +23,8 @@ struct DropdownOption {
         option.isDivider = true
         return option
     }
-    static func submenu(_ title: String, _ children: [DropdownOption]) -> DropdownOption {
-        var option = DropdownOption(title) {}
+    static func submenu(_ title: String, _ children: [DropdownOption], symbol: Glyph? = nil) -> DropdownOption {
+        var option = DropdownOption(title, symbol) {}
         option.children = children
         return option
     }
@@ -60,6 +60,8 @@ struct ThemedDropdown: View {
     var symbol: Glyph?
     var image: NSImage?
     var field = false
+    /// A bordered button like the page's other actions.
+    var outlined = false
     var placeholder = false
     var search: String?
     var add: ((String) -> Void)?
@@ -80,16 +82,15 @@ struct ThemedDropdown: View {
                     Text(value).font(Theme.font(.label, .medium)).lineLimit(1)
                         .truncationMode(.tail)
                     if field { Spacer(minLength: 0) }
-                    GlyphIcon(.chevronDown, .small)
-                        .foregroundStyle(theme.muted)
+                    if !outlined { GlyphIcon(.chevronDown, .small).foregroundStyle(theme.muted) }
                 }
             }
             .foregroundStyle(placeholder ? theme.muted : theme.text)
-            .padding(.horizontal, 8).frame(height: field ? Theme.Size.row : Theme.Size.control)
+            .padding(.horizontal, outlined ? 11 : 8).frame(height: field ? Theme.Size.row : Theme.Size.control)
             .frame(maxWidth: field ? .infinity : nil, alignment: .leading)
             .background(presented ? theme.accentSoft : field && !quiet ? theme.field : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
             .hoverHighlight(theme, cornerRadius: Theme.Radius.control, active: !presented)
-            .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).stroke(focused || presented ? theme.accentDeep : .clear) }
+            .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(focused || presented ? theme.accentDeep : outlined ? theme.line : .clear) }
         }.buttonStyle(.flat).focused($focused).focusEffectDisabled()
             .accessibilityLabel(title).accessibilityValue(value ?? "")
             .help(value.map { title + " · " + $0 } ?? title)

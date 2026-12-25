@@ -27,7 +27,11 @@ extension Theme {
         static var control: CGFloat { scaled(30 * Appearance.current.spacing) }
         static var row: CGFloat { scaled(34 * Appearance.current.spacing) }
         static var listRow: CGFloat { scaled(40 * Appearance.current.spacing) }
+        /// The title of a page and the line below it.
+        static var header: CGFloat { scaled(68 * Appearance.current.spacing) }
         static var bar: CGFloat { scaled(48 * Appearance.current.spacing) }
+        /// The space at the left of a page.
+        static var gutter: CGFloat { spaced(20) }
     }
 
     /// Corners. They keep their proportions when the setting changes.
