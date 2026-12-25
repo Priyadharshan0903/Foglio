@@ -120,6 +120,9 @@ enum Exporter {
             for kind in TaskLinkKind.allCases where kind != .blockedBy && !links[kind].isEmpty {
                 fields.append("\(kind.label): " + links[kind].map(reference).sorted().joined(separator: ", "))
             }
+            if let files = task.attachments, !files.isEmpty {
+                fields.append("Attachments: " + files.map { "[\(InlineMarkdown.escape($0.name))](\($0.path))" }.joined(separator: ", "))
+            }
             return fields.map { "  - " + $0 }
         }
 

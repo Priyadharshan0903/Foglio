@@ -269,6 +269,15 @@ enum PageFixture {
         var blocked = store.tasks.first { $0.id == launch.id }!
         blocked.blockedBy = [store.tasks.first { $0.label.hasPrefix("Approve") }!.id]
         blocked.relatedTo = [store.tasks.first { $0.label.hasPrefix("Order") }!.id]
+        let files = FileManager.default.temporaryDirectory.appendingPathComponent("foglio-samples-\(UUID())", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: files) }
+        try! FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
+        let photo = NSImage(size: NSSize(width: 160, height: 160), flipped: false) { rect in
+            NSGradient(starting: .systemOrange, ending: .systemPink)!.draw(in: rect, angle: 60); return true
+        }
+        try! photo.tiffRepresentation!.write(to: files.appendingPathComponent("Spring cover.tiff"))
+        try! Data("Product,Price\nPrint,24\n".utf8).write(to: files.appendingPathComponent("Final prices.csv"))
+        blocked.attachments = try! store.copyAttachments(["Spring cover.tiff", "Final prices.csv"].map { files.appendingPathComponent($0) })
         store.update(blocked)
         let studio = store.addFolder(named: "Studio")!
         for (title, body, folder, pin) in [

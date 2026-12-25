@@ -28,6 +28,10 @@ struct TaskDetailEditor: View {
     @State private var parentID: UUID?
     @State private var links: TaskLinks
     @State private var linking = false
+    @State private var attachments: [TaskAttachment]
+    /// Copied into the library by this draft, whether or not it still uses them.
+    @State private var addedFiles: [TaskAttachment] = []
+    @State private var dropping = false
     /// The links from when the editor opened. Kept in state, because `init` runs
     /// again on redraw and would mistake a link added since for one removed here.
     @State private var originalLinks: TaskLinks
@@ -66,6 +70,7 @@ struct TaskDetailEditor: View {
         let startLinks = TaskLinks(of: task, among: store.tasks)
         _originalLinks = State(initialValue: startLinks)
         _links = State(initialValue: startLinks)
+        _attachments = State(initialValue: task.attachments ?? [])
     }
     private var labelValues: [String] {
         var seen = Set<String>()
@@ -106,7 +111,7 @@ struct TaskDetailEditor: View {
             || kind != task.kind || priority != task.taskPriority || project != (task.project ?? "") || assignee != (task.assignee ?? "")
             || labelValues != (task.labels ?? []) || hasDueDate != (task.dueDate != nil)
             || (hasDueDate && dueDate != task.dueDate) || estimate != (task.estimate ?? 0) || parentID != task.parentID || links != originalLinks
-            || !newItemTitle.isEmpty || titleChanged
+            || attachments != (task.attachments ?? []) || !newItemTitle.isEmpty || titleChanged
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -124,7 +129,12 @@ struct TaskDetailEditor: View {
         .onChange(of: closeRequests) { _, _ in if !confirmingClose && !datePickerPresented { requestClose() } }
         .onChange(of: hasChanges, initial: true) { _, changed in onDraftChange(changed) }
         .onAppear { store.editingTaskIds.insert(task.id) }
-        .onDisappear { store.editingTaskIds.remove(task.id) }
+        .onDisappear {
+            store.editingTaskIds.remove(task.id)
+            // A deleted task can still be brought back, so its own files stay.
+            let saved = store.tasks.contains { $0.id == task.id }
+            store.removeUnusedAttachments(addedFiles + (saved ? task.attachments ?? [] : []))
+        }
         .onExitCommand(perform: requestClose).task {
             if isNew { nameFocused = true } else { cardFocused = true }
         }
@@ -201,6 +211,12 @@ struct TaskDetailEditor: View {
                                    placeholder: "Add a description…", accessibilityName: "Task description", inset: margin)
                         .frame(minHeight: Theme.scaled(260), maxHeight: .infinity)
                     subItems(wide: geometry.size.width >= Theme.scaled(660))
+                    if !attachments.isEmpty {
+                        section {
+                            TaskAttachmentList(attachments: attachments, store: store, onAdd: chooseFiles,
+                                               onRemove: { file in Motion.perform { attachments.removeAll { $0 == file } } }, onError: { saveError = $0 })
+                        }
+                    }
                     if linking || !links.isEmpty {
                         section {
                             LinkedItems(taskID: task.id, store: store, links: $links, adding: $linking, onOpen: { leave(for: $0) }, onError: { saveError = $0 })
@@ -208,6 +224,14 @@ struct TaskDetailEditor: View {
                     }
                 }.frame(minHeight: geometry.size.height, alignment: .top)
             }
+            // Files dropped on the description itself are placed in its text.
+            .dropDestination(for: URL.self) { files, _ in
+                let files = files.filter(\.isFileURL)
+                guard !files.isEmpty else { return false }
+                attach(files)
+                return true
+            } isTargeted: { dropping = $0 }
+            .overlay { if dropping { Rectangle().strokeBorder(theme.accent, lineWidth: 2).allowsHitTesting(false) } }
         }
     }
 
@@ -328,12 +352,26 @@ struct TaskDetailEditor: View {
     /// Shortcuts to the sections below, which stay hidden until they are used.
     private var actions: some View {
         HStack(spacing: 8) {
+            action("Attach", .paperclip, perform: chooseFiles)
             if takesSubItems { action("Add sub-item", .listChecks) { newItemFocused = true } }
             action("Link item", .link) { Motion.perform { linking = true } }
         }
     }
     private func action(_ title: String, _ symbol: Glyph, perform: @escaping () -> Void) -> some View {
         Button(action: perform) { Label(title, icon: symbol) }.buttonStyle(.secondaryAction)
+    }
+    private func chooseFiles() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false; panel.allowsMultipleSelection = true
+        panel.message = "Add files to this item."; panel.prompt = "Attach"
+        panel.present { attach(panel.urls) }
+    }
+    private func attach(_ files: [URL]) {
+        do {
+            let copies = try store.copyAttachments(files)
+            addedFiles += copies; saveError = nil
+            Motion.perform { attachments += copies }
+        } catch { saveError = error.localizedDescription }
     }
     private func section<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         content().frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, margin).padding(.vertical, 16)
@@ -443,6 +481,7 @@ struct TaskDetailEditor: View {
         updated.labels = labelValues; updated.dueDate = hasDueDate ? dueDate : nil
         updated.estimate = estimate == 0 ? nil : estimate
         if kind.isSubItem || kind != task.kind { updated.parentID = kind.isSubItem ? parentID : nil }
+        updated.attachments = attachments.isEmpty ? nil : attachments
         var linked: [TaskItem] = []
         do {
             if kind != task.kind || parentID != task.parentID { try TaskRelations.validateParent(of: updated, among: store.tasks) }

@@ -350,6 +350,7 @@ final class AgentService {
          "parent_id": task.parentID.map { .string($0.uuidString) } ?? .null,
          "blocked_by": .array((task.blockedBy ?? []).map { .string($0.uuidString) }), "blocks": ids(.blocks),
          "related_to": ids(.relatesTo), "duplicate_of": ids(.duplicates), "duplicated_by": ids(.duplicatedBy),
+         "attachments": .array((task.attachments ?? []).map { ["name": .string($0.name), "path": .string($0.path)] }),
          "subtask_ids": .array(store.tasks.filter { $0.parentID == task.id }.map { .string($0.id.uuidString) }),
          "is_blocked": .bool(store.tasks.contains { (task.blockedBy ?? []).contains($0.id) && !$0.done }),
          "created_at": .string(AgentRevision.date(task.createdAt)), "completed_at": task.completedAt.map { .string(AgentRevision.date($0)) } ?? .null,
