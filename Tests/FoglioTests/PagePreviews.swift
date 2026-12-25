@@ -60,6 +60,7 @@ func renderPagePreviewsIfRequested() {
     page("notes", .notes)
     page("board", .tasks) { state.taskLayout = .board }
     page("list", .tasks) { state.taskLayout = .list }
+    page("timeline", .tasks) { state.taskLayout = .timeline }
     page("calendar", .calendar)
     page("settings", .settings)
 }

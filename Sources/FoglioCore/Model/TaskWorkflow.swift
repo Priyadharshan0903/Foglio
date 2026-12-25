@@ -21,7 +21,7 @@ enum TaskWorkflow: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-enum TaskLayout: String { case board, list }
+enum TaskLayout: String { case board, list, timeline }
 
 extension TaskItem {
     /// Old files had only `done`. A missing workflow becomes To do or Done.

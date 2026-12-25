@@ -31,7 +31,11 @@ struct TasksView: View {
             filters
             if laneEdit != nil { listNameField.padding(.horizontal, 24).padding(.bottom, 12) }
             Group {
-                if state.taskLayout == .board { board.transition(.opacity) } else { list.transition(.opacity) }
+                switch state.taskLayout {
+                case .board: board.transition(.opacity)
+                case .list: list.transition(.opacity)
+                case .timeline: TaskTimeline(tasks: visible, state: state, store: store, onOpen: state.openTask).transition(.opacity)
+                }
             }.motion(Motion.fade, value: state.taskLayout)
         }
         .background(theme.page).tint(theme.accentDeep).environment(\.theme, theme)
@@ -85,7 +89,8 @@ struct TasksView: View {
             }
         } controls: {
             PageTabs(selection: $state.taskLayout, tabs: [
-                (.board, "Board", "rectangle.split.3x1", nil), (.list, "List", "list.bullet", nil)
+                (.board, "Board", "rectangle.split.3x1", nil), (.list, "List", "list.bullet", nil),
+                (.timeline, "Timeline", "chart.bar.xaxis", nil)
             ]).accessibilityLabel("Task view")
             Spacer(minLength: 0)
             PageFilterField(state: state, placeholder: "Filter tasks")

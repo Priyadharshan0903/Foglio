@@ -2,7 +2,7 @@
 
 A native Mac workspace for notes, tasks, and your calendar—with a local MCP connector for your agents.
 
-Write in a familiar editor, organize tasks on a board or list, and turn meetings into notes and follow-ups. Choose from fourteen themes; your notes stay in Markdown and your task data stays on your Mac.
+Write in a familiar editor, organize tasks on a board, list or timeline, and turn meetings into notes and follow-ups. Choose from fourteen themes; your notes stay in Markdown and your task data stays on your Mac.
 
 ![Foglio task board in Ember, showing ticket IDs, custom statuses, priorities, and project details](docs/images/tasks-board.png)
 
@@ -19,7 +19,7 @@ Write in a familiar editor, organize tasks on a board or list, and turn meetings
 </table>
 
 - **Notes:** rich text, headings, numbered and unordered lists, circular checklists, quotes, code, tables, links, and attachments. Markdown files remain readable outside Foglio.
-- **Tasks:** board and list views, drag between or within status columns with saved manual ordering, custom statuses, stable `FOG-42` ticket IDs, priorities, projects, assignees, labels, due dates, estimates, subtasks, and blocking relationships.
+- **Tasks:** board, list and timeline views, drag between or within status columns with saved manual ordering, custom statuses, stable `FOG-42` ticket IDs, priorities, projects, assignees, labels, due dates, estimates, subtasks, and blocking relationships.
 - **Calendar:** read from macOS Calendar, a calendar URL, or an `.ics` file. Create a meeting note or a follow-up task without leaving the workspace.
 - **Make it yours:** fourteen palettes, a themed date picker, quick capture, a customizable global New Note shortcut, and focused Settings pages.
 - **Take your work with you:** export readable Markdown and a restorable archive with attachments. Import asks before replacing your library.
@@ -154,6 +154,8 @@ Read an item before editing and pass its current `revision`. Stale edits return 
 Lift a task card to drag a full-size preview with a shadow. A theme-colored placeholder reserves its destination while nearby cards move to make room; the lane highlight and insertion line show where it will land. Hold the card near a lane's top or bottom to scroll through a longer column, or near the board's left or right edge to reach other lanes. Scrolling speeds up toward the edge and stops when you move away or end the drag. Dropping saves the move; cancelling restores the original layout without changing stored order.
 
 Ordering survives restarts and archive export/import; new tasks appear first. Board and list share **Manual order**. Choosing a date/priority sort is still available; dragging or using **Move up / Move down** switches back to Manual order. Filtered views move only the chosen task and preserve the other tasks' relative order.
+
+The timeline shows each task from the day it was created to its due date, grouped by project. Open work that is long overdue stays at the left edge, and tasks without a due date are counted below the chart.
 
 Completed task titles stay struck through in board and list views. Moving a task to Done (including custom Done-category statuses) draws the strike from left to right; reopening removes it. Reduce Motion shows the completed style immediately. The same feedback applies when an agent completes a task through the existing connector tools.
 
