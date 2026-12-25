@@ -34,23 +34,23 @@ struct NotesView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if state.showingDeletedNotes { DeletedNotesHeader(state: state, store: store) } else { header }
-            HStack(spacing: 0) {
-                if showsFolders {
-                    NoteFolders(state: state, store: store).frame(width: Theme.scaled(190))
-                        .transition(.move(edge: .leading).combined(with: .opacity))
-                    Divider().overlay(theme.line)
-                }
-                if state.showingDeletedNotes { DeletedNotes(state: state, store: store) }
-                else if visibleNotes.isEmpty { emptyPage } else {
-                    NoteList(state: state, notes: visibleNotes, activeID: activeNote?.id, folders: store.folders,
-                             onMove: { store.move(noteIds: $0, to: $1) }, onDelete: { pendingDeletion = $0 })
-                        .frame(width: Theme.scaled(264))
-                    Divider().overlay(theme.line)
-                    editorPane
-                }
+        HStack(spacing: 0) {
+            if showsFolders {
+                NoteFolders(state: state, store: store).frame(width: Theme.scaled(190))
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+                ColumnLine()
             }
+            if state.showingDeletedNotes { DeletedNotes(state: state, store: store) }
+            else if visibleNotes.isEmpty { emptyPage } else {
+                NoteList(state: state, notes: visibleNotes, activeID: activeNote?.id, folders: store.folders,
+                         onMove: { store.move(noteIds: $0, to: $1) }, onDelete: { pendingDeletion = $0 })
+                    .frame(width: Theme.scaled(264))
+                ColumnLine()
+                editorPane
+            }
+        }
+        .pageBar(theme) {
+            if state.showingDeletedNotes { DeletedNotesHeader(state: state, store: store) } else { header }
         }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
         .background(theme.page).environment(\.theme, theme)

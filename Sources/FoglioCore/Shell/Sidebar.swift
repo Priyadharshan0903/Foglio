@@ -71,8 +71,14 @@ struct Sidebar: View {
         .environment(\.theme, theme)
         .padding(.horizontal, 10).padding(.bottom, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        // Tints the system's glass with the palette, or replaces older materials.
-        .background { theme.chrome.opacity(Glass.available && theme.sidebar == nil ? 0.88 : 1).ignoresSafeArea() }
+        // A sidebar color chosen in Settings is shown as it is.
+        .background {
+            let glass = Glass.available && theme.sidebar == nil
+            ZStack {
+                if glass { DesktopBlur() }
+                theme.chrome.opacity(glass ? Glass.Film.sidebar.opacity : 1)
+            }.ignoresSafeArea().accessibilityHidden(true)
+        }
         .motion(value: state.section).motion(value: state.taskProject)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
             // Widths outside the range are the sidebar sliding in or out.
@@ -114,7 +120,7 @@ struct Sidebar: View {
 private struct SidebarSelection: View {
     let theme: Theme
     var body: some View {
-        RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(theme.accentSoft)
+        Color.clear.glassControl(theme.accentSoft, line: .clear, film: .reading, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
             .overlay(alignment: .leading) {
                 UnevenRoundedRectangle(bottomTrailingRadius: 2, topTrailingRadius: 2).fill(theme.accentDeep)
                     .frame(width: 3).padding(.vertical, 8).offset(x: -10)

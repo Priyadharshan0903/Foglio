@@ -48,10 +48,7 @@ struct RichTextEditor: View {
                     && ![.codeBlock, .literal].contains(controller.selectedStyle) {
                     GeometryReader { geometry in
                         InlineFormatBar(controller: controller, theme: theme)
-                            .padding(5).background(theme.raised).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
-                            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(theme.line, lineWidth: 1))
-                            .shadow(theme.shadowFloat)
-                            .fixedSize()
+                            .padding(5).fixedSize().glassPanel(theme, cornerRadius: Theme.Radius.card)
                             .offset(x: max(8, min(controller.selectionPoint.x - 105, geometry.size.width - 218)),
                                     y: max(4, min(controller.selectionPoint.y - 40, geometry.size.height - 38)))
                     }

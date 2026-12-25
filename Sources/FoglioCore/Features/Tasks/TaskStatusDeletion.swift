@@ -43,7 +43,7 @@ struct TaskStatusDeletion: View {
             }
         }
         .padding(24).frame(width: Theme.scaled(400)).foregroundStyle(theme.text).environment(\.theme, theme)
-        .background(theme.bg).tint(theme.accentDeep).preferredColorScheme(theme.isDark ? .dark : .light)
+        .sheetSurface(theme)
     }
 
     private func effect(of destination: TaskBoardStatus) -> String? {

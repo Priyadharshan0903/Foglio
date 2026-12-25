@@ -30,17 +30,20 @@ struct TasksView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            filterChips
-            if laneEdit != nil { listNameField.padding(.horizontal, 24).padding(.bottom, 12) }
-            Group {
-                switch state.taskLayout {
-                case .board: board.transition(.opacity)
-                case .list: list.transition(.opacity)
-                case .timeline: TaskTimeline(tasks: visible, state: state, store: store, onOpen: { state.openTask($0) }).transition(.opacity)
-                }
-            }.motion(Motion.fade, value: state.taskLayout)
+        Group {
+            switch state.taskLayout {
+            case .board: board.transition(.opacity)
+            case .list: list.transition(.opacity)
+            case .timeline: TaskTimeline(tasks: visible, state: state, store: store, onOpen: { state.openTask($0) }).transition(.opacity)
+            }
+        }
+        .motion(Motion.fade, value: state.taskLayout)
+        .pageBar(theme) {
+            VStack(alignment: .leading, spacing: 0) {
+                header
+                filterChips
+                if laneEdit != nil { listNameField.padding(.horizontal, Theme.Size.gutter).padding(.top, 12) }
+            }.padding(.bottom, 12)
         }
         .motion(Motion.fade, value: activeFilters.map(\.label))
         .background(theme.page).tint(theme.accentDeep).environment(\.theme, theme)
@@ -227,7 +230,7 @@ struct TasksView: View {
                         }
                     }
                     if visible.isEmpty { emptyList }
-                }.padding(.horizontal, Theme.Size.gutter).padding(.vertical, 16)
+                }.padding(.horizontal, Theme.Size.gutter).padding(.bottom, 16)
             }
         }
     }

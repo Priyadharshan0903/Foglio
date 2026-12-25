@@ -80,7 +80,7 @@ struct TaskStatusManager: View {
         }
         .padding(24).frame(width: 600, height: 620).foregroundStyle(theme.text)
         .sheet(item: $deleting, onDismiss: stopRenamingDeleted) { TaskStatusDeletion(status: $0, store: store, theme: theme) }
-        .background(theme.bg).tint(theme.accentDeep).preferredColorScheme(theme.isDark ? .dark : .light)
+        .sheetSurface(theme)
     }
     private func save() {
         error = store.failure {

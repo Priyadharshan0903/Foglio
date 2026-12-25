@@ -16,17 +16,16 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            PageHeader(pane.title, subtitle: pane.subtitle) {}.overlay(alignment: .bottom) { PageLine() }
-            HStack(alignment: .top, spacing: 0) {
-                navigation
-                Divider().overlay(theme.line)
-                ScrollView {
-                    page.frame(maxWidth: Theme.scaled(720)).frame(maxWidth: .infinity)
-                        .padding(.horizontal, Theme.Size.gutter).padding(.vertical, 24)
-                }.id(pane).frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }.background(theme.page).tint(theme.accentDeep).environment(\.theme, theme)
+        HStack(alignment: .top, spacing: 0) {
+            navigation
+            ColumnLine()
+            ScrollView {
+                page.frame(maxWidth: Theme.scaled(720)).frame(maxWidth: .infinity)
+                    .padding(.horizontal, Theme.Size.gutter).padding(.vertical, 24)
+            }.id(pane).frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .pageBar(theme) { PageHeader(pane.title, subtitle: pane.subtitle) {}.overlay(alignment: .bottom) { PageLine() } }
+        .background(theme.page).tint(theme.accentDeep).environment(\.theme, theme)
             .preferredColorScheme(theme.isDark ? .dark : .light)
             #if FOGLIO_DEV
             .onChange(of: workspaces?.settingsRequest) { _, _ in pane = .organizations }

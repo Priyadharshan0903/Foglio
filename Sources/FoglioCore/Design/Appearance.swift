@@ -74,6 +74,8 @@ struct Appearance: Codable, Equatable {
     /// The wash of the status color behind each board lane.
     var laneTint = 0.1
     var transparency = true
+    /// How clearly the page shows through glass, from frosted to clear.
+    var glassClarity = 0.5
     var shadows = true
     var animations = true
 
@@ -85,6 +87,7 @@ struct Appearance: Codable, Equatable {
     static let spacings = 0.85...1.25
     static let lineStrengths = 0.0...3.0
     static let laneTints = 0.0...0.2
+    static let glassClarities = 0.0...1.0
 
     init() {}
 
@@ -110,6 +113,7 @@ struct Appearance: Codable, Equatable {
         lineStrength = number(.lineStrength, Self.lineStrengths, lineStrength)
         laneTint = number(.laneTint, Self.laneTints, laneTint)
         transparency = value(.transparency, transparency)
+        glassClarity = number(.glassClarity, Self.glassClarities, glassClarity)
         shadows = value(.shadows, shadows)
         animations = value(.animations, animations)
     }
