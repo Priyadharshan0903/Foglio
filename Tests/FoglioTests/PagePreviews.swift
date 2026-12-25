@@ -89,6 +89,32 @@ func renderPagePreviewsIfRequested() {
     page("list", .tasks) { state.taskLayout = .list }
     page("timeline", .tasks) { state.taskLayout = .timeline }
     page("calendar", .calendar)
+    if environment["FOGLIO_PAGE_PREVIEW_LIVE"] != nil && only == "menus" {
+        for mode in [ThemeMode.light, .midnight] {
+            let theme = mode.theme
+            for kind in ["menu", "search", "date"] {
+                let reference = MenuAnchor.Reference()
+                let options = TaskPriority.allCases.map { DropdownOption($0.label, $0.symbol, selected: $0 == .high, enabled: $0 != .none) {} }
+                let control = Text(kind).frame(width: 150, height: 32).background(theme.field).background(MenuAnchor(reference: reference))
+                    .dropdown(isPresented: .constant(kind != "menu")) {
+                        if kind == "date" { ThemedDateCalendar(selection: .constant(Clock.now()), theme: theme, onClose: {}) } else {
+                            DropdownPanel(title: "Labels", theme: theme, search: "Find or add labels", multiple: true, options: options, close: {})
+                        }
+                    }
+                let window = ActiveWindow(contentRect: NSRect(x: 200, y: 300, width: 420, height: 460), styleMask: [.borderless], backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                window.contentView = NSHostingView(rootView: VStack { control; Spacer() }.foregroundStyle(theme.text).padding(50)
+                    .frame(width: 420, height: 460, alignment: .topLeading).background(theme.page).environment(\.theme, theme))
+                let menu = kind == "menu" ? NativeMenu.make(options, theme: theme) : nil
+                window.contentView?.layoutSubtreeIfNeeded()
+                if let image = floatingImage(of: window, menu: menu.flatMap { menu in reference.view.map { (menu, $0) } }) {
+                    try! NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!
+                        .write(to: output.appendingPathComponent("menus-\(kind)-\(mode.rawValue).png"))
+                }
+                window.close()
+            }
+        }
+    }
     page("settings", .settings)
 }
 
@@ -107,16 +133,47 @@ private final class ActiveWindow: NSWindow {
 /// `cacheDisplay`. This shows the window briefly and reads back its own image.
 @MainActor
 private func liveImage(of window: NSWindow) -> CGImage? {
-    typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
-    guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
+    showLive(window)
+    return capture([window.windowNumber])
+}
+
+/// Only the given windows of this process, front to back.
+private func capture(_ windows: [Int]) -> CGImage? {
+    typealias Capture = @convention(c) (CGRect, CFArray, UInt32) -> Unmanaged<CGImage>?
+    guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImageFromArray") else { return nil }
+    var ids = windows.map { UnsafeRawPointer(bitPattern: $0) }
+    let ignoreFrame: UInt32 = 1
+    return unsafeBitCast(symbol, to: Capture.self)(.null, CFArrayCreate(nil, &ids, ids.count, nil), ignoreFrame)?.takeRetainedValue()
+}
+
+/// A control with its menu or panel open, both read back together.
+@MainActor
+private func floatingImage(of window: NSWindow, menu: (NSMenu, NSView)?) -> CGImage? {
+    showLive(window)
+    guard let (menu, view) = menu else {
+        return capture((window.childWindows ?? []).map(\.windowNumber) + [window.windowNumber])
+    }
+    var image: CGImage?
+    let before = Set(NSApp.windows.map(\.windowNumber))
+    let timer = Timer(timeInterval: 0.6, repeats: false) { _ in
+        MainActor.assumeIsolated {
+            image = capture(NSApp.windows.filter { $0.isVisible && !before.contains($0.windowNumber) }.map(\.windowNumber) + [window.windowNumber])
+            menu.cancelTrackingWithoutAnimation()
+        }
+    }
+    RunLoop.main.add(timer, forMode: .common)
+    NativeMenu.open(menu, below: view)
+    return image
+}
+
+@MainActor
+private func showLive(_ window: NSWindow) {
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
     window.titlebarAppearsTransparent = true; window.titleVisibility = .hidden
     window.orderFrontRegardless(); window.makeFirstResponder(nil)
     NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
     NotificationCenter.default.post(name: NSWindow.didBecomeMainNotification, object: window)
     RunLoop.main.run(until: Date().addingTimeInterval(0.7))
-    let onlyThisWindow: UInt32 = 1 << 3, ignoreFrame: UInt32 = 1
-    return unsafeBitCast(symbol, to: Capture.self)(.null, onlyThisWindow, UInt32(window.windowNumber), ignoreFrame)?.takeRetainedValue()
 }
 
 @MainActor

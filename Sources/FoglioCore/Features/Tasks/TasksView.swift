@@ -120,8 +120,7 @@ struct TasksView: View {
     private func filterButtons(compact: Bool) -> some View {
         HStack(spacing: 2) {
             ThemedDropdown(title: "Project", theme: theme, value: compact ? nil : state.taskProject ?? "Project",
-                           symbol: .layers, placeholder: state.taskProject == nil,
-                           search: projects.count > 7 ? "Find project" : nil, options: [
+                           symbol: .layers, placeholder: state.taskProject == nil, options: [
                 DropdownOption("All projects", selected: state.taskProject == nil) { state.taskProject = nil }
             ] + projects.map { value in
                 DropdownOption(value, selected: value == state.taskProject) { state.taskProject = value }
@@ -133,7 +132,7 @@ struct TasksView: View {
                 DropdownOption(priority.label, priority.symbol, selected: priority == selectedPriority) { selectedPriority = priority }
             })
             ThemedDropdown(title: "List", theme: theme, value: compact ? nil : selectedList?.label ?? "All lists",
-                           symbol: .list, placeholder: selectedList == nil, search: store.lanes.count > 7 ? "Find list" : nil,
+                           symbol: .list, placeholder: selectedList == nil,
                            options: [DropdownOption("All lists", selected: selectedList == nil) { selectedList = nil }] +
                 store.lanes.map { lane in
                     DropdownOption(lane.label, selected: selectedList == lane) { selectedList = lane }

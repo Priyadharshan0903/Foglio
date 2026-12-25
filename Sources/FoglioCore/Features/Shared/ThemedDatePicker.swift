@@ -33,7 +33,7 @@ struct DatePickerCalendar {
     }
 }
 
-/// Explicit palette tokens style both the field and every part of its popover.
+/// Explicit palette tokens style both the field and every part of its calendar.
 struct ThemedDatePicker: View {
     @Binding var selection: Date?
     @Binding var isPresented: Bool
@@ -59,7 +59,7 @@ struct ThemedDatePicker: View {
         }.buttonStyle(.flat).modifier(DatePickerFocus(theme: theme)).accessibilityLabel("Due date")
             .accessibilityValue(selection.map { dates.string($0, template: "yMMMMd") } ?? "Not set")
             .help("Choose a due date")
-            .popover(isPresented: $isPresented, arrowEdge: .leading) {
+            .dropdown(isPresented: $isPresented) {
                 ThemedDateCalendar(selection: $selection, theme: theme, onClose: { isPresented = false })
             }
     }
@@ -112,7 +112,7 @@ struct ThemedDateCalendar: View {
                     .buttonStyle(.flat).modifier(DatePickerFocus(theme: theme)).disabled(selection == nil)
                     .opacity(selection == nil ? 0.45 : 1)
             }
-        }.padding(16).frame(width: 292).popoverSurface(theme)
+        }.padding(16).frame(width: 292)
             .tint(theme.accentDeep).preferredColorScheme(theme.isDark ? .dark : .light)
             .onExitCommand(perform: onClose)
             .onAppear { focusedDay = dates.calendar.startOfDay(for: selection ?? today) }

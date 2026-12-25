@@ -74,7 +74,7 @@ func renderTaskPreviewsIfRequested() {
                content: TaskDetailEditor(task: example, isNew: false, store: store, theme: theme, onClose: {}, onDelete: {}))
         render("dropdown-" + mode.rawValue, width: 600, height: 330, content:
             HStack(spacing: 20) {
-                DropdownPanel(title: "Status", theme: theme, options: store.statuses.map { status in
+                DropdownPanel(title: "Status", theme: theme, search: "Find status", options: store.statuses.map { status in
                     DropdownOption(status.name, status.symbol, selected: status.id == review.id) {}
                 }, close: {})
                 DropdownPanel(title: "Labels", theme: theme, search: "Find or add labels", multiple: true,

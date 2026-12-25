@@ -23,6 +23,28 @@ func taskEditorTests() {
         Check.equal(DropdownPanel.nextIndex(in: panel.options, from: 1, direction: -1), 2,
                     "up wraps and skips disabled actions")
         Check.expect(DropdownPanel.nextIndex(in: [], from: 0, direction: 1) == nil, "empty searches have no cursor target")
+
+        let menu = NativeMenu.make([
+            DropdownOption("Low", .signalLow, selected: true) { selected = "low" },
+            DropdownOption("Low", enabled: false) {},
+            DropdownOption("Checklist", hint: "⇧⌘7") { selected = "checklist" },
+            DropdownOption("Toggle", hint: "⌘↩") {}
+        ], theme: .dark)
+        Check.expect(menu.items[0].state == .on && menu.items[2].state == .off, "the menu marks the current choice")
+        Check.expect(menu.items[0].image != nil && !menu.items[1].isEnabled, "icons and unavailable choices reach the menu")
+        Check.expect(menu.items[2].keyEquivalent == "7" && menu.items[2].keyEquivalentModifierMask == [.shift, .command]
+                     && menu.items[3].keyEquivalent == "\r", "shortcuts are shown as native key equivalents")
+        menu.performActionForItem(at: 2)
+        Check.equal(selected, "checklist", "choosing an item runs its own action")
+
+        let screen = NSRect(x: 0, y: 0, width: 1000, height: 800), size = NSSize(width: 280, height: 300)
+        Check.equal(DropdownPlacement.topLeft(anchor: NSRect(x: 100, y: 500, width: 80, height: 30), size: size, screen: screen),
+                    NSPoint(x: 100, y: 496), "a panel opens under its control")
+        Check.equal(DropdownPlacement.topLeft(anchor: NSRect(x: 900, y: 100, width: 80, height: 30), size: size, screen: screen),
+                    NSPoint(x: 720, y: 434), "near the corner it opens above and stays on screen")
+        let tall = NSSize(width: 280, height: 700)
+        Check.equal(DropdownPlacement.topLeft(anchor: NSRect(x: 100, y: 400, width: 80, height: 30), size: tall, screen: screen).y,
+                    700, "without room on either side it still fits the screen")
     }
     Check.suite("Task cards — click and drag lifecycle") {
         let card = TaskCardDragView(frame: NSRect(x: 0, y: 0, width: 280, height: 100))

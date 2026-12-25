@@ -32,11 +32,6 @@ extension View {
         background(theme.raised).clipShape(shape).overlay { shape.strokeBorder(theme.line) }.shadow(theme.shadowFloat)
     }
 
-    /// Popovers are glass on macOS 26. Earlier versions use the palette.
-    @ViewBuilder func popoverSurface(_ theme: Theme) -> some View {
-        if Glass.available { background(theme.raised.opacity(0.5)) } else { background(theme.raised).presentationBackground(theme.raised) }
-    }
-
     /// The highlight behind a selected control. Shapes with the same namespace
     /// flow into each other when the selection moves.
     @ViewBuilder func selectionHighlight(_ theme: Theme, cornerRadius: CGFloat = Theme.Radius.control, in namespace: Namespace.ID) -> some View {
