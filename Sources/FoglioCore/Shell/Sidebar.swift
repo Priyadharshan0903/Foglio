@@ -65,6 +65,7 @@ struct Sidebar: View {
                 }.padding(.horizontal, 9).padding(.vertical, 10)
             }
             #endif
+            agentStatus
             Rectangle().fill(theme.lineSoft).frame(height: 1).padding(.horizontal, 9).padding(.vertical, 6).accessibilityHidden(true)
             row(Section.settings.label, active: state.section == .settings, action: { open(.settings) }) {
                 GlyphIcon(Section.settings.icon)
@@ -85,6 +86,28 @@ struct Sidebar: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
             // Widths outside the range are the sidebar sliding in or out.
             if state.sidebarVisible, width >= AppState.sidebarWidths.min, width <= AppState.sidebarWidths.max { state.sidebarWidth = width }
+        }
+    }
+
+    /// Whether agents can reach this workspace, shown only while connections are
+    /// allowed. It opens their settings.
+    @ViewBuilder private var agentStatus: some View {
+        let status = state.agentConnectorStatus
+        if status != .off {
+            let failed = if case .failed = status { true } else { false }
+            Button {
+                state.requestedSettingsPane = .agents
+                open(.settings)
+            } label: {
+                HStack(spacing: 8) {
+                    Circle().fill(failed ? theme.attention : theme.done).frame(width: 7, height: 7)
+                    Text(failed ? "Agents can’t connect" : "Agents can connect").font(Theme.font(.label)).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(theme.muted).padding(.horizontal, 9).frame(height: Theme.Size.control)
+                .hoverHighlight(theme, cornerRadius: Theme.Radius.control)
+            }
+            .buttonStyle(.flat).help(status.label).accessibilityLabel("Agent connections: \(status.label)")
         }
     }
 

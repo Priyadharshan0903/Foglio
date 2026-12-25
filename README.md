@@ -111,6 +111,8 @@ Foglio ships **FoglioMCP**, a local **MCP stdio server** for **Codex, Claude Cod
 3. Keep Foglio open, and start a new agent session or reconnect so it discovers the tools.
 4. Enable **Allow changes** when you want agents to create or update content.
 
+While connections are allowed, the sidebar shows **Agents can connect** above Settings, or a warning when they cannot. Click it to open these settings.
+
 For an app installed in your personal Applications folder:
 
 ```sh

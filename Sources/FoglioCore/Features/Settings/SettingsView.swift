@@ -25,6 +25,9 @@ struct SettingsView: View {
             }.id(pane).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .pageBar(theme) { PageHeader(pane.title, subtitle: pane.subtitle) {}.overlay(alignment: .bottom) { PageLine() } }
+        .onChange(of: state.requestedSettingsPane, initial: true) { _, requested in
+            if let requested { pane = requested; state.requestedSettingsPane = nil }
+        }
         .background(theme.page).tint(theme.accentDeep).environment(\.theme, theme)
             .preferredColorScheme(theme.isDark ? .dark : .light)
             #if FOGLIO_DEV

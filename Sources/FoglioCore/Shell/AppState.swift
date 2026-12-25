@@ -245,6 +245,8 @@ final class AppState {
     var agentConnectorEnabled = false { didSet { defaults.set(agentConnectorEnabled, forKey: "agentConnectorEnabled") } }
     var agentConnectorAllowEdits = false { didSet { defaults.set(agentConnectorAllowEdits, forKey: "agentConnectorAllowEdits") } }
     var agentConnectorStatus = AgentConnectorStatus.off
+    /// A Settings page to show, taken by Settings when it opens or is already open.
+    var requestedSettingsPane: SettingsPane?
 
     private(set) var newNoteShortcut = HotKeyCenter.Shortcut.newNote
     var newNoteShortcutError: String?

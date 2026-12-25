@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import SwiftUI
 @testable import FoglioCore
 
 @MainActor
@@ -82,6 +83,18 @@ func todayTests() {
                      "the timeline puts finished meetings before the current time, then what is on, then the rest in order")
         let evening = TodayTimeline(events: [past, ending], now: now)
         Check.expect(evening.earlier.map(\.id) == ["past", "ending"] && evening.current.isEmpty && evening.later.isEmpty, "after the last meeting everything is earlier")
+    }
+
+    Check.suite("Sidebar — the agent status opens its settings page") {
+        let suite = "FoglioSettingsPane-\(UUID())", defaults = UserDefaults(suiteName: suite)!
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
+        let state = AppState(defaults: defaults), store = Store(root: root); store.load()
+        state.requestedSettingsPane = .agents
+        let view = NSHostingView(rootView: SettingsView(state: state, store: store))
+        view.frame = NSRect(x: 0, y: 0, width: 900, height: 600); view.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        Check.expect(state.requestedSettingsPane == nil, "Settings takes the requested page when it opens")
     }
 
     Check.suite("Title bar — double-click follows the system setting") {
