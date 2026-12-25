@@ -288,6 +288,7 @@ struct TasksView: View {
         Button { state.openTask(task) } label: {
             let blocked = store.tasks.contains { (task.blockedBy ?? []).contains($0.id) && !$0.done }
             let children = store.tasks.filter { $0.parentID == task.id }
+            let files = task.attachments?.count ?? 0
             let summary = task.summary, assignee = task.assignee ?? "", shape = RoundedRectangle(cornerRadius: Theme.Radius.card)
             VStack(alignment: .leading, spacing: Theme.spaced(10)) {
                 HStack(spacing: 7) {
@@ -305,12 +306,17 @@ struct TasksView: View {
                 // Inside a project, its name is already in the page title.
                 if let project = task.project, !project.isEmpty, state.taskProject == nil { ProjectLabel(name: project, store: store) }
                 if !children.isEmpty { SubItemProgress(done: children.filter(\.done).count, total: children.count) }
-                if task.taskPriority != .none || blocked || !assignee.isEmpty {
+                if task.taskPriority != .none || blocked || files > 0 || !assignee.isEmpty {
                     Rectangle().fill(theme.lineSoft).frame(height: 1)
                     HStack(spacing: 6) {
                         if task.taskPriority != .none { PriorityChip(priority: task.taskPriority) }
                         if blocked { TaskChip(text: "Blocked", symbol: .ban, color: theme.attention) }
                         Spacer(minLength: 0)
+                        if files > 0 {
+                            HStack(spacing: 3) { GlyphIcon(.paperclip, .small); Text("\(files)").font(Theme.font(.label)).monospacedDigit() }
+                                .foregroundStyle(theme.muted).fixedSize()
+                                .accessibilityElement(children: .ignore).accessibilityLabel(files == 1 ? "1 attachment" : "\(files) attachments")
+                        }
                         if !assignee.isEmpty { AssigneeMark(name: assignee, size: Theme.scaled(24)) }
                     }.frame(height: Theme.scaled(24))
                 }

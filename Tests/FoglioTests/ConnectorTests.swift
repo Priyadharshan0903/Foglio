@@ -217,6 +217,13 @@ func connectorIntegrationTests() async {
         let switched = try await call("task_update", ["id": blocked["id"]!, "revision": blocked["revision"]!, "blocked_by": .array([]), "related_to": .array([linkA["id"]!])])
         Check.equal(switched["related_to"]?.array?.first, linkA["id"], "clearing the first link in the same call allows another kind")
 
+        var filed = store.tasks.first { $0.id.uuidString == linkA["id"]!.string }!
+        filed.attachments = [TaskAttachment(path: "attachments/quote.pdf", name: "Quote.pdf")]; store.update(filed)
+        let withFile = try await call("task_get", ["id": linkA["id"]!])
+        Check.equal(withFile["attachments"]?.array?.first?.object?["name"], "Quote.pdf", "attachments are listed for agents")
+        _ = try await call("task_update", ["id": linkA["id"]!, "revision": withFile["revision"]!, "title": "Link A2"])
+        Check.equal(store.tasks.first { $0.id == filed.id }?.attachments, filed.attachments, "an agent's edit keeps attachments")
+
         Check.suite("Agents — manual ordering, validation, and stale order protection") {}
         let orderA = try await call("task_create", ["title": "Order A"])
         let orderB = try await call("task_create", ["title": "Order B"])

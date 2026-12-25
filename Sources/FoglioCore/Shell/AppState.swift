@@ -96,8 +96,17 @@ final class AppState {
 
     @MainActor
     func deleteTask(_ task: TaskItem, in store: Store) {
-        deletedTask = store.tasks.first { $0.id == task.id } ?? task
+        let deleted = store.tasks.first { $0.id == task.id } ?? task
         store.deleteTask(id: task.id)
+        forgetDeletedTask(in: store)
+        deletedTask = deleted
+    }
+
+    /// Undo needs a deleted task's files, so they go when it is no longer offered.
+    @MainActor
+    func forgetDeletedTask(in store: Store) {
+        store.removeUnusedAttachments(deletedTask?.attachments ?? [])
+        deletedTask = nil
     }
 
     // Notes UI state, mirroring the design's `folder` / `activeNote` /

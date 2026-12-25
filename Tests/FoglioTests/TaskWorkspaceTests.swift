@@ -171,6 +171,54 @@ func taskWorkspaceTests() {
         store.deleteTask(id: a)
         Check.expect(links("B")[.blockedBy].isEmpty && links("C")[.duplicates].isEmpty, "deleting a task clears its links")
     }
+    Check.suite("Task attachments — copies, cleanup, undo, and export") {
+        let (store, root) = fresh()
+        let outside = root.deletingLastPathComponent().appendingPathComponent("foglio-files-\(UUID())", isDirectory: true)
+        defer { for url in [root, outside] { try? FileManager.default.removeItem(at: url) } }
+        try! FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        let sources = ["Quote.pdf", "Quote [2].txt"].map { outside.appendingPathComponent($0) }
+        for source in sources { try! Data(source.lastPathComponent.utf8).write(to: source) }
+        @MainActor func exists(_ item: TaskAttachment) -> Bool { FileManager.default.fileExists(atPath: store.attachmentURL(item)!.path) }
+        @MainActor func stored() -> Int { (try? FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("attachments").path).count) ?? 0 }
+
+        let files = try! store.copyAttachments(sources)
+        Check.equal(files.map(\.name), ["Quote.pdf", "Quote [2].txt"], "original names are kept")
+        Check.expect(files.allSatisfy(exists), "files are copied into the library")
+        do { _ = try store.copyAttachments([sources[0], outside]); Check.expect(false, "a folder must fail") }
+        catch { Check.equal(stored(), 2, "a refused folder leaves no copies behind") }
+
+        store.addTask(TaskItem(label: "Order", attachments: files))
+        let reopened = Store(root: root); reopened.load()
+        Check.equal(reopened.tasks.first?.attachments, files, "attachments are saved with the task")
+        store.removeUnusedAttachments(files)
+        Check.expect(files.allSatisfy(exists), "files in use are kept")
+
+        var task = store.tasks[0]; task.attachments = [files[0]]; store.update(task)
+        store.upsert(Note(title: "Copy", body: "[Quote](\(files[1].path))"))
+        store.removeUnusedAttachments(files)
+        Check.expect(exists(files[1]), "a file that a note uses is kept")
+        store.upsert({ var note = store.notes.first { $0.title == "Copy" }!; note.body = ""; return note }())
+        store.removeUnusedAttachments(files)
+        Check.expect(exists(files[0]) && !exists(files[1]), "only the removed file is deleted")
+
+        let suite = "FoglioAttachments-\(UUID())", defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let state = AppState(defaults: defaults)
+        state.deleteTask(store.tasks[0], in: store)
+        Check.expect(exists(files[0]), "a deleted task's files wait for undo")
+        store.addTask(state.deletedTask!); state.forgetDeletedTask(in: store)
+        Check.expect(exists(files[0]) && store.tasks[0].attachments == [files[0]], "undo brings the files back")
+
+        Check.expect(Exporter.tasksMarkdown(store.tasks).contains("Attachments: [Quote.pdf](\(files[0].path))"), "the readable export links the files")
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("foglio-import-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: copy) }
+        let imported = Store(root: copy); imported.load(); imported.replaceAll(with: Exporter.archive(from: store))
+        Check.equal(imported.attachmentURL(imported.tasks[0].attachments![0]).flatMap { try? Data(contentsOf: $0) }, Data("Quote.pdf".utf8), "an archive carries the files")
+
+        state.deleteTask(store.tasks[0], in: store); state.forgetDeletedTask(in: store)
+        Check.expect(!exists(files[0]), "dismissing undo deletes the files")
+        Check.expect(store.attachmentURL(TaskAttachment(path: "attachments/../tasks.json", name: "x")) == nil, "a path cannot leave the attachments folder")
+    }
     Check.suite("Task relations — hierarchy, dependencies, cycles, and deletion") {
         let (store, root) = fresh()
         defer { try? FileManager.default.removeItem(at: root) }
