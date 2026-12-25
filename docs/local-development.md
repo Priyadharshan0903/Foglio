@@ -54,7 +54,9 @@ The API must be receiving [GitHub events](../server/README.md#github-webhooks) f
 
 1. Open or update a pull request, so the server learns about the repository.
 2. As an owner or admin, go to **Settings → Organizations**. Under the active team, enter `owner/repository` and choose **Connect**.
-3. Open a task and choose **Copy branch name** under **Development**. A pull request from that branch, or with the ticket ID in its title, is linked automatically. You can also paste a pull request link there.
+3. Put the task’s ID, such as `test-1`, in the branch name or in the pull request’s title or description. Capitals do not matter and the rest can be anything. The pull request is linked automatically.
+
+Under **Development** in the task, **Copy branch name** suggests a name if you want one. You can also paste a pull request link there.
 
 The card shows how many pull requests are linked and the state that needs attention most. **Unlink** and **Link** save at once, even if you then cancel the task’s other edits.
 

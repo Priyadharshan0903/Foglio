@@ -1,7 +1,7 @@
 #if FOGLIO_DEV
 import SwiftUI
 
-/// The code for a team task: a branch name to use, and its pull requests. Links are
+/// The pull requests for a team task. Links are
 /// saved at once and are not part of the task's draft.
 struct DevelopmentSection: View {
     let taskID: UUID
@@ -18,9 +18,14 @@ struct DevelopmentSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Development").font(Theme.font(.heading, .medium)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
-            if let task = store.tasks.first(where: { $0.id == taskID }), task.ticketNumber != nil {
-                branch(TaskPullRequest.branch(ticketID: task.ticketID, title: task.label))
+            let task = store.tasks.first { $0.id == taskID && $0.ticketNumber != nil }
+            HStack(spacing: 8) {
+                Text("Development").font(Theme.font(.heading, .medium)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                if let task { copyBranch(TaskPullRequest.branch(ticketID: task.ticketID, title: task.label)) }
+            }.frame(minHeight: Theme.Size.control)
+            if let task {
+                hint("Put \(task.ticketID) in a branch name, or in a pull request’s title or description, to link it here.")
                 if !pullRequests.isEmpty { list }
                 if session.repositories?.isEmpty == true {
                     hint("Connect a GitHub repository in Settings → Organizations to see pull requests here.")
@@ -29,7 +34,7 @@ struct DevelopmentSection: View {
                     linkField
                 }
             } else {
-                hint("A branch name and pull requests appear here once this task has its number.")
+                hint("You can link pull requests once this task has its number.")
             }
             if let error {
                 Text(error).font(Theme.font(.label)).foregroundStyle(theme.clay).fixedSize(horizontal: false, vertical: true)
@@ -41,21 +46,15 @@ struct DevelopmentSection: View {
         Text(text).font(Theme.font(.label)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)
     }
 
-    private func branch(_ name: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text(name).font(Theme.code(.label)).foregroundStyle(theme.text).textSelection(.enabled)
-                    .lineLimit(1).truncationMode(.middle).help(name)
-                Spacer(minLength: 0)
-                Button {
-                    NSPasteboard.general.clearContents()
-                    copied = NSPasteboard.general.setString(name, forType: .string)
-                } label: { Label(copied ? "Copied" : "Copy branch name", icon: copied ? .check : .copy) }
-                    .buttonStyle(.secondaryAction).fixedSize()
-            }.padding(.leading, 12).padding(.trailing, 5).frame(height: Theme.Size.listRow)
-                .background(theme.track, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
-            hint("Pull requests from this branch are linked automatically.")
-        }
+    /// A shortcut. Any name with the ticket ID in it works.
+    private func copyBranch(_ name: String) -> some View {
+        Button {
+            NSPasteboard.general.clearContents()
+            copied = NSPasteboard.general.setString(name, forType: .string)
+        } label: { Label(copied ? "Copied" : "Copy branch name", icon: copied ? .check : .copy) }
+            .buttonStyle(.flat).font(Theme.font(.label)).foregroundStyle(theme.muted)
+            .padding(.horizontal, 8).frame(height: Theme.Size.control).hoverHighlight(theme, cornerRadius: Theme.Radius.small)
+            .help("Copy a suggested name: \(name)").fixedSize()
     }
 
     private var list: some View {
