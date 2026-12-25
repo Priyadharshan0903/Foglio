@@ -191,7 +191,8 @@ paths:
       description: >-
         Start at 0 for a full sync. Save the returned cursor after applying a page, and keep asking while hasMore is true.
         Each item appears once with its current state, so skipped sequence numbers are normal. A task can refer to a
-        parent or blocker that arrives on a later page. When an item is deleted, remove links to it from other tasks.
+        parent or blocker that arrives on a later page. When an item is deleted, remove links to it from other tasks and
+        clear conflictOf on notes that point to it. The feed does not list those tasks and notes as changed.
       security: [{localDevice: []}]
       parameters:
         - name: after
@@ -499,7 +500,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         version: {type: integer, format: int64, minimum: 1}
-        conflictOf: {type: [string, 'null'], format: uuid, description: The note this is a conflict copy of.}
+        conflictOf: {type: [string, 'null'], format: uuid, description: The note this is a conflict copy of. Null after that note is deleted.}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
         trashedAt: {type: [string, 'null'], format: date-time}

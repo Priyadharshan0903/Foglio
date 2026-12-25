@@ -294,24 +294,25 @@ func (f readerFunc) Read(p []byte) (int, error) { return f(p) }
 
 func TestSlowUploadDoesNotBlockTheTeam(t *testing.T) {
 	s := newSyncTeam(t)
-	tasks := s.path + "/tasks"
-	s.send(t, "a", "POST", tasks, newTask(1, ""), 200)
+	for path, item := range map[string]func(int, string) string{s.path + "/tasks": newTask, s.path + "/notes": newNote} {
+		s.send(t, "a", "POST", path, item(1, ""), 200)
 
-	body, other := strings.NewReader(`{"title":"Slow"}`), 0
-	req := httptest.NewRequest("PATCH", tasks+"/"+testID(1), readerFunc(func(p []byte) (int, error) {
-		if other == 0 {
-			other = s.do("b", "POST", tasks, s.newOp(), newTask(2, "")).Code
+		body, other := strings.NewReader(`{"title":"Slow"}`), 0
+		req := httptest.NewRequest("PATCH", path+"/"+testID(1), readerFunc(func(p []byte) (int, error) {
+			if other == 0 {
+				other = s.do("b", "POST", path, s.newOp(), item(2, "")).Code
+			}
+			return body.Read(p)
+		}))
+		req.Header.Set("Authorization", "Bearer "+strings.Repeat("a", 64))
+		req.Header.Set("Idempotency-Key", s.newOp())
+		rec := httptest.NewRecorder()
+		s.mux.ServeHTTP(rec, req)
+		if other != 200 || rec.Code != 200 {
+			t.Fatalf("%s: a write during the upload returned %d and the upload returned %d, want 200 for both", path, other, rec.Code)
 		}
-		return body.Read(p)
-	}))
-	req.Header.Set("Authorization", "Bearer "+strings.Repeat("a", 64))
-	req.Header.Set("Idempotency-Key", s.newOp())
-	rec := httptest.NewRecorder()
-	s.mux.ServeHTTP(rec, req)
-	if other != 200 || rec.Code != 200 {
-		t.Fatalf("a write during the upload returned %d and the upload returned %d, want 200 for both", other, rec.Code)
+		s.send(t, "a", "PATCH", path+"/"+testID(1), `{"title":"`+strings.Repeat("x", 2<<20)+`"}`, 400)
 	}
-	s.send(t, "a", "PATCH", tasks+"/"+testID(1), `{"title":"`+strings.Repeat("x", 2<<20)+`"}`, 400)
 }
 
 // The old server can still create teams between the migration and the new release,
