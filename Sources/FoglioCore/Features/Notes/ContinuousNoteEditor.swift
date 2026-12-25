@@ -552,8 +552,10 @@ final class NoteTextView: NSTextView {
         didInsertEditorText(value)
     }
 
+    /// macOS offers shortcuts to every view in the window, so an idle note must
+    /// pass them on. Otherwise it takes ⌘K from search, and ⌘B changes its text.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if handleEditorKey(event) { return true }
+        if window?.firstResponder === self, handleEditorKey(event) { return true }
         return super.performKeyEquivalent(with: event)
     }
 
