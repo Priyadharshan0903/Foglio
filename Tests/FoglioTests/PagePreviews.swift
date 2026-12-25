@@ -34,7 +34,7 @@ func renderPagePreviewsIfRequested() {
     func render<Content: View>(_ name: String, width: CGFloat = 1240, height: CGFloat = 780, _ content: Content) {
         if let only, !name.hasPrefix(only) { return }
         let host = NSHostingView(rootView: content)
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
+        let window = ActiveWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.contentView = host
         host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.35)); host.layoutSubtreeIfNeeded()
@@ -55,6 +55,19 @@ func renderPagePreviewsIfRequested() {
         render("\(name)-compact", width: 900, height: 700, MainWindowView(state: state, store: store, calendar: calendar))
     }
 
+    render("buttons", width: 760, height: CGFloat(ThemeMode.allCases.count) * 52, VStack(spacing: 0) {
+        ForEach(ThemeMode.allCases, id: \.self) { mode in
+            HStack(spacing: 10) {
+                Text(mode.rawValue).foregroundStyle(mode.theme.text).frame(width: 170, alignment: .leading)
+                Button("Primary") {}.buttonStyle(.primaryAction)
+                Button("Secondary") {}.buttonStyle(.secondaryAction)
+                Button("Primary off") {}.buttonStyle(.primaryAction).disabled(true)
+                Button("Secondary off") {}.buttonStyle(.secondaryAction).disabled(true)
+                Spacer()
+            }.padding(.horizontal, 20).frame(height: 52).background(mode.theme.page)
+                .tint(mode.theme.accentDeep).environment(\.theme, mode.theme)
+        }
+    })
     page("today", .today)
     page("search", .today) { state.searching = true }
     page("notes", .notes)
@@ -63,6 +76,17 @@ func renderPagePreviewsIfRequested() {
     page("timeline", .tasks) { state.taskLayout = .timeline }
     page("calendar", .calendar)
     page("settings", .settings)
+}
+
+/// Drawn as the active window, because the system colours controls differently
+/// in inactive ones, without taking focus from other apps.
+private final class ActiveWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
+    @objc(hasKeyAppearance) func previewKeyAppearance() -> Bool { true }
+    @objc(hasMainAppearance) func previewMainAppearance() -> Bool { true }
+    @objc(_hasActiveAppearance) func previewActiveAppearance() -> Bool { true }
+    @objc(_hasActiveControls) func previewActiveControls() -> Bool { true }
 }
 
 /// Glass and materials are drawn by the window server, so they are missing from
@@ -74,6 +98,8 @@ private func liveImage(of window: NSWindow) -> CGImage? {
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
     window.titlebarAppearsTransparent = true; window.titleVisibility = .hidden
     window.orderFrontRegardless(); window.makeFirstResponder(nil)
+    NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+    NotificationCenter.default.post(name: NSWindow.didBecomeMainNotification, object: window)
     RunLoop.main.run(until: Date().addingTimeInterval(0.7))
     let onlyThisWindow: UInt32 = 1 << 3, ignoreFrame: UInt32 = 1
     return unsafeBitCast(symbol, to: Capture.self)(.null, onlyThisWindow, UInt32(window.windowNumber), ignoreFrame)?.takeRetainedValue()
