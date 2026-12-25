@@ -1,6 +1,5 @@
 import SwiftUI
 import AppKit
-import UniformTypeIdentifiers
 
 /// A week grid, in the shape people already know from Google Calendar.
 ///
@@ -52,7 +51,7 @@ struct CalendarView: View {
             Divider().overlay(theme.line)
 
             if calendar.needsSetup || showSourcePicker {
-                ScrollView { setupPanel.padding(.horizontal, 32).padding(.vertical, 24) }
+                ScrollView { CalendarSetup(calendar: calendar, theme: theme).padding(.horizontal, Theme.Size.gutter).padding(.vertical, 24).frame(maxWidth: .infinity) }
             } else {
                 grid
             }
@@ -353,176 +352,5 @@ struct CalendarView: View {
         }
         .buttonStyle(.flat)
         .help("\(event.title) — \(Clock.hhmm(event.start))–\(Clock.hhmm(event.end))")
-    }
-
-    // MARK: - Source setup
-
-    private var setupPanel: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Where should meetings come from?")
-                    .font(Theme.font(.heading, .medium))
-                    .foregroundStyle(theme.text)
-                Text("Google Workspace admins can block third-party apps from signing in, so Foglio reads your calendar without an account connection.")
-                    .font(Theme.font(.body))
-                    .foregroundStyle(theme.muted)
-                    .lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            HStack(spacing: 3) {
-                ForEach(CalendarBackend.allCases) { option in
-                    let isSelected = calendar.backend == option
-                    Button { calendar.backend = option } label: {
-                        Text(option.label)
-                            .font(Theme.font(.label, .medium))
-                            .foregroundStyle(isSelected ? theme.onAccent : theme.muted)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
-                            .background(isSelected ? theme.accent : .clear)
-                            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
-                    }
-                    .buttonStyle(.flat)
-                }
-            }
-            .padding(3)
-            .background(theme.field)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                    .strokeBorder(theme.line, lineWidth: 1)
-            )
-
-            Text(calendar.backend.hint)
-                .font(Theme.font(.label))
-                .foregroundStyle(theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
-
-            switch calendar.backend {
-            case .eventKit: eventKitControls
-            case .subscription: subscriptionControls
-            case .file: fileControls
-            }
-
-            if let status = calendar.status {
-                Text(status)
-                    .font(Theme.font(.label))
-                    .foregroundStyle(theme.clay)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(20)
-        .frame(maxWidth: 560, alignment: .leading)
-        .background(theme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-                .strokeBorder(theme.line, lineWidth: 1)
-        )
-    }
-
-    @ViewBuilder
-    private var eventKitControls: some View {
-        switch calendar.access {
-        case .granted:
-            Text("Connected to the Calendar app.")
-                .font(Theme.font(.label)).foregroundStyle(theme.muted)
-        case .denied, .restricted:
-            Button {
-                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") {
-                    NSWorkspace.shared.open(url)
-                }
-            } label: { pillLabel("Open System Settings", filled: false) }
-            .buttonStyle(.flat)
-        case .unknown:
-            Button { Task { await calendar.requestAccess() } } label: {
-                pillLabel("Grant Calendar access", filled: true)
-            }
-            .buttonStyle(.flat)
-        }
-    }
-
-    private var subscriptionControls: some View {
-        HStack(spacing: 8) {
-            TextField("https://calendar.google.com/calendar/ical/…/basic.ics", text: subscriptionBinding)
-                .textFieldStyle(.plain)
-                .font(Theme.code(.label))
-                .foregroundStyle(theme.text)
-                .padding(.horizontal, 10).padding(.vertical, 8)
-                .background(theme.field)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                        .strokeBorder(theme.line, lineWidth: 1)
-                )
-                .onSubmit { Task { await calendar.refresh(range: week) } }
-
-            Button { Task { await calendar.refresh(range: week) } } label: {
-                pillLabel("Fetch", filled: true)
-            }
-            .buttonStyle(.flat)
-        }
-    }
-
-    private var subscriptionBinding: Binding<String> {
-        Binding(get: { calendar.subscriptionURL }, set: { calendar.subscriptionURL = $0 })
-    }
-
-    private var fileControls: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Button { chooseImport() } label: {
-                    pillLabel(calendar.importPath == nil ? "Choose export…" : "Change…",
-                              filled: calendar.importPath == nil)
-                }
-                .buttonStyle(.flat)
-
-                if calendar.importPath != nil {
-                    Button { Task { await calendar.refresh(range: week) } } label: {
-                        pillLabel("Reload", filled: true)
-                    }
-                    .buttonStyle(.flat)
-                }
-            }
-
-            if let description = calendar.importDescription {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Reading \(description)")
-                        .font(Theme.code(.caption))
-                        .foregroundStyle(theme.muted)
-                    Text("Watching that location — a new export is picked up automatically.")
-                        .font(Theme.font(.caption))
-                        .foregroundStyle(theme.muted)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    private func chooseImport() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        // A folder is the better choice: Google names each export differently
-        // ("… (1).zip"), so watching the folder survives re-exporting.
-        panel.canChooseDirectories = true
-        panel.allowedContentTypes = [UTType(filenameExtension: "ics") ?? .data, .zip, .folder]
-        panel.prompt = "Use this"
-        panel.message = "Choose the exported .zip or .ics — or pick your Downloads folder to pick up each new export automatically."
-        if panel.runModal() == .OK, let url = panel.url {
-            calendar.chooseImport(at: url)
-        }
-    }
-
-    private func pillLabel(_ text: String, filled: Bool) -> some View {
-        Text(text)
-            .font(Theme.font(.label, filled ? .semibold : .medium))
-            .foregroundStyle(filled ? theme.onAccent : theme.text)
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(filled ? theme.accent : .clear)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                    .strokeBorder(filled ? .clear : theme.line, lineWidth: 1)
-            )
     }
 }
