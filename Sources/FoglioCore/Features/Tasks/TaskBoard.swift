@@ -114,7 +114,7 @@ struct TaskBoard<Menu: View>: View {
 
     private func heading(_ status: TaskBoardStatus, count: Int) -> some View {
         LaneHeading(status: status, count: count) {
-            HStack(spacing: -4) {
+            HStack(spacing: 0) {
                 ThemedDropdown(title: "\(status.label) column options", theme: theme, symbol: .ellipsis, placeholder: true,
                                concealed: hoveredLane != status.id, options: laneOptions(status))
                 Button { onCreate(status) } label: {
