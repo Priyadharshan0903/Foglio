@@ -120,6 +120,57 @@ func taskWorkspaceTests() {
             catch { Check.equal(store.statuses, before, "invalid update leaves statuses intact") }
         } catch { Check.expect(false, "workflow check failed: \(error)") }
     }
+    Check.suite("Task links — both sides, replacing, conflicts") {
+        let (store, root) = fresh()
+        defer { try? FileManager.default.removeItem(at: root) }
+        for name in ["A", "B", "C"] { store.addTask(TaskItem(label: name)) }
+        @MainActor func item(_ name: String) -> TaskItem { store.tasks.first { $0.label == name }! }
+        @MainActor func links(_ name: String) -> TaskLinks { TaskLinks(of: item(name), among: store.tasks) }
+        @MainActor func save(_ links: TaskLinks, on name: String) throws {
+            var task = item(name)
+            let others = try links.apply(to: &task, among: store.tasks)
+            store.update(task); others.forEach(store.update)
+        }
+        let (a, b, c) = (item("A").id, item("B").id, item("C").id)
+        var draft = TaskLinks()
+        draft.set(.blocks, b); draft.set(.relatesTo, c)
+        try! save(draft, on: "A")
+        Check.equal(links("A"), draft, "links read back as they were saved")
+        let exported = Exporter.tasksMarkdown(store.tasks)
+        Check.expect(exported.contains("Blocks: \(item("B").ticketID)") && exported.contains("Relates to: \(item("C").ticketID)"),
+                     "readable export includes blocked and related tasks")
+        Check.equal(links("B")[.blockedBy], [a], "the blocked task shows its blocker")
+        Check.equal(links("C")[.relatesTo], [a], "a relation shows on the other task")
+        var fromC = links("C"); fromC.set(.duplicates, a)
+        try! save(fromC, on: "C")
+        Check.equal(links("A")[.relatesTo], [], "a new relation replaces the old one on both sides")
+        Check.equal(links("A")[.duplicatedBy], [c], "the original shows its duplicate")
+        let duplicates = Exporter.tasksMarkdown(store.tasks)
+        Check.expect(duplicates.contains("Duplicates: \(item("A").ticketID)") && duplicates.contains("Is duplicated by: \(item("C").ticketID)"),
+                     "readable export includes both sides of a duplicate")
+        for (bad, reason) in [(a, "a self-link"), (UUID(), "a link to a missing task")] {
+            var invalid = links("A"); invalid.set(.blocks, bad)
+            do { try save(invalid, on: "A"); Check.expect(false, "\(reason) must fail") } catch { Check.expect(true, "\(reason) is rejected") }
+        }
+        var circular = links("B"); circular.set(.blocks, c)
+        try! save(circular, on: "B")
+        let before = store.tasks
+        var loop = links("C"); loop.set(.blocks, a)
+        do { try save(loop, on: "C"); Check.expect(false, "a circular blocker must fail") } catch { Check.equal(store.tasks, before, "a refused link changes nothing") }
+        var edited = TaskLinks(); edited.set(.relatesTo, b)
+        var original = TaskLinks(); original.set(.relatesTo, c)
+        var current = original; current.set(.blocks, a)
+        let merged = edited.rebased(from: original, onto: current)
+        Check.expect(merged[.relatesTo] == [b] && merged[.blocks] == [a], "saving keeps a link that was added meanwhile")
+        var doubled = TaskLinks(); doubled[.blockedBy] = [c]; doubled[.relatesTo] = [c]
+        var trimmed = doubled; trimmed[.relatesTo] = []
+        Check.equal(trimmed.rebased(from: doubled, onto: doubled)[.relatesTo], [], "removing one of two relations is saved")
+        Check.equal(trimmed.rebased(from: doubled, onto: doubled)[.blockedBy], [c], "the other relation stays")
+        Check.equal(doubled.linkedTwice(since: trimmed), [c], "a second relation with the same task is found")
+        Check.equal(doubled.linkedTwice(since: doubled), [], "two relations from an older library can still be edited")
+        store.deleteTask(id: a)
+        Check.expect(links("B")[.blockedBy].isEmpty && links("C")[.duplicates].isEmpty, "deleting a task clears its links")
+    }
     Check.suite("Task relations — hierarchy, dependencies, cycles, and deletion") {
         let (store, root) = fresh()
         defer { try? FileManager.default.removeItem(at: root) }

@@ -26,7 +26,11 @@ struct TaskDetailEditor: View {
     @State private var hasDueDate: Bool
     @State private var dueDate: Date
     @State private var parentID: UUID?
-    @State private var blockedBy: Set<UUID>
+    @State private var links: TaskLinks
+    @State private var linking = false
+    /// The links from when the editor opened. Kept in state, because `init` runs
+    /// again on redraw and would mistake a link added since for one removed here.
+    @State private var originalLinks: TaskLinks
     @State private var estimate: Int
     @State private var saveError: String?
     @State private var controller = NoteEditorController()
@@ -38,6 +42,7 @@ struct TaskDetailEditor: View {
     @State private var titleEdit: SubItemEdit?
     @State private var datePickerPresented = false
     @FocusState private var nameFocused: Bool
+    @FocusState private var newItemFocused: Bool
     @FocusState private var cardFocused: Bool
 
     init(task: TaskItem, isNew: Bool, store: Store, theme: Theme,
@@ -58,7 +63,9 @@ struct TaskDetailEditor: View {
         _dueDate = State(initialValue: task.dueDate ?? Calendar.current.startOfDay(for: Clock.now()))
         _estimate = State(initialValue: task.estimate ?? 0)
         _parentID = State(initialValue: task.parentID)
-        _blockedBy = State(initialValue: Set(task.blockedBy ?? []))
+        let startLinks = TaskLinks(of: task, among: store.tasks)
+        _originalLinks = State(initialValue: startLinks)
+        _links = State(initialValue: startLinks)
     }
     private var labelValues: [String] {
         var seen = Set<String>()
@@ -98,7 +105,7 @@ struct TaskDetailEditor: View {
         name != task.label || details != task.meta || statusID != store.status(for: task).id || lane != task.lane
             || kind != task.kind || priority != task.taskPriority || project != (task.project ?? "") || assignee != (task.assignee ?? "")
             || labelValues != (task.labels ?? []) || hasDueDate != (task.dueDate != nil)
-            || (hasDueDate && dueDate != task.dueDate) || estimate != (task.estimate ?? 0) || parentID != task.parentID || blockedBy != Set(task.blockedBy ?? [])
+            || (hasDueDate && dueDate != task.dueDate) || estimate != (task.estimate ?? 0) || parentID != task.parentID || links != originalLinks
             || !newItemTitle.isEmpty || titleChanged
     }
     var body: some View {
@@ -188,11 +195,17 @@ struct TaskDetailEditor: View {
                     TextField("Task title", text: $name, axis: .vertical).textFieldStyle(.plain)
                         .font(Theme.font(.title, .medium)).foregroundStyle(theme.text)
                         .lineLimit(1...4).focused($nameFocused)
-                        .padding(.horizontal, margin).padding(.top, 20).padding(.bottom, 14)
+                        .padding(.horizontal, margin).padding(.top, 20)
+                    actions.padding(.horizontal, margin).padding(.top, 12).padding(.bottom, 14)
                     RichTextEditor(id: task.id, markdown: $details, controller: controller, theme: theme, baseURL: store.root,
                                    placeholder: "Add a description…", accessibilityName: "Task description", inset: margin)
                         .frame(minHeight: Theme.scaled(260), maxHeight: .infinity)
                     subItems(wide: geometry.size.width >= Theme.scaled(660))
+                    if linking || !links.isEmpty {
+                        section {
+                            LinkedItems(taskID: task.id, store: store, links: $links, adding: $linking, onOpen: { leave(for: $0) }, onError: { saveError = $0 })
+                        }
+                    }
                 }.frame(minHeight: geometry.size.height, alignment: .top)
             }
         }
@@ -211,8 +224,6 @@ struct TaskDetailEditor: View {
                 property("Labels", .tag) { labelPicker }
                 property("List", .list) { listField }
                 property("Estimate", .chart) { estimateField }
-                property("Blocked by", .ban) { blockersField }
-                relatedTasks(store.tasks.filter { $0.id != task.id && blockedBy.contains($0.id) }).padding(.leading, -8)
                 if !isNew {
                     property("Created", .clock) {
                         Text(task.createdAt.formatted(.dateTime.day().month(.abbreviated).year())).font(Theme.font(.label, .medium))
@@ -314,22 +325,25 @@ struct TaskDetailEditor: View {
             DropdownOption(taskName(item), image: item.kind.image, selected: parentID == item.id) { parentID = item.id }
         })
     }
-    private var blockersField: some View {
-        ThemedDropdown(title: "Blocked by", theme: theme, value: blockedBy.isEmpty ? "No blockers" : blockedBy.count == 1 ? "1 task" : "\(blockedBy.count) tasks",
-                       field: true, placeholder: blockedBy.isEmpty, search: "Find by title or ID",
-                       multiple: true, options: [DropdownOption("Clear blockers", .minus, enabled: !blockedBy.isEmpty) {
-            blockedBy.removeAll()
-        }] + store.tasks.filter { $0.id != task.id }.map { item in
-            DropdownOption(taskName(item), selected: blockedBy.contains(item.id)) {
-                if !blockedBy.insert(item.id).inserted { blockedBy.remove(item.id) }
-            }
-        })
+    /// Shortcuts to the sections below, which stay hidden until they are used.
+    private var actions: some View {
+        HStack(spacing: 8) {
+            if takesSubItems { action("Add sub-item", .listChecks) { newItemFocused = true } }
+            action("Link item", .link) { Motion.perform { linking = true } }
+        }
+    }
+    private func action(_ title: String, _ symbol: Glyph, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) { Label(title, icon: symbol) }.buttonStyle(.secondaryAction)
+    }
+    private func section<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        content().frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, margin).padding(.vertical, 16)
+            .overlay(alignment: .top) { Rectangle().fill(theme.line).frame(height: 1) }
     }
     /// Sub-items saved under a plain task stay visible.
     @ViewBuilder private func subItems(wide: Bool) -> some View {
         let children = children
         if !children.isEmpty || takesSubItems {
-            VStack(alignment: .leading, spacing: 10) {
+            section { VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 7) {
                     Text("Sub-items").font(Theme.font(.heading, .medium)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 0)
@@ -352,29 +366,15 @@ struct TaskDetailEditor: View {
                         })
                         Rectangle().fill(theme.line).frame(width: 1, height: Theme.scaled(16)).padding(.trailing, 6)
                         TextField("Add a \(newItemKind.label.lowercased())", text: $newItem).textFieldStyle(.plain).font(Theme.font(.body))
-                            .foregroundStyle(theme.text).onSubmit { addSubItem() }
+                            .foregroundStyle(theme.text).focused($newItemFocused).onSubmit { addSubItem() }
                         if !newItemTitle.isEmpty { Button("Add") { addSubItem() }.buttonStyle(.secondaryAction) }
                     }.padding(.horizontal, 5).frame(height: Theme.Size.listRow)
                         .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(theme.line) }
                 }
-            }
-            .padding(.horizontal, margin).padding(.vertical, 16)
-            .overlay(alignment: .top) { Rectangle().fill(theme.line).frame(height: 1) }
+            } }
         }
     }
     private func taskName(_ item: TaskItem) -> String { item.ticketID + " · " + item.label }
-    private func related(_ item: TaskItem) -> some View {
-        Button { leave(for: item) } label: {
-            Text(item.label).font(Theme.font(.label)).strikethrough(item.done).foregroundStyle(item.done ? theme.muted : theme.text)
-                .lineLimit(1).frame(maxWidth: .infinity, minHeight: Theme.Size.control, alignment: .leading)
-        }.buttonStyle(.flat).help("Open " + taskName(item))
-    }
-    private func relatedTasks(_ items: [TaskItem]) -> some View {
-        ForEach(items) { item in
-            HStack(spacing: 2) { StatusMark(status: store.status(for: item)).iconButtonFrame(); related(item) }
-                .hoverHighlight(theme, cornerRadius: Theme.Radius.small)
-        }
-    }
     private func property<Content: View>(_ title: String, _ symbol: Glyph, @ViewBuilder content: () -> Content) -> some View {
         HStack(spacing: 6) {
             Label(title, icon: symbol).font(Theme.font(.label)).foregroundStyle(theme.muted)
@@ -443,10 +443,14 @@ struct TaskDetailEditor: View {
         updated.labels = labelValues; updated.dueDate = hasDueDate ? dueDate : nil
         updated.estimate = estimate == 0 ? nil : estimate
         if kind.isSubItem || kind != task.kind { updated.parentID = kind.isSubItem ? parentID : nil }
-        updated.blockedBy = blockedBy.sorted { $0.uuidString < $1.uuidString }
+        var linked: [TaskItem] = []
         do {
             if kind != task.kind || parentID != task.parentID { try TaskRelations.validateParent(of: updated, among: store.tasks) }
             try TaskRelations.validate(updated, among: store.tasks)
+            if links != originalLinks {
+                let current = TaskLinks(of: store.tasks.first { $0.id == task.id } ?? task, among: store.tasks)
+                linked = try links.rebased(from: originalLinks, onto: current).apply(to: &updated, among: store.tasks)
+            }
         }
         catch { saveError = error.localizedDescription; return }
         if isNew && !store.tasks.contains(where: { $0.id == task.id }) { updated.done = false; updated.completedAt = nil }
@@ -454,6 +458,7 @@ struct TaskDetailEditor: View {
         if isNew && !store.tasks.contains(where: { $0.id == task.id }) { store.addTask(updated) }
         else { store.update(updated) }
         store.setStatus(taskId: task.id, statusID: statusID)
+        linked.forEach(store.update)
         if let error = store.persistenceError { saveError = "Could not save: " + error; return }
         guard addSubItem(), commitTitle() else { return }
         finish()

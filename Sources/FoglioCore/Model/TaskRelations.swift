@@ -5,7 +5,7 @@ enum TaskRelationError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingTask: "A related task no longer exists."
-        case .selfReference: "A task cannot be its own parent or blocker."
+        case .selfReference: "A task cannot be linked to itself."
         case .storyParent: "A story has no parent. Link it to the other task instead."
         case .notAParent: "Only a story can have sub-items."
         case .hasSubItems: "This has sub-items, so it must be a story without a parent. Move them to another story first."
@@ -26,7 +26,7 @@ enum TaskRelations {
     }
 
     static func validate(_ draft: TaskItem, among tasks: [TaskItem]) throws {
-        let related = (draft.blockedBy ?? []) + (draft.parentID.map { [$0] } ?? [])
+        let related = (draft.blockedBy ?? []) + (draft.relatedTo ?? []) + (draft.duplicateOf ?? []) + (draft.parentID.map { [$0] } ?? [])
         guard !related.contains(draft.id) else { throw TaskRelationError.selfReference }
         guard related.allSatisfy({ id in tasks.contains { $0.id == id } }) else { throw TaskRelationError.missingTask }
         let values = tasks.filter { $0.id != draft.id } + [draft]

@@ -709,6 +709,8 @@ final class Store {
         for i in tasks.indices {
             if tasks[i].parentID == id { tasks[i].parentID = nil }
             tasks[i].blockedBy?.removeAll { $0 == id }
+            tasks[i].relatedTo?.removeAll { $0 == id }
+            tasks[i].duplicateOf?.removeAll { $0 == id }
         }
         saveTasks()
     }

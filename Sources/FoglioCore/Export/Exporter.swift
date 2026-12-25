@@ -116,6 +116,10 @@ enum Exporter {
             func reference(_ id: UUID) -> String { tasks.first { $0.id == id }.map { $0.ticketID.isEmpty ? id.uuidString : $0.ticketID } ?? id.uuidString }
             if let parent = task.parentID { fields.append("Parent: " + reference(parent)) }
             if !(task.blockedBy ?? []).isEmpty { fields.append("Blocked by: " + (task.blockedBy ?? []).map(reference).joined(separator: ", ")) }
+            let links = TaskLinks(of: task, among: tasks)
+            for kind in TaskLinkKind.allCases where kind != .blockedBy && !links[kind].isEmpty {
+                fields.append("\(kind.label): " + links[kind].map(reference).sorted().joined(separator: ", "))
+            }
             return fields.map { "  - " + $0 }
         }
 
