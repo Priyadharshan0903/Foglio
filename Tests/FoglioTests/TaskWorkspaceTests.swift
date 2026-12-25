@@ -186,6 +186,15 @@ func taskWorkspaceTests() {
         Check.expect(files.allSatisfy(exists), "files are copied into the library")
         do { _ = try store.copyAttachments([sources[0], outside]); Check.expect(false, "a folder must fail") }
         catch { Check.equal(stored(), 2, "a refused folder leaves no copies behind") }
+        let fileLink = outside.appendingPathComponent("Linked.pdf"), folderLink = outside.appendingPathComponent("Linked folder")
+        try! FileManager.default.createSymbolicLink(at: fileLink, withDestinationURL: sources[0])
+        try! FileManager.default.createSymbolicLink(at: folderLink, withDestinationURL: outside)
+        do { _ = try store.copyAttachments([folderLink]); Check.expect(false, "a link to a folder must fail") }
+        catch { Check.equal(stored(), 2, "a link to a folder is refused") }
+        let linked = try! store.copyAttachments([fileLink])
+        let kind = try? store.attachmentURL(linked[0])!.resourceValues(forKeys: [.isRegularFileKey])
+        Check.expect(linked[0].name == "Linked.pdf" && kind?.isRegularFile == true, "a link to a file copies the file")
+        store.removeUnusedAttachments(linked)
 
         store.addTask(TaskItem(label: "Order", attachments: files))
         let reopened = Store(root: root); reopened.load()

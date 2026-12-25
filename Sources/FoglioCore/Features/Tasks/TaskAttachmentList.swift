@@ -27,7 +27,9 @@ struct TaskAttachmentList: View {
             }
             VStack(spacing: 0) {
                 ForEach(attachments) { item in
-                    row(item).overlay(alignment: .bottom) {
+                    TaskAttachmentRow(item: item, store: store, onShow: { show($0, named: item.name) },
+                                      onSave: { save($0, named: item.name) }, onRemove: { onRemove(item) }, onError: onError)
+                    .overlay(alignment: .bottom) {
                         if item.id != attachments.last?.id { Rectangle().fill(theme.lineSoft).frame(height: 1) }
                     }
                 }
@@ -38,44 +40,21 @@ struct TaskAttachmentList: View {
         .onDisappear { Self.removePreview(preview) }
     }
 
-    @ViewBuilder private func row(_ item: TaskAttachment) -> some View {
-        let file = store.attachmentURL(item).flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
-        HStack(spacing: 6) {
-            Button { if let file { show(file, named: item.name) } } label: {
-                HStack(spacing: 10) {
-                    if let file { FileThumbnail(file: file) } else { GlyphIcon(.ban).foregroundStyle(theme.attention).frame(width: Theme.scaled(26)) }
-                    Text(item.name).font(Theme.font(.body)).foregroundStyle(theme.text).lineLimit(1).truncationMode(.middle)
-                    Spacer(minLength: 8)
-                    Text(file.map(Self.size) ?? "File is missing").font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted).fixedSize()
-                }.frame(maxHeight: .infinity).contentShape(Rectangle())
-            }.buttonStyle(.flat).disabled(file == nil).help(file == nil ? "This file is no longer in the library" : "Quick Look \(item.name)")
-            ThemedDropdown(title: "Options for \(item.name)", theme: theme, symbol: .ellipsis, placeholder: true, options: (file.map { file in [
-                DropdownOption("Quick Look") { show(file, named: item.name) },
-                DropdownOption("Open") { if !NSWorkspace.shared.open(file) { onError("No app could open “\(item.name)”.") } },
-                DropdownOption("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) },
-                DropdownOption("Save a copy…") { save(file, named: item.name) },
-                .divider
-            ] } ?? []) + [DropdownOption("Remove", .trash) { onRemove(item) }])
-        }
-        .padding(.leading, 10).padding(.trailing, 4).frame(height: Theme.Size.listRow + 4)
-        .hoverHighlight(theme, cornerRadius: 0)
-    }
-
-    private static func size(_ file: URL) -> String {
-        let bytes = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
-    }
-
     /// Quick Look titles its window with the file's name, and the library's own
     /// names are only identifiers, so it is given a temporary copy.
     private func show(_ file: URL, named name: String) {
         let folder = Self.previews.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let copy = folder.appendingPathComponent(name.replacingOccurrences(of: "/", with: ":"))
+        var safe = name.replacingOccurrences(of: "/", with: ":")
+        if ["", ".", ".."].contains(safe) { safe = file.lastPathComponent }
+        let copy = folder.appendingPathComponent(safe)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: file, to: copy)
             preview = copy
-        } catch { onError(error.localizedDescription) }
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            onError(error.localizedDescription)
+        }
     }
     private static let previews = FileManager.default.temporaryDirectory.appendingPathComponent("foglio-previews", isDirectory: true)
     private static func removePreview(_ copy: URL?) {
@@ -90,6 +69,61 @@ struct TaskAttachmentList: View {
             guard let target = panel.url else { return }
             do { try Data(contentsOf: file, options: .mappedIfSafe).write(to: target, options: .atomic) }
             catch { onError(error.localizedDescription) }
+        }
+    }
+}
+
+private struct TaskAttachmentRow: View {
+    private enum Lookup { case pending, missing, found(URL, size: String) }
+
+    let item: TaskAttachment
+    let store: Store
+    let onShow: (URL) -> Void
+    let onSave: (URL) -> Void
+    let onRemove: () -> Void
+    let onError: (String?) -> Void
+    /// Looked up once, so that typing elsewhere in the task does not touch the disk.
+    @State private var lookup = Lookup.pending
+    @Environment(\.theme) private var theme
+
+    private var file: URL? { if case .found(let url, _) = lookup { url } else { nil } }
+    private var detail: String {
+        switch lookup {
+        case .pending: ""
+        case .missing: "File is missing"
+        case .found(_, let size): size
+        }
+    }
+    private var hint: String {
+        if case .missing = lookup { "This file is no longer in the library" } else { "Quick Look \(item.name)" }
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button { if let file { onShow(file) } } label: {
+                HStack(spacing: 10) {
+                    if let file { FileThumbnail(file: file) }
+                    else if case .missing = lookup { GlyphIcon(.ban).foregroundStyle(theme.attention).frame(width: Theme.scaled(26)) }
+                    else { Color.clear.frame(width: Theme.scaled(26), height: Theme.scaled(26)) }
+                    Text(item.name).font(Theme.font(.body)).foregroundStyle(theme.text).lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 8)
+                    Text(detail).font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted).fixedSize()
+                }.frame(maxHeight: .infinity).contentShape(Rectangle())
+            }.buttonStyle(.flat).disabled(file == nil).help(hint)
+            ThemedDropdown(title: "Options for \(item.name)", theme: theme, symbol: .ellipsis, placeholder: true, options: (file.map { file in [
+                DropdownOption("Quick Look") { onShow(file) },
+                DropdownOption("Open") { if !NSWorkspace.shared.open(file) { onError("No app could open “\(item.name)”.") } },
+                DropdownOption("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) },
+                DropdownOption("Save a copy…") { onSave(file) },
+                .divider
+            ] } ?? []) + [DropdownOption("Remove", .trash, action: onRemove)])
+        }
+        .padding(.leading, 10).padding(.trailing, 4).frame(height: Theme.Size.listRow + 4)
+        .hoverHighlight(theme, cornerRadius: 0)
+        .task(id: item.path) {
+            guard let url = store.attachmentURL(item), FileManager.default.fileExists(atPath: url.path) else { lookup = .missing; return }
+            let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            lookup = .found(url, size: ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
         }
     }
 }

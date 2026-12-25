@@ -160,6 +160,7 @@ final class WorkspaceSession {
             message = "Couldn’t save this workspace. \(error)"
             return
         }
+        let outgoing = store
         if let team {
             let directory = personal.root.appendingPathComponent("teams", isDirectory: true)
                 .appendingPathComponent(team.id.uuidString, isDirectory: true)
@@ -173,6 +174,7 @@ final class WorkspaceSession {
         } else {
             store = personal
         }
+        state.forgetDeletedTask(in: outgoing)
         state.resetForWorkspace(teamID: team?.id)
         activeTeam = team
         defaults.set(team?.id.uuidString, forKey: "activeTeam")

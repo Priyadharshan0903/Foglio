@@ -227,8 +227,9 @@ struct TaskDetailEditor: View {
             // Files dropped on the description itself are placed in its text.
             .dropDestination(for: URL.self) { files, _ in
                 let files = files.filter(\.isFileURL)
+                guard !files.isEmpty else { return false }
                 attach(files)
-                return !files.isEmpty
+                return true
             } isTargeted: { dropping = $0 }
             .overlay { if dropping { Rectangle().strokeBorder(theme.accent, lineWidth: 2).allowsHitTesting(false) } }
         }
