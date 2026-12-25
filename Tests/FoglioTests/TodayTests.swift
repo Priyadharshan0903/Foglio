@@ -35,6 +35,9 @@ func todayTests() {
         Check.equal(place("https://meet.google.com/abc-defg-hij"), "Google Meet", "a link alone shows the service")
         Check.equal(place("https://acme.zoom.us/j/123?pwd=x"), "Zoom", "company addresses belong to their service")
         Check.equal(place("Room 4, https://teams.microsoft.com/l/1"), "Room 4", "a room is kept without the link")
+        Check.equal(place("Room 4 (Floor 2) https://meet.google.com/abc"), "Room 4 (Floor 2)", "a room keeps its own brackets")
+        Check.equal(place("Building A (North) — https://teams.microsoft.com/l/1"), "Building A (North)", "the dash before a link goes with it")
+        Check.equal(place("Room 4 (https://meet.google.com/abc)"), "Room 4", "brackets around the link go with it")
         Check.equal(place("https://example.com/map"), "https://example.com/map", "other links stay as written")
         Check.equal(place("No location"), nil, "a missing place is left out")
     }

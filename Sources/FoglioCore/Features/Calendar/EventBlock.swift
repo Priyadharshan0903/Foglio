@@ -7,8 +7,9 @@ extension DayEvent {
     var placeName: String? {
         guard let place, let url = joinURL, let host = url.host?.lowercased() else { return place }
         let names = ["meet.google.com": "Google Meet", "zoom.us": "Zoom", "teams.microsoft.com": "Microsoft Teams", "webex.com": "Webex"]
-        let room = place.replacingOccurrences(of: #"https?://[^\s,;]+"#, with: "", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ",;|–-()")))
+        let room = place.replacingOccurrences(of: #"https?://[^\s,;)]+"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"\s*\(\s*\)"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ",;|–—-")))
         return room.isEmpty ? names.first { host == $0.key || host.hasSuffix("." + $0.key) }?.value : room
     }
     /// Under way, or about to start.

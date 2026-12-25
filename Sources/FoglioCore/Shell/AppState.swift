@@ -214,8 +214,6 @@ final class AppState {
     /// Bumped to ask the window to put the caret in the page's filter field (⌘F).
     var searchFocusRequests = 0
 
-    /// The event for Calendar to open.
-
     var themeMode: ThemeMode = .dark { didSet { saveTheme() } }
     var accent: AccentColor = .blue { didSet { saveTheme() } }
     /// Saved together, because a theme without an accent is read as an older preference.
