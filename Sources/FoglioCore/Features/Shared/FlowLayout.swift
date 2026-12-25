@@ -29,7 +29,7 @@ struct FlowLayout: Layout {
                     at: CGPoint(x: x, y: y + (row.height - size.height) / 2),
                     proposal: ProposedViewSize(width: size.width, height: hidden ? 0 : size.height)
                 )
-                x += size.width + spacing
+                if !hidden { x += size.width + spacing }
             }
             y += row.height + lineSpacing
         }
@@ -41,17 +41,20 @@ struct FlowLayout: Layout {
         var height: CGFloat = 0
     }
 
+    /// A separator that opens a row is not drawn, so it takes no width there.
     private func layout(subviews: Subviews, maxWidth: CGFloat) -> [Row] {
         var rows: [Row] = []
         var current = Row()
 
         for index in subviews.indices {
             let size = subviews[index].sizeThatFits(.unspecified)
-            let candidate = current.indices.isEmpty ? size.width : current.width + spacing + size.width
+            let separator = subviews[index][IsSeparator.self]
+            let opening = current.indices.allSatisfy { subviews[$0][IsSeparator.self] }
+            let candidate = opening ? (separator ? 0 : size.width) : current.width + spacing + size.width
 
-            if candidate > maxWidth, !current.indices.isEmpty {
+            if candidate > maxWidth, !opening {
                 rows.append(current)
-                current = Row(indices: [index], width: size.width, height: size.height)
+                current = Row(indices: [index], width: separator ? 0 : size.width, height: size.height)
             } else {
                 current.indices.append(index)
                 current.width = candidate

@@ -99,7 +99,7 @@ struct NoteEditor: View {
                 Button { state.openTask(task) } label: {
                     HStack(spacing: 7) {
                         Image(nsImage: task.kind.image).accessibilityHidden(true)
-                        Text(task.ticketID).foregroundStyle(theme.muted)
+                        Text(task.ticketID).monospacedDigit().foregroundStyle(theme.muted).fixedSize()
                         Text(task.label).foregroundStyle(theme.text)
                     }
                     .font(Theme.font(.label, .medium)).lineLimit(1)
