@@ -77,6 +77,7 @@ struct MorphPanel<Content: View>: View {
     let width: CGFloat
     var height: CGFloat?
     /// Distance from the top, or centred when nil. Centring needs a height.
+    /// Either way the row with the window controls stays clear.
     var top: CGFloat?
     var cornerRadius: CGFloat = 16
     let onBackdrop: () -> Void
@@ -89,8 +90,8 @@ struct MorphPanel<Content: View>: View {
     var body: some View {
         GeometryReader { geometry in
             let bounds = geometry.frame(in: .global)
-            let width = min(width, bounds.width - 32), height = height.map { min($0, bounds.height - 32) }
-            let target = CGPoint(x: (bounds.width - width) / 2, y: top ?? max(16, (bounds.height - (height ?? 0)) / 2))
+            let width = min(width, bounds.width - 32), height = height.map { min($0, bounds.height - 88) }
+            let target = CGPoint(x: (bounds.width - width) / 2, y: top ?? max(44, (bounds.height - (height ?? 0)) / 2))
             let start = source.map { CGPoint(x: $0.minX - bounds.minX, y: $0.minY - bounds.minY) }
                 ?? CGPoint(x: target.x + width * 0.02, y: target.y + 6)
             let still = reduceMotion || open

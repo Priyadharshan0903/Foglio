@@ -73,7 +73,7 @@ func todayTests() {
         state.taskProject = "Studio"
         state.createTask(in: store)
         Check.expect(state.taskEdit?.task.project == nil, "a task created from Today ignores the Tasks filter")
-        state.section = .tasks; state.createTask(in: store)
+        state.closeTask(); state.section = .tasks; state.createTask(in: store)
         Check.equal(state.taskEdit?.task.project, "Studio", "a task created in a project joins it")
         state.sidebarVisible = false; state.sidebarWidth = 310
         let reopened = AppState(defaults: defaults)

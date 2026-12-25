@@ -14,6 +14,9 @@ struct MainWindowView: View {
     /// Fixed while open, so saving a dragged width can't move the divider.
     @State private var openingWidth: CGFloat?
 
+    /// Stays set while the task editor returns to its card.
+    @State private var closingTask: TaskPresentation?
+
     private var theme: Theme { state.theme }
 
     var body: some View {
@@ -58,7 +61,16 @@ struct MainWindowView: View {
         .background(theme.page)
         .environment(\.sidebarVisible, $state.sidebarVisible)
         .onAppear { if openingWidth == nil { openingWidth = state.sidebarWidth } }
-        .accessibilityHidden(state.searching)
+        // Keeps the keyboard out of the page while something is open over it.
+        .disabled(state.searching || state.taskEdit != nil)
+        .accessibilityHidden(state.searching || state.taskEdit != nil)
+        .overlay {
+            if let shown = state.taskEdit ?? closingTask {
+                TaskEditorPanel(presentation: shown, state: state, store: store,
+                                onClosed: { if closingTask?.id == shown.id { closingTask = nil } })
+                    .id(shown.id).onAppear { closingTask = shown }
+            }
+        }
         .overlay {
             if state.searching {
                 SearchPalette(state: state, store: store, teamActive: teamActive, workspaces: workspaceResults)
@@ -68,12 +80,6 @@ struct MainWindowView: View {
         .motion(Motion.fade, value: state.searching)
         .environment(\.theme, theme)
         .preferredColorScheme(state.theme.isDark ? .dark : .light)
-        .sheet(item: $state.taskEdit) { presentation in
-            TaskDetailEditor(task: presentation.task, isNew: presentation.isNew, store: store, theme: theme,
-                             closeOnOutsideClick: $state.closeTaskOnOutsideClick,
-                             onClose: { state.taskEdit = nil },
-                             onDelete: { state.deleteTask(presentation.task, in: store); state.taskEdit = nil })
-        }
     }
 
     private var workspaceResults: [SearchResult] {

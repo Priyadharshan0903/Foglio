@@ -34,7 +34,7 @@ struct TasksView: View {
                 switch state.taskLayout {
                 case .board: board.transition(.opacity)
                 case .list: list.transition(.opacity)
-                case .timeline: TaskTimeline(tasks: visible, state: state, store: store, onOpen: state.openTask).transition(.opacity)
+                case .timeline: TaskTimeline(tasks: visible, state: state, store: store, onOpen: { state.openTask($0) }).transition(.opacity)
                 }
             }.motion(Motion.fade, value: state.taskLayout)
         }
@@ -294,6 +294,7 @@ struct TasksView: View {
             .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(theme.line) }
             .hoverHighlight(theme, cornerRadius: 7)
         }.buttonStyle(.flat)
+            .tracksTaskFrame(task.id, in: state)
             .overlay {
                 TaskCardDragSource(taskID: task.id, onOpen: { state.openTask(task) },
                                    onDragChanged: { draggedTaskID = $0; if $0 == nil { boardDragHover = nil } },
@@ -385,6 +386,7 @@ struct TasksView: View {
             .padding(.horizontal, 10).frame(height: 38).hoverHighlight(theme, cornerRadius: 6)
             .overlay(alignment: .bottom) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
         }.buttonStyle(.flat)
+            .tracksTaskFrame(task.id, in: state)
             .overlay {
                 TaskCardDragSource(taskID: task.id, onOpen: { state.openTask(task) }, onDragChanged: { draggedTaskID = $0 })
                     .accessibilityHidden(true)

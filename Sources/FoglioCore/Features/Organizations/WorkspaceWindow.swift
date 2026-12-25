@@ -26,13 +26,13 @@ struct WorkspaceWindow: View {
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(30)) } catch { return }
                 // Never dismiss an in-progress task or calendar edit on refresh.
-                if session.needsRefresh && NSApp.isActive && NSApp.keyWindow?.sheetParent == nil {
+                if session.needsRefresh && NSApp.isActive && session.state.taskEdit == nil && NSApp.keyWindow?.sheetParent == nil {
                     await session.refresh()
                 }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            guard !session.restoring, session.needsRefresh, NSApp.keyWindow?.sheetParent == nil else { return }
+            guard !session.restoring, session.needsRefresh, session.state.taskEdit == nil && NSApp.keyWindow?.sheetParent == nil else { return }
             Task { await session.refresh() }
         }
     }
