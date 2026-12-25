@@ -105,8 +105,9 @@ final class WebSignIn: SignInService {
         var query = ["response_type": "code", "client_id": settings.clientID, "redirect_uri": settings.redirect,
                      "scope": "openid profile email offline_access", "state": state, "nonce": nonce, "code_challenge_method": "S256",
                      "code_challenge": Data(SHA256.hash(data: Data(verifier.utf8))).base64URL]
-        // The browser may still be signed in to the account someone just left.
-        if defaults.bool(forKey: Self.askAgain) { query["prompt"] = "login" }
+        // Providers may leave out the refresh token unless consent is asked for. After signing
+        // out, "login" also asks for the account, because the browser may still know the old one.
+        query["prompt"] = defaults.bool(forKey: Self.askAgain) ? "login consent" : "consent"
         var page = URLComponents(url: provider.authorizationEndpoint, resolvingAgainstBaseURL: false)!
         page.percentEncodedQuery = [page.percentEncodedQuery, Self.form(query)].compactMap { $0 }.joined(separator: "&")
         let answer = try await browse(page.url!, String(settings.redirect.prefix { $0 != ":" }))

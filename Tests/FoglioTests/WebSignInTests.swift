@@ -118,7 +118,7 @@ func webSignInTests() async {
     Check.expect(provider.asked["response_type"] == "code" && provider.asked["code_challenge_method"] == "S256" && provider.asked["tenant"] == "a"
                  && provider.asked["scheme"] == "com.priyadharshan.foglio.dev" && provider.asked["redirect_uri"] == "com.priyadharshan.foglio.dev:/oauth/callback",
                  "the page is asked for a code with PKCE")
-    Check.expect(provider.asked["prompt"] == nil, "someone new is not forced to enter a password again")
+    Check.equal(provider.asked["prompt"], "consent", "a refresh token is asked for, without forcing a password")
     Check.equal(try? await service.accessToken(), "access-1", "the access token is used until it runs out")
     let first = (provider.asked["state"], provider.asked["nonce"], provider.asked["code_challenge"])
     Check.expect(launch().saved == account, "a relaunch keeps the person signed in")
@@ -153,10 +153,10 @@ func webSignInTests() async {
     Check.expect(vault.data == nil && launch().saved == nil && provider.revoked.count == 2, "signing out removes the tokens and revokes them")
 
     Check.equal(try? await service.signIn(), account, "someone who signed out can sign in again")
-    Check.equal(provider.asked["prompt"], "login", "after signing out, the page asks who is signing in")
+    Check.equal(provider.asked["prompt"], "login consent", "after signing out, the page asks who is signing in")
     Check.expect(first.0 != provider.asked["state"] && first.1 != provider.asked["nonce"] && first.2 != provider.asked["code_challenge"], "each attempt has its own secrets")
     _ = try? await service.signIn()
-    Check.expect(provider.asked["prompt"] == nil, "and only once")
+    Check.equal(provider.asked["prompt"], "consent", "and only once")
 
     provider.now += 595
     provider.status = 400
