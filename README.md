@@ -70,6 +70,8 @@ In Notes or a task description, type `/` at the start of a line to search for a 
 
 Open a task to search for an assignee, project, parent or blocker. You can enter new names and select several labels or blockers. Assignee suggestions come from existing task text in the current library. Use **⇧⌘Return** to save.
 
+Each project shows an avatar made from its name. To use a logo instead, right-click the project in the sidebar, or click the avatar on the project's page, and choose **Add Logo…**. Foglio keeps a small copy with your library, and exports include it.
+
 ## Themes and shortcuts
 
 **⌘M** minimizes Foglio to the Dock. Click Foglio in the Dock to restore a minimized or closed window. **⇧⌘Space** opens Quick notes in the main window and **⇧⌘T** opens Tasks.

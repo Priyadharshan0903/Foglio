@@ -87,6 +87,19 @@ func renderPagePreviewsIfRequested() {
     }
     state.closeTask()
     page("list", .tasks) { state.taskLayout = .list }
+    page("project", .tasks) {
+        state.taskLayout = .board
+        state.taskProject = "Letterpress"
+        // A drawn logo, wider than it is tall.
+        let logo = NSImage(size: NSSize(width: 120, height: 90), flipped: false) { rect in
+            NSColor.systemTeal.setFill(); NSBezierPath(ovalIn: rect).fill()
+            NSColor.white.setFill(); NSBezierPath(ovalIn: rect.insetBy(dx: 36, dy: 20)).fill()
+            return true
+        }
+        let file = store.root.appendingPathComponent("logo.tiff")
+        try! logo.tiffRepresentation!.write(to: file)
+        try! store.setProjectLogo("Letterpress", from: file)
+    }
     page("timeline", .tasks) { state.taskLayout = .timeline }
     page("calendar", .calendar)
     if environment["FOGLIO_PAGE_PREVIEW_LIVE"] != nil && only == "menus" {

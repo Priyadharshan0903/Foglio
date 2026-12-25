@@ -117,8 +117,7 @@ struct TodayView: View {
                     Spacer(minLength: 8)
                     if let name = task.assignee, !name.isEmpty { AssigneeMark(name: name) }
                     if let project = task.project, !project.isEmpty {
-                        HStack(spacing: 6) { ProjectMark(name: project); Text(project).lineLimit(1) }
-                            .font(Theme.font(.label)).foregroundStyle(theme.muted).frame(maxWidth: 120, alignment: .leading)
+                        ProjectLabel(name: project, store: store).frame(maxWidth: 120, alignment: .leading)
                     }
                     PriorityMark(priority: task.taskPriority)
                     DueLabel(task: task).frame(width: 46, alignment: .trailing)

@@ -120,7 +120,7 @@ struct TaskDetailEditor: View {
     }
     private var header: some View {
         HStack(spacing: 10) {
-            if !project.isEmpty { ProjectMark(name: project); Text(project).lineLimit(1) } else { Text(lane.label).lineLimit(1) }
+            if !project.isEmpty { ProjectMark(name: project, store: store); Text(project).lineLimit(1) } else { Text(lane.label).lineLimit(1) }
             LucideIcon(.chevronRight, .small).accessibilityHidden(true)
             TypeMark(type: type)
             if isNew { Text("New \(type.rawValue)").foregroundStyle(theme.text) }
@@ -180,7 +180,7 @@ struct TaskDetailEditor: View {
                 }
                 property("Project") {
                     suggestions("Project", symbol: .layers, placeholder: "No project", selection: $project,
-                                values: store.tasks.compactMap(\.project))
+                                values: store.tasks.compactMap(\.project)) { ProjectMark.image($0, store: store) }
                 }
                 property("Labels") { labelPicker }
                 property("Due date") {
@@ -213,15 +213,15 @@ struct TaskDetailEditor: View {
     }
 
     private func suggestions(_ title: String, symbol: Lucide, placeholder: String, selection: Binding<String>,
-                             values: [String]) -> some View {
+                             values: [String], image: @escaping (String) -> NSImage? = { _ in nil }) -> some View {
         let all = Set(values + [selection.wrappedValue]).filter { !$0.isEmpty }.sorted()
         let empty = selection.wrappedValue.isEmpty
         return ThemedDropdown(title: title, theme: theme, value: empty ? placeholder : selection.wrappedValue, symbol: symbol,
-                              field: true, placeholder: empty, search: "Find or enter \(title.lowercased())",
+                              image: empty ? nil : image(selection.wrappedValue), field: true, placeholder: empty, search: "Find or enter \(title.lowercased())",
                               add: { selection.wrappedValue = $0 }, options: [
             DropdownOption(placeholder, .minus, selected: empty) { selection.wrappedValue = "" }
         ] + all.map { name in
-            DropdownOption(name, symbol, selected: selection.wrappedValue == name) { selection.wrappedValue = name }
+            DropdownOption(name, symbol, image: image(name), selected: selection.wrappedValue == name) { selection.wrappedValue = name }
         })
     }
 
