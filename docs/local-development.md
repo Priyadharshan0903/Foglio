@@ -26,6 +26,13 @@ On first launch, choose Personal, create an organization or join with an invite 
 
 ![Foglio Dev welcome screen with Personal, Create an organization and Join an organization](images/dev-welcome.png)
 
+Sign-in is not connected yet ([#132](https://github.com/Priyadharshan0903/Foglio/issues/132)). To try its pages, quit Foglio Dev and open it with an example account. No browser opens, and your Mac's device key still decides which teams you see.
+
+```sh
+./scripts/bundle.sh dev
+open --env FOGLIO_EXAMPLE_SIGN_IN=1 "build/Foglio Dev.app"
+```
+
 1. Choose **Create organization**. Enter an organization name and first team name. **Team ID** is optional and becomes the prefix of ticket IDs, as in `PLAT-1`. Leave it blank and the server makes one from the team name that no other team in the organization uses. Your own ID must start with a letter and contain up to 12 letters or digits.
 2. Check the **top of the sidebar** for the team and organization. **Connected** means Foglio reached the local API. Team tasks are shared, and the server gives each one its ticket number. Notes are local, so two members can have different notes.
 3. Add a note and task. Use the sidebar switcher to return to Personal, then switch back. The team’s note and task should reappear. Calendar and agent access stay in Personal.

@@ -82,37 +82,76 @@ struct WorkspaceWelcome: View {
         self.session = session; _form = State(initialValue: form)
     }
 
+    private enum Page: Equatable { case deviceKey, signedOut, waiting, findingTeams, signedIn(Account), form(OrganizationForm.Mode) }
+    private var page: Page {
+        guard let signIn = session.signIn else { return form.map(Page.form) ?? .deviceKey }
+        if signIn.waiting { return .waiting }
+        guard let account = signIn.account else { return .signedOut }
+        if session.findingTeams { return .findingTeams }
+        return form.map(Page.form) ?? .signedIn(account)
+    }
+
+    private var title: String {
+        switch page {
+        case .deviceKey, .signedOut: "Welcome to Foglio"
+        case .waiting: "Continue in your browser"
+        case .findingTeams, .signedIn: "You’re signed in"
+        case .form(let mode): mode.title
+        }
+    }
+
+    private var hint: String {
+        switch page {
+        case .deviceKey: "Choose where to start. You can switch at any time in the sidebar."
+        case .signedOut: "Sign in to work with your team, or keep everything on this Mac."
+        case .waiting: "Finish signing in there. Foglio continues when you’re done."
+        case .findingTeams: "Looking for your teams."
+        case .signedIn: knowsTeams ? "Create an organization, or join one your team already uses." : "Foglio couldn’t load your teams yet."
+        case .form(let mode): mode.hint
+        }
+    }
+
+    /// Someone whose teams could not be loaded may already have one, so they are not asked to create it.
+    private var knowsTeams: Bool { session.connection == .connected }
+
+    private var notice: String? {
+        switch page {
+        case .signedOut: session.signIn?.problem?.message ?? session.message
+        case .deviceKey, .signedIn: session.message
+        default: nil
+        }
+    }
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
         WelcomePage {
             VStack(spacing: 6) {
-                Text(form?.title ?? "Welcome to Foglio").font(Theme.font(.display, .medium)).foregroundStyle(theme.text)
+                Text(title).font(Theme.font(.display, .medium)).foregroundStyle(theme.text)
                     .accessibilityAddTraits(.isHeader)
-                Text(form?.hint ?? "Choose where to start. You can switch at any time in the sidebar.")
-                    .font(Theme.font(.body)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)
-            }.multilineTextAlignment(.center).id(form?.title).transition(.opacity)
-            // One card for the choices and the form, so it changes size between them.
-            VStack(spacing: 0) {
-                if let form {
-                    SettingsBlock { OrganizationForm(session: session, mode: form) { show(nil) } }.padding(.top, -1).transition(.opacity)
-                } else {
-                    choices.transition(.opacity)
-                }
-            }
-            .background(theme.card).clipShape(shape).overlay { shape.strokeBorder(theme.line).allowsHitTesting(false) }
-            if form == nil {
-                Group {
-                    if let message = session.message {
-                        NoticeBar(message) {
-                            Button("Try again") { Task { await session.start() } }.disabled(session.busy)
+                Text(hint).font(Theme.font(.body)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)
+            }.multilineTextAlignment(.center).id(title).transition(.opacity)
+            // One card for every page, so it changes size between them.
+            VStack(spacing: 0) { card.transition(.opacity) }
+                .frame(maxWidth: .infinity)
+                .background(theme.card).clipShape(shape).overlay { shape.strokeBorder(theme.line).allowsHitTesting(false) }
+            Group {
+                if let notice {
+                    NoticeBar(notice) {
+                        if page != .signedOut {
+                            Button("Try again") { Task { await retry() } }.disabled(session.busy)
                         }
-                    } else {
-                        Text("Teams and their tasks in Foglio Dev use your local server. Notes stay on this Mac.")
-                            .font(Theme.font(.label)).foregroundStyle(theme.muted).multilineTextAlignment(.center)
                     }
-                }.transition(.opacity)
-            }
+                } else if page == .deviceKey {
+                    Text("Teams and their tasks in Foglio Dev use your local server. Notes stay on this Mac.")
+                        .font(Theme.font(.label)).foregroundStyle(theme.muted).multilineTextAlignment(.center)
+                }
+            }.transition(.opacity)
         }
+        .motion(Motion.fade, value: page)
+    }
+
+    private func retry() async {
+        if session.signIn == nil { await session.start() } else { await session.findTeams() }
     }
 
     private func show(_ mode: OrganizationForm.Mode?) {
@@ -120,14 +159,65 @@ struct WorkspaceWelcome: View {
         Motion.perform { form = mode }
     }
 
-    private var choices: some View {
-        VStack(spacing: 0) {
-            choice("Continue in Personal", "Keep your own notes, tasks and calendar on this Mac.", .user, session.usePersonal)
-            Rectangle().fill(theme.lineSoft).frame(height: 1).padding(.horizontal, 16)
-            choice("Create an organization", "Set up your first team and invite people.", .building) { show(.create) }
-            Rectangle().fill(theme.lineSoft).frame(height: 1).padding(.horizontal, 16)
-            choice("Join an organization", "Enter an invite code from a team owner or admin.", .users) { show(.join) }
+    @ViewBuilder private var card: some View {
+        switch page {
+        case .deviceKey:
+            personal; divider; create; divider; join
+        case .signedOut:
+            Button { Task { await session.startSignIn() } } label: { Text("Sign in").frame(maxWidth: .infinity) }
+                .buttonStyle(.primaryAction).keyboardShortcut(.defaultAction).padding(16)
+            divider; leave
+        case .waiting:
+            VStack(spacing: 16) {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Waiting for you to sign in…").font(Theme.font(.body)).foregroundStyle(theme.text)
+                }.accessibilityElement(children: .combine)
+                HStack(spacing: 8) {
+                    Button("Cancel") { session.signIn?.cancel() }.keyboardShortcut(.cancelAction)
+                    Button("Open browser again") { Task { await session.startSignIn() } }
+                }.buttonStyle(.secondaryAction)
+            }.padding(20)
+        case .findingTeams:
+            ProgressView().controlSize(.small).padding(24).accessibilityLabel("Looking for your teams")
+        case .signedIn(let account):
+            person(account); divider
+            if knowsTeams { create; divider; join; divider }
+            leave
+        case .form(let mode):
+            SettingsBlock { OrganizationForm(session: session, mode: mode) { show(nil) } }.padding(.top, -1)
         }
+    }
+
+    private var divider: some View { Rectangle().fill(theme.lineSoft).frame(height: 1).padding(.horizontal, 16) }
+    private var personal: some View {
+        choice("Continue in Personal", "Keep your own notes, tasks and calendar on this Mac.", .user, session.usePersonal)
+    }
+    private var create: some View {
+        choice("Create an organization", "Set up your first team and invite people.", .building) { show(.create) }
+    }
+    private var join: some View {
+        choice("Join an organization", "Enter an invite code from a team owner or admin.", .users) { show(.join) }
+    }
+
+    /// Someone who came here from a team can go back to it without signing in.
+    @ViewBuilder private var leave: some View {
+        if let team = session.activeTeam {
+            choice("Go back to \(team.name)", "Keep working. Your changes are sent later.", .arrowLeft, session.closeSignIn)
+        } else { personal }
+    }
+
+    private func person(_ account: Account) -> some View {
+        HStack(spacing: 14) {
+            Text(account.name.prefix(1).uppercased()).font(Theme.font(.body, .semibold)).foregroundStyle(theme.text)
+                .frame(width: Theme.scaled(38), height: Theme.scaled(38)).background(theme.track, in: Circle()).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(account.name).font(Theme.font(.body, .medium)).foregroundStyle(theme.text)
+                Text(account.email).font(Theme.font(.label)).foregroundStyle(theme.muted).truncationMode(.middle)
+            }.lineLimit(1).help("\(account.name)\n\(account.email)").accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            Button("Use another account", action: session.useAnotherAccount).buttonStyle(.secondaryAction).fixedSize().disabled(session.busy)
+        }.padding(.horizontal, 16).padding(.vertical, Theme.spaced(14))
     }
 
     private func choice(_ title: String, _ hint: String, _ symbol: Glyph, _ action: @escaping () -> Void) -> some View {
@@ -162,7 +252,7 @@ struct WorkspaceSwitcher: View {
             Button { session.usePersonal() } label: {
                 Label("Personal", icon: session.activeTeam == nil ? .check : .user)
             }
-            ForEach(session.organizations) { org in
+            ForEach(session.needsSignIn ? [] : session.organizations) { org in
                 SwiftUI.Section(org.name) {
                     ForEach(org.teams) { team in
                         Button { Task { await session.perform(.list, selecting: team.id) } } label: {
@@ -172,7 +262,11 @@ struct WorkspaceSwitcher: View {
                 }
             }
             Divider()
-            Button("Manage organizations…", action: session.manageOrganizations)
+            if session.needsSignIn {
+                Button("Sign in…", action: session.showSignIn)
+            } else {
+                Button("Manage organizations…", action: session.manageOrganizations)
+            }
         } label: {
             HStack(spacing: 9) {
                 Group {
@@ -218,14 +312,21 @@ struct TeamSyncStatus: View {
     var body: some View {
         if let conflict = session.syncConflict {
             Button(action: session.openConflict) {
-                Text("\(conflict.ticketID) was also edited by a teammate. Open your version.")
-                    .font(Theme.font(.caption)).foregroundStyle(theme.accentDeep).multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
+                link("\(conflict.ticketID) was also edited by a teammate. Open your version.")
+            }.buttonStyle(.flat).modifier(SettingsFocus())
+        } else if session.needsSignIn {
+            Button(action: session.showSignIn) {
+                link("You’re signed out. Sign in to sync your team’s tasks.")
             }.buttonStyle(.flat).modifier(SettingsFocus())
         } else {
             Text(session.syncProblem ?? "Team tasks are shared. Notes stay on this Mac.")
                 .font(Theme.font(.caption)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private func link(_ text: String) -> some View {
+        Text(text).font(Theme.font(.caption)).foregroundStyle(theme.accentDeep).multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 #endif

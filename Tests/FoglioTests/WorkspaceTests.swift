@@ -13,10 +13,16 @@ final class FixtureWorkspaceAPI: WorkspaceAPI {
     ]
     var calls = 0
     var offline = false
+    /// The server refuses the sign-in.
+    var expired = false
+    private func check() throws {
+        if offline { throw URLError(.cannotConnectToHost) }
+        if expired { throw WorkspaceError(status: 401, message: "Sign in again.") }
+    }
 
     func memberships(_ action: WorkspaceAction) async throws -> Memberships {
         calls += 1
-        if offline { throw URLError(.cannotConnectToHost) }
+        try check()
         let id: UUID?
         switch action {
         case .list: id = nil
@@ -33,7 +39,7 @@ final class FixtureWorkspaceAPI: WorkspaceAPI {
 
     private var servers: [UUID: FakeTeamServer] = [:]
     private func server(_ team: UUID) throws -> FakeTeamServer {
-        if offline { throw URLError(.cannotConnectToHost) }
+        try check()
         if servers[team] == nil { servers[team] = FakeTeamServer() }
         return servers[team]!
     }
