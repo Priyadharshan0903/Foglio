@@ -52,6 +52,7 @@ struct TaskStatusManager: View {
             }
         }
         .padding(24).frame(width: Theme.scaled(600), height: Theme.scaled(620)).foregroundStyle(theme.text).environment(\.theme, theme)
+        .onAppear { if editingID != nil { naming = true } }
         .sheet(item: $deleting, onDismiss: stopRenamingDeleted) { TaskStatusDeletion(status: $0, store: store, theme: theme) }
         .sheetSurface(theme)
     }

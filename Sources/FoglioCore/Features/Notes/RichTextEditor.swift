@@ -69,7 +69,8 @@ struct RichEditorToolbar: View {
     var showsHistory = true
     @State private var linkLabel = ""
     @State private var linkURL = ""
-    @FocusState private var linkFocused: Bool
+    private enum LinkField { case label, url }
+    @FocusState private var linkFocus: LinkField?
 
     @State private var copied = false
 
@@ -85,8 +86,8 @@ struct RichEditorToolbar: View {
         .dropdown(isPresented: $controller.linkRequested) {
             VStack(alignment: .leading, spacing: 10) {
                 Text(controller.textView?.currentLink == nil ? "Insert link" : "Edit link").font(Theme.font(.heading, .semibold))
-                TextField("Link text", text: $linkLabel).inputField()
-                TextField("https://…", text: $linkURL).focused($linkFocused).inputField(focused: linkFocused).onSubmit(applyLink)
+                TextField("Link text", text: $linkLabel).focused($linkFocus, equals: .label).inputField(focused: linkFocus == .label)
+                TextField("https://…", text: $linkURL).focused($linkFocus, equals: .url).inputField(focused: linkFocus == .url).onSubmit(applyLink)
                 HStack {
                     Button("Remove link") { controller.textView?.removeLink(); controller.linkRequested = false }
                         .buttonStyle(.flat).foregroundStyle(theme.muted).disabled(!controller.hasSelection && controller.textView?.currentLink == nil)
@@ -98,7 +99,7 @@ struct RichEditorToolbar: View {
             .preferredColorScheme(theme.isDark ? .dark : .light)
             .onAppear {
                 let link = controller.textView?.currentLink
-                linkLabel = link?.label ?? controller.selectedText; linkURL = link?.target ?? ""; linkFocused = true
+                linkLabel = link?.label ?? controller.selectedText; linkURL = link?.target ?? ""; linkFocus = .url
             }
         }
         .padding(.horizontal, inset).padding(.vertical, 8)
