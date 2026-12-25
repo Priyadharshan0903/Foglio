@@ -13,6 +13,8 @@ type member struct {
 	Role          string      `json:"role"`
 	JoinedAt      time.Time   `json:"joinedAt"`
 	IsCurrentUser bool        `json:"isCurrentUser"`
+	Name          string      `json:"name,omitempty"`
+	Email         string      `json:"email,omitempty"`
 }
 
 func listMembers(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, error) {
@@ -29,7 +31,7 @@ func listMembers(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, error)
 	}
 	members := make([]member, 0, len(rows))
 	for _, row := range rows {
-		members = append(members, member{row.UserID, row.Role, row.JoinedAt.Time, row.IsCurrentUser})
+		members = append(members, member{row.UserID, row.Role, row.JoinedAt.Time, row.IsCurrentUser, row.Name.String, row.Email.String})
 	}
 	return map[string][]member{"members": members}, nil
 }

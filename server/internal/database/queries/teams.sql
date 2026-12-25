@@ -1,6 +1,6 @@
 -- name: CheckSchema :exec
 -- Check the serving role's access without reading personal or team records.
-SELECT u.id, o.id, om.role, t.ticket_key, tm.team_id, ev.id, gd.id, pr.number, rv.id,
+SELECT u.name, o.id, om.role, t.ticket_key, tm.team_id, ev.id, gd.id, pr.number, rv.id,
     st.id, tk.id, tb.task_id, ch.seq, nt.id, tr.repository_id, tp.number,
     gi.id, gr.pulls_checked_at, go.org_id, ga.org_id
 FROM users u, organizations o, org_members om, teams t, team_members tm, team_invites ti, org_member_events ev,
@@ -17,14 +17,6 @@ JOIN org_members om ON (om.org_id, om.user_id) = (tm.org_id, tm.user_id)
 JOIN organizations o ON o.id = tm.org_id
 WHERE tm.user_id = $1
 ORDER BY o.name, t.name, t.id;
-
--- name: FindDevice :one
-SELECT id FROM users WHERE issuer = 'foglio-local-dev' AND subject = $1;
-
--- name: RegisterDevice :one
-INSERT INTO users (issuer, subject) VALUES ('foglio-local-dev', $1)
-ON CONFLICT (issuer, subject) DO UPDATE SET subject = excluded.subject
-RETURNING id;
 
 -- name: ListOrganizations :many
 SELECT o.id, o.name, m.role

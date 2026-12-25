@@ -42,19 +42,36 @@ Add versioned SQL files with Goose Up and Down sections in `internal/database/mi
 
 ## Membership model
 
-A user is identified by the pair of issuer and subject. Email can change. Roles belong to organization memberships. Teams have distinct ticket keys within each organization. A team created without one gets a free key from its name, such as `PLAT` or `PLAT2`. Keys are the prefix of ticket IDs, and a team member must also belong to that team's organization. Removing an organization membership removes the associated team grants. Rejoining requires explicit team membership again.
+A user is identified by the pair of issuer and subject. Names and emails can change, and never identify anyone. Roles belong to organization memberships. Teams have distinct ticket keys within each organization. A team created without one gets a free key from its name, such as `PLAT` or `PLAT2`. Keys are the prefix of ticket IDs, and a team member must also belong to that team's organization. Removing an organization membership removes the associated team grants. Rejoining requires explicit team membership again.
 
-The local Compose override enables `FOGLIO_LOCAL_DEV=1` on the API. This is a loopback-only development mode. Never enable it on a public or shared deployment. The client generates a random 32-byte credential and sends it as a hex bearer token. The server maps its SHA-256 digest to a device user and checks membership for each operation. A new device is registered on its first successful write. BizAuth sign-in is pending.
+The local Compose override enables `FOGLIO_LOCAL_DEV=1` on the API. This is a loopback-only development mode. Never enable it on a public or shared deployment. The client generates a random 32-byte credential and sends it as a hex bearer token. The server maps its SHA-256 digest to a device user and checks membership for each operation. A new device is registered on its first successful write.
+
+## Sign-in
+
+A shared server needs real accounts. Set both values to serve the team routes to people who signed in:
+
+| Variable | Value |
+| --- | --- |
+| `FOGLIO_SIGN_IN_ISSUER` | The `https` address of an OpenID Connect provider, exactly as its tokens write `iss`. |
+| `FOGLIO_SIGN_IN_AUDIENCE` | The `aud` value the provider puts in access tokens for this API. |
+
+- **Tokens:** the server accepts RS256 access tokens with the right issuer, audience, expiry and signature. It refuses tokens bound to a key (`cnf`), because it does not check those proofs.
+- **Keys:** the server finds the provider's keys through its discovery document and keeps them for an hour. A new key ID makes it look again, at most every 30 seconds.
+- **`401` or `503`:** `401` means sign in again. `503` means the provider could not be asked, so the token may still be good.
+- **People:** the first request creates the user. `GET /v1/me` returns their ID, name and email. Name and email come from the token's `name` and `email` claims, and a token without them keeps the last known ones. Other members of an organization can see both.
+- **Device keys:** they never work with real sign-in. The server does not start if `FOGLIO_LOCAL_DEV=1` is set too. With neither, it serves only the health check and any webhook.
+
+To try a provider with the local stack, set both values and an empty `FOGLIO_LOCAL_DEV=` in `.env`, then run `make dev-backend`. [`.env.example`](../.env.example) lists every setting.
 
 Creating an organization also creates its first team. Owners and admins can create teams and issue single-use codes for teams they belong to. The server stores SHA-256 digests of random 32-byte invite codes. Accepting a code within seven days grants organization membership and access to that team in a single transaction. Existing roles are preserved. Email delivery and public invite links are pending.
 
 ## Organization member API
 
-These routes use the same development credential and transaction as the rest of the workspace API. The URL identifies the target. The caller always comes from the bearer credential.
+These routes use the same credential and transaction as the rest of the workspace API. The URL identifies the target. The caller always comes from the bearer credential.
 
 | Method and path | Access | Result |
 | --- | --- | --- |
-| `GET /v1/orgs/{org}/members` | Any member of that organization | `200` with `members` ordered by join time and user ID. Each item contains `userId`, `role`, `joinedAt` and `isCurrentUser`. |
+| `GET /v1/orgs/{org}/members` | Any member of that organization | `200` with `members` ordered by join time and user ID. Each item contains `userId`, `role`, `joinedAt` and `isCurrentUser`, plus `name` and `email` when they are known. |
 | `PATCH /v1/orgs/{org}/members/{user}` | Owners and admins can promote members. Only owners can demote admins. | Send `{"role":"admin"}` or `{"role":"member"}`. Success returns `204`. |
 | `DELETE /v1/orgs/{org}/members/{user}` | Owners can remove admins or members. Admins can remove members. | Send an empty body. Success returns `204` and revokes all team memberships in that organization. |
 

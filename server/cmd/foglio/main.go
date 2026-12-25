@@ -17,6 +17,7 @@ import (
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
 	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
 	"github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
+	"github.com/Priyadharshan0903/Foglio/server/internal/signin"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -62,6 +63,11 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("GitHub App settings: %w", err)
 	}
+	localDev := os.Getenv("FOGLIO_LOCAL_DEV") == "1"
+	people, err := signInFromEnv(localDev)
+	if err != nil {
+		return fmt.Errorf("sign-in settings: %w", err)
+	}
 	addr := os.Getenv("HTTP_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:8788"
@@ -72,11 +78,16 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	}
 	handler := httpapi.New(db.New(pool).CheckSchema, logger)
 	github := httpapi.NewGitHub(pool, app, logger)
-	if os.Getenv("FOGLIO_LOCAL_DEV") == "1" {
+	switch {
+	case localDev:
 		httpapi.RegisterLocalWorkspaces(handler, pool, github, logger)
-		if app != nil {
-			httpapi.RegisterGitHubConnect(handler, github)
-		}
+	case people != nil:
+		httpapi.RegisterWorkspaces(handler, pool, github, people, logger)
+	default:
+		logger.Info("team routes are off until sign-in is set up")
+	}
+	if app != nil && (localDev || people != nil) {
+		httpapi.RegisterGitHubConnect(handler, github)
 	}
 	if webhookSecret != "" {
 		httpapi.RegisterGitHubWebhook(handler, pool, webhookSecret, github, logger)
@@ -102,6 +113,19 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		defer cancel()
 		return server.Shutdown(shutdownCtx)
 	}
+}
+
+// signInFromEnv returns nil when sign-in is not set up. Local development accepts any
+// device, so a server that has real accounts refuses to start with it.
+func signInFromEnv(localDev bool) (*signin.Verifier, error) {
+	issuer, audience := os.Getenv("FOGLIO_SIGN_IN_ISSUER"), os.Getenv("FOGLIO_SIGN_IN_AUDIENCE")
+	if issuer == "" && audience == "" {
+		return nil, nil
+	}
+	if localDev {
+		return nil, errors.New("turn off FOGLIO_LOCAL_DEV to use real sign-in")
+	}
+	return signin.New(issuer, audience)
 }
 
 // githubAppFromEnv returns nil when no GitHub App is set up. Half a setup is an error,

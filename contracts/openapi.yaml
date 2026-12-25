@@ -28,18 +28,30 @@ paths:
                 properties:
                   status:
                     const: unavailable
+  /v1/me:
+    get:
+      operationId: showProfile
+      summary: Show who is signed in
+      security: [{signIn: []}, {localDevice: []}]
+      responses:
+        '200':
+          description: The signed-in person. A device has no name or email, and gets 403 until its first write.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Profile'}
+        default: {$ref: '#/components/responses/Error'}
   /v1/orgs:
     get:
       operationId: listMemberships
-      summary: List organizations and explicitly joined teams for this local device
-      security: [{localDevice: []}]
+      summary: List organizations and explicitly joined teams for this person
+      security: [{signIn: []}, {localDevice: []}]
       responses:
         '200': {$ref: '#/components/responses/Memberships'}
         default: {$ref: '#/components/responses/Error'}
     post:
       operationId: createOrganization
       summary: Create an organization, grant ownership and join the first team
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       requestBody:
         required: true
         content:
@@ -61,7 +73,7 @@ paths:
     get:
       operationId: listOrganizationMembers
       summary: Show the member directory to members of this organization
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       responses:
         '200':
           description: Memberships ordered by join time and user ID.
@@ -86,7 +98,7 @@ paths:
       operationId: changeOrganizationRole
       summary: Promote a member as owner or admin, or demote an admin as owner
       description: Self-edits and changes to the owner are forbidden. Only owners can edit another admin.
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       requestBody:
         required: true
         content:
@@ -105,7 +117,7 @@ paths:
       operationId: removeOrganizationMember
       summary: Remove a member and all their team access in this organization
       description: Owners and admins can remove members. Only owners may remove admins. Self-removal and owner removal are forbidden.
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       responses:
         '204':
           description: Membership removed.
@@ -117,7 +129,7 @@ paths:
       operationId: getGitHubConnection
       summary: List the GitHub accounts connected to an organization
       description: Any member can read this. Only owners and admins see the repository names.
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       responses:
         '200': {$ref: '#/components/responses/GitHubConnection'}
         default: {$ref: '#/components/responses/Error'}
@@ -130,7 +142,7 @@ paths:
       description: >-
         The link works once and expires after 15 minutes. Nothing is connected until the person signs in to GitHub,
         chooses an account that has the app or installs it, and confirms the organization on a Foglio page.
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       responses:
         '200':
           description: Open this address in a browser.
@@ -152,7 +164,7 @@ paths:
       operationId: refreshGitHubConnection
       summary: Ask GitHub which repositories are shared now, as an owner or admin
       description: A repository that is no longer shared disappears from every team, with its links.
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       responses:
         '200': {$ref: '#/components/responses/GitHubConnection'}
         '502':
@@ -170,7 +182,7 @@ paths:
       operationId: disconnectGitHub
       summary: Disconnect a GitHub account from an organization, as an owner
       description: Its pull requests disappear from every team in the organization. The app stays installed on GitHub.
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       responses:
         '204':
           description: Disconnected, or it was not connected.
@@ -179,7 +191,7 @@ paths:
     post:
       operationId: createTeam
       summary: Create and join a team as an owner or admin
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       parameters:
         - $ref: '#/components/parameters/Org'
       requestBody:
@@ -200,7 +212,7 @@ paths:
     post:
       operationId: createInvite
       summary: Issue a seven-day single-use code for a team you manage and belong to
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       parameters:
         - name: team
           in: path
@@ -217,7 +229,7 @@ paths:
     post:
       operationId: acceptInvite
       summary: Join an organization and the invited team, preserving any existing role
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       requestBody:
         required: true
         content:
@@ -233,7 +245,7 @@ paths:
       operationId: listStatuses
       summary: List the team's board columns from left to right
       description: Every team has the four default columns. Editing columns is not available yet.
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       responses:
         '200':
           description: Board columns in order.
@@ -258,7 +270,7 @@ paths:
         Each item appears once with its current state, so skipped sequence numbers are normal. A task can refer to a
         parent or blocker that arrives on a later page. When an item is deleted, remove links to it from other tasks and
         clear conflictOf on notes that point to it. The feed does not list those tasks and notes as changed.
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       parameters:
         - name: after
           in: query
@@ -290,7 +302,7 @@ paths:
       operationId: createTask
       summary: Create a task and assign its ticket number
       description: The client chooses the ID, so a task made offline keeps it. Create a parent or blocker before the task that refers to it.
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       parameters:
         - $ref: '#/components/parameters/Operation'
       requestBody:
@@ -324,7 +336,7 @@ paths:
       description: >-
         Edits to different fields are all kept. For the same field, the last write to reach the server wins. A new
         description needs baseVersion, the task version the edit started from.
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       parameters:
         - $ref: '#/components/parameters/Operation'
       requestBody:
@@ -348,7 +360,7 @@ paths:
     delete:
       operationId: deleteTask
       summary: Delete a task permanently and remove links to it
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       parameters:
         - $ref: '#/components/parameters/Operation'
       responses:
@@ -370,7 +382,7 @@ paths:
       description: >-
         The pull request must be in a repository connected to this team, and Foglio must have received an event for it. A
         manual link stays when the title, description or branch changes. Linking again after an unlink restores the link.
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       parameters:
         - $ref: '#/components/parameters/Operation'
       requestBody:
@@ -406,7 +418,7 @@ paths:
       operationId: unlinkPullRequest
       summary: Remove a pull request from a task
       description: Later GitHub events do not add the link again, even if they mention the ticket ID.
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       parameters:
         - $ref: '#/components/parameters/Operation'
       responses:
@@ -421,7 +433,7 @@ paths:
     get:
       operationId: listTeamRepositories
       summary: List the GitHub repositories connected to a team
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       responses:
         '200': {$ref: '#/components/responses/Repositories'}
         default: {$ref: '#/components/responses/Error'}
@@ -436,7 +448,7 @@ paths:
         GitHub must share the repository with the team's organization. Everyone on the team can then see its linked pull
         requests. The server also loads recent pull requests from GitHub. If that fails the repository is still connected.
         Connecting it again repeats the import.
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       responses:
         '200': {$ref: '#/components/responses/Repositories'}
         '404':
@@ -447,7 +459,7 @@ paths:
       operationId: disconnectTeamRepository
       summary: Disconnect a repository and remove its pull requests from the team's tasks
       description: Manual links and unlink choices for this repository are also removed.
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       responses:
         '204':
           description: Disconnected, or it was not connected.
@@ -459,7 +471,7 @@ paths:
       operationId: createNote
       summary: Create a Markdown note
       description: The client chooses the ID, so a note made offline keeps it.
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       parameters:
         - $ref: '#/components/parameters/Operation'
       requestBody:
@@ -494,7 +506,7 @@ paths:
         A new body needs baseVersion, the note version the edit started from. If the body changed after that version, the
         saved body stays and the incoming one is stored as a separate note. That copy's ID is the operation ID. Other
         fields in the request are still applied. If the note was deleted (404), save the text as a new note.
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       parameters:
         - $ref: '#/components/parameters/Operation'
       requestBody:
@@ -515,7 +527,7 @@ paths:
     delete:
       operationId: deleteNote
       summary: Permanently delete a note that is in the trash
-      security: [{localDevice: []}]
+      security: [{signIn: []}, {localDevice: []}]
       parameters:
         - $ref: '#/components/parameters/Operation'
       responses:
@@ -591,6 +603,11 @@ components:
       in: header
       name: X-Hub-Signature-256
       description: HMAC SHA-256 of the raw request body, keyed with GITHUB_WEBHOOK_SECRET and written as sha256=<hex>.
+    signIn:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from the provider in FOGLIO_SIGN_IN_ISSUER, signed with RS256 for FOGLIO_SIGN_IN_AUDIENCE. The server creates the person on their first request.
     localDevice:
       type: http
       scheme: bearer
@@ -715,6 +732,24 @@ components:
         role: {type: string, enum: [owner, admin, member]}
         joinedAt: {type: string, format: date-time}
         isCurrentUser: {type: boolean}
+        name: {$ref: '#/components/schemas/PersonName'}
+        email: {$ref: '#/components/schemas/PersonEmail'}
+    Profile:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: {type: string, format: uuid}
+        name: {$ref: '#/components/schemas/PersonName'}
+        email: {$ref: '#/components/schemas/PersonEmail'}
+    PersonName:
+      type: string
+      maxLength: 120
+      description: From the sign-in provider. Missing when the provider has not sent one.
+    PersonEmail:
+      type: string
+      maxLength: 254
+      description: From the sign-in provider, for display only. It never identifies a person.
     Name:
       type: string
       minLength: 1
@@ -823,7 +858,7 @@ components:
                 type: array
                 items: {$ref: '#/components/schemas/Organization'}
     Error:
-      description: Invalid fields or invite (400), missing credential (401), denied operation (403), missing member (404), conflict (409) or service error (500).
+      description: Invalid fields or invite (400), missing, expired or refused credential (401), denied operation (403), missing member (404), conflict (409), service error (500) or sign-in that cannot be checked right now (503).
       content:
         application/json:
           schema:

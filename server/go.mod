@@ -3,6 +3,7 @@ module github.com/Priyadharshan0903/Foglio/server
 go 1.26.0
 
 require (
+	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/pressly/goose/v3 v3.27.1
 	golang.org/x/text v0.44.0
