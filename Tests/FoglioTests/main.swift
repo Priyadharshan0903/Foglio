@@ -37,7 +37,7 @@ MainActor.assumeIsolated { tasksTests() }
 MainActor.assumeIsolated { laneTests() }
 MainActor.assumeIsolated { trashTests() }
 MainActor.assumeIsolated { todayTests() }
-MainActor.assumeIsolated { searchTests() }
+MainActor.assumeIsolated { searchTests(); runSearchKeyboardTests() }
 MainActor.assumeIsolated { exportTests() }
 
 MainActor.assumeIsolated { renderPreviewsIfRequested() }
