@@ -7,6 +7,9 @@ struct OrganizationsPage: View {
     @State private var form: OrganizationForm.Mode?
     @State private var invite: (team: WorkspaceTeam, code: String)?
     @State private var copied = false
+    @State private var openMembers: UUID?
+    /// Read from the session, so a changed role or lost access is noticed.
+    private var membersOf: Organization? { session.organizations.first { $0.id == openMembers } }
 
     var body: some View {
         VStack(spacing: 28) {
@@ -14,6 +17,8 @@ struct OrganizationsPage: View {
                 SettingsCard(form.title, hint: form.hint) {
                     SettingsBlock { OrganizationForm(session: session, mode: form) { show(nil) } }
                 }
+            } else if let membersOf {
+                OrganizationMembers(session: session, organization: membersOf) { openMembers = nil }
             } else {
                 SettingsCard("Membership", hint: session.organizations.isEmpty && session.connection == .connected
                              ? "You haven’t joined an organization yet." : nil) {
@@ -63,6 +68,10 @@ struct OrganizationsPage: View {
                     }
                 }
                 if let invite, invite.team.id == team.id { inviteCode(invite.code) }
+            }
+            SettingsRow("Members", hint: org.canManage ? "See who is in \(org.name), change roles or remove someone." : "See who is in \(org.name).") {
+                Button(org.canManage ? "Manage" : "View") { session.message = nil; invite = nil; openMembers = org.id }.buttonStyle(.secondaryAction)
+                    .accessibilityLabel("\(org.canManage ? "Manage" : "View") members of \(org.name)")
             }
             if org.canManage {
                 SettingsBlock {

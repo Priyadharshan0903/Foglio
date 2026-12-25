@@ -37,6 +37,30 @@ final class FixtureWorkspaceAPI: WorkspaceAPI {
 
     func invite(team: UUID) async throws -> String { "fixture" }
 
+    var directory: [UUID: [OrganizationMember]] = [:]
+    /// Answers the next change with this, as when someone else was faster.
+    var refusal: WorkspaceError?
+    func members(organization: UUID) async throws -> [OrganizationMember] {
+        try check()
+        guard let list = directory[organization] else { throw WorkspaceError(status: 403, message: "No access") }
+        return list
+    }
+    func changeRole(organization: UUID, member: UUID, to role: String) async throws {
+        try answer()
+        directory[organization] = directory[organization]?.map {
+            $0.id == member ? OrganizationMember(userId: $0.userId, role: role, joinedAt: $0.joinedAt, isCurrentUser: $0.isCurrentUser, name: $0.name, email: $0.email) : $0
+        }
+    }
+    func removeMember(organization: UUID, member: UUID) async throws {
+        try answer()
+        directory[organization]?.removeAll { $0.id == member }
+    }
+    private func answer() throws {
+        try check()
+        defer { refusal = nil }
+        if let refusal { throw refusal }
+    }
+
     private var servers: [UUID: FakeTeamServer] = [:]
     private func server(_ team: UUID) throws -> FakeTeamServer {
         try check()
@@ -234,7 +258,29 @@ private func checkDisposableAPIIfRequested() async {
         }
         await syncScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, first: owner, second: guest)
         await checkPullRequests(port: port, owner: owner, guest: guest, team: added.organizations[0].teams.first { $0.id == id }!)
+        try await checkMembers(organization: organization.id, owner: owner, guest: guest)
     } catch { Check.expect(false, "native client integration failed — \(error.localizedDescription)") }
+}
+
+private func checkMembers(organization: UUID, owner: LocalWorkspaceAPI, guest: LocalWorkspaceAPI) async throws {
+    func refused(_ message: String, _ change: () async throws -> Void) async {
+        do { try await change(); Check.expect(false, message) } catch { Check.equal((error as? WorkspaceError)?.status, 403, message) }
+    }
+    let list = try await owner.members(organization: organization)
+    guard list.count == 2, let me = list.first(where: \.isCurrentUser), let person = list.first(where: { !$0.isCurrentUser }) else {
+        Check.expect(false, "the server lists the owner and the guest")
+        return
+    }
+    Check.expect(me.role == "owner" && person.role == "member" && abs(me.joinedAt.timeIntervalSinceNow) < 600, "the client reads roles and join dates")
+    await refused("a member cannot remove the owner") { try await guest.removeMember(organization: organization, member: me.id) }
+    await refused("nobody can change their own role") { try await owner.changeRole(organization: organization, member: me.id, to: "member") }
+    try await owner.changeRole(organization: organization, member: person.id, to: "admin")
+    let role = try await guest.memberships(.list).organizations.first?.role
+    Check.equal(role, "admin", "the person gets the new role")
+    try await owner.removeMember(organization: organization, member: person.id)
+    let left = try await guest.memberships(.list).organizations, remaining = try await owner.members(organization: organization)
+    Check.expect(left.isEmpty && remaining.map(\.id) == [me.id], "a removed person loses the organization")
+    await refused("and can no longer see who is in it") { _ = try await guest.members(organization: organization) }
 }
 
 /// Signs events the way GitHub does. The test server must use this secret, and its

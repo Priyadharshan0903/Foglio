@@ -63,6 +63,7 @@ Task { @MainActor in
     await teamTaskSyncTests()
     await workspaceTests()
     await signInTests()
+    await memberTests()
     #endif
     await calendarReloadTests()
     await connectorIntegrationTests()
