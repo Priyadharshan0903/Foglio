@@ -86,14 +86,19 @@ func boardLayoutTests() {
     Check.suite("Board — lanes and the add button share the width") {
         let gap: CGFloat = 12, least = Theme.scaled(236)
         for lanes in [4, 6] {
-            let tight = CGFloat(lanes) * least + CGFloat(lanes - 1) * gap
+            let tight = CGFloat(lanes) * (least + gap) + Theme.Size.control
             for width in [tight, tight + 20, tight + 400] {
                 let lane = BoardLayout.laneWidth(in: width, lanes: lanes, gap: gap)
-                Check.expect(CGFloat(lanes) * (lane + gap) + Theme.Size.control <= width, "\(lanes) lanes and the add button fit in \(Int(width)) points")
+                Check.expect(lane >= least && CGFloat(lanes) * (lane + gap) + Theme.Size.control <= width, "\(lanes) lanes and the add button fit in \(Int(width)) points")
             }
-            let lane = BoardLayout.laneWidth(in: tight - 1, lanes: lanes, gap: gap)
-            Check.expect(lane >= least, "lanes that do not fit keep their width and scroll")
-            Check.expect(abs((lane + gap) * CGFloat(lanes - 1) - gap - (tight - 1)) < 1, "a scrolling board ends on a whole lane")
+            let bare = CGFloat(lanes) * least + CGFloat(lanes - 1) * gap
+            for (width, shown) in [(tight - 1, lanes), (bare - 1, lanes - 1)] {
+                let lane = BoardLayout.laneWidth(in: width, lanes: lanes, gap: gap)
+                Check.expect(lane >= least, "lanes that do not fit keep their width and scroll")
+                Check.expect(abs((lane + gap) * CGFloat(shown) - gap - width) < 1, "a scrolling board ends on a whole lane")
+            }
         }
+        Check.equal(BoardLayout.laneWidth(in: 100, lanes: 0, gap: gap), least, "a board without lanes has a usable width")
+        Check.equal(BoardLayout.laneWidth(in: 100, lanes: 1, gap: gap), least, "a single lane never shrinks in a narrow window")
     }
 }
