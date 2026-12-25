@@ -37,8 +37,8 @@ func renderSettingsPreviewsIfRequested() {
         render("welcome-" + mode.rawValue, width: 900, height: 700,
                content: WorkspaceWelcome(session: session).environment(\.theme, state.theme))
         for action in [OrganizationForm.Mode.create, .join] {
-            let preview = SettingsCard(action.title, hint: action.hint, theme: state.theme) {
-                OrganizationForm(session: session, mode: action, cancel: {})
+            let preview = SettingsCard(action.title, hint: action.hint) {
+                SettingsBlock { OrganizationForm(session: session, mode: action, cancel: {}) }
             }.frame(width: 460).padding(36).background(state.theme.bg).environment(\.theme, state.theme)
                 .preferredColorScheme(state.theme.isDark ? .dark : .light)
             render(action.title + "-" + mode.rawValue, width: 532, height: 500, content: preview)
