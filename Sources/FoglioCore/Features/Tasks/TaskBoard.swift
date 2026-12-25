@@ -37,6 +37,8 @@ struct TaskBoard<Menu: View>: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     private var reduceMotion: Bool { Motion.isReduced(systemReduceMotion) }
     private let gap: CGFloat = 12
+    /// Around the cards in a lane and between them.
+    private let inset: CGFloat = 8
 
     var body: some View {
         GeometryReader { geometry in
@@ -60,11 +62,11 @@ struct TaskBoard<Menu: View>: View {
                     heading(status, count: tasks.count)
                     ScrollView {
                         LazyVStack(spacing: 0) { cards(tasks, status: status, group: nil) }
-                            .padding(.bottom, 8).modifier(cardMotion(tasks, status: status, group: nil))
+                            .modifier(cardMotion(tasks, status: status, group: nil))
                             .background(TaskDragAutoScroll(isDragging: draggedID != nil).allowsHitTesting(false).accessibilityHidden(true))
                     }.anchorPreference(key: TaskColumnViewportKey.self, value: .bounds) { $0 }
                 }
-                .padding(.horizontal, 5).padding(.bottom, 5).frame(width: width, height: height, alignment: .topLeading)
+                .padding(.horizontal, inset).frame(width: width, height: height, alignment: .topLeading)
                 .background { laneShape(status) }
                 .onHover { point(at: status, inside: $0) }
                 .modifier(target(tasks, status: status, group: nil))
@@ -81,7 +83,7 @@ struct TaskBoard<Menu: View>: View {
             HStack(spacing: gap) {
                 ForEach(store.statuses) { status in
                     heading(status, count: rowTasks.filter { store.status(for: $0).id == status.id }.count)
-                        .padding(.horizontal, 5).frame(width: width).background { laneShape(status) }
+                        .padding(.horizontal, inset).frame(width: width).background { laneShape(status) }
                         .onHover { point(at: status, inside: $0) }
                 }
                 addLane
@@ -109,7 +111,7 @@ struct TaskBoard<Menu: View>: View {
         let tasks = group.tasks.filter { store.status(for: $0).id == status.id }
         return VStack(spacing: 0) { cards(tasks, status: status, group: group.value) }
             .modifier(cardMotion(tasks, status: status, group: group.value))
-            .padding(.top, 5).padding(.horizontal, 5).padding(.bottom, 1)
+            .padding(.top, inset).padding(.horizontal, inset)
             .frame(width: width, alignment: .top).frame(minHeight: Theme.scaled(48), maxHeight: .infinity, alignment: .top)
             .background { laneShape(status) }
             .modifier(target(tasks, status: status, group: group.value))
@@ -118,7 +120,7 @@ struct TaskBoard<Menu: View>: View {
     // MARK: - Lane parts
 
     private func laneShape(_ status: TaskBoardStatus) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.control)
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card)
         return shape.fill(status.vivid(theme).opacity(state.appearance.laneTint * 0.3)).background(theme.lane, in: shape)
     }
 
@@ -161,17 +163,17 @@ struct TaskBoard<Menu: View>: View {
         let slot = slot(tasks, status: status, group: group)
         ForEach(tasks) { task in
             if slot.shown && task.id == slot.before {
-                TaskDropPlaceholder(height: draggedSize.height, theme: theme).padding(.bottom, 4)
+                TaskDropPlaceholder(height: draggedSize.height, theme: theme).padding(.bottom, inset)
             }
             // Keep the native drag source mounted until AppKit ends its session,
             // but remove its occupied space immediately.
             card(task, peers: tasks).frame(height: task.id == draggedID ? 0 : nil)
                 .opacity(task.id == draggedID ? 0 : 1).clipped()
-                .padding(.bottom, task.id == draggedID ? 0 : 4)
+                .padding(.bottom, task.id == draggedID ? 0 : inset)
                 .transition(.scale(scale: 0.96).combined(with: .opacity))
         }
         if slot.shown && slot.before == nil {
-            TaskDropPlaceholder(height: draggedSize.height, theme: theme).padding(.bottom, 4)
+            TaskDropPlaceholder(height: draggedSize.height, theme: theme).padding(.bottom, inset)
         }
         if tasks.isEmpty && !slot.shown && filtered && group == nil {
             Text("No matching tasks").font(Theme.font(.label)).foregroundStyle(theme.muted).frame(maxWidth: .infinity, minHeight: 34)

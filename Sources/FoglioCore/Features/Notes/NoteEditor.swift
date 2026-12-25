@@ -10,7 +10,7 @@ struct NoteEditor: View {
     @State private var controller = NoteEditorController()
     @FocusState private var titleFocused: Bool
     @State private var width: CGFloat = 0
-    private var inset: CGFloat { Appearance.current.noteInset(in: width) }
+    private var inset: CGFloat { max(Appearance.current.noteInset(in: width), width >= Theme.scaled(600) ? 40 : 24) }
     private var theme: Theme { state.theme }
 
     /// The title takes the caret in a task, because an editor that goes away
@@ -33,7 +33,7 @@ struct NoteEditor: View {
                 RichTextEditor(id: note.id, markdown: bodyBinding, controller: controller,
                                theme: theme, baseURL: store.root,
                                requestFocus: startsWriting && !isEmpty,
-                               inset: inset, showsHistory: false,
+                               inset: inset, showsHistory: false, toolbarBelow: true,
                                onBlur: { store.flushPendingSaves() })
             }
         }
@@ -65,34 +65,38 @@ struct NoteEditor: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 2) {
-                TextField("Untitled note", text: titleBinding, axis: .vertical)
-                    .textFieldStyle(.plain).font(Theme.font(.display, .semibold))
-                    .foregroundStyle(theme.text).lineLimit(1...3)
-                    .focused($titleFocused)
-                    .onSubmit { controller.textView?.window?.makeFirstResponder(controller.textView) }
-                Spacer(minLength: 12)
-                if !state.sourceMode { HistoryButtons(controller: controller, theme: theme) }
-                options
-            }
-            HStack(spacing: 4) {
-                ThemedDropdown(title: "Move to folder", theme: theme, value: note.folder.label, symbol: .folder, options: store.folders.map { folder in
-                    DropdownOption(folder.label, selected: folder == note.folder) { store.move(noteIds: [note.id], to: folder) }
-                }).fixedSize()
-                linkedTask
-                Spacer(minLength: 8)
-                if width >= Theme.scaled(420) {
-                    Text("Edited \(Relative.label(for: note.updatedAt))")
-                        .font(Theme.font(.caption)).monospacedDigit().foregroundStyle(theme.muted).fixedSize()
-                }
-            }.padding(.leading, -8)
+        VStack(alignment: .leading, spacing: 10) {
+            details
+            TextField("Untitled note", text: titleBinding, axis: .vertical)
+                .textFieldStyle(.plain).font(Theme.font(.display, .semibold))
+                .foregroundStyle(theme.text).lineLimit(1...3)
+                .focused($titleFocused)
+                .onSubmit { controller.textView?.window?.makeFirstResponder(controller.textView) }
         }
-        .padding(.horizontal, inset).padding(.top, 16).padding(.bottom, 6)
+        .padding(.horizontal, inset).padding(.top, 10)
     }
 
-    /// Opens the linked task, or offers one to link. An older library can link
-    /// to something that is no longer a task.
+    /// Where the note belongs, when it was edited, and what can be done with it.
+    /// The buttons reach into the margin, so their icons line up with the text.
+    private var details: some View {
+        HStack(spacing: 2) {
+            ThemedDropdown(title: "Move to folder", theme: theme, value: note.folder.label, symbol: .folder, options: store.folders.map { folder in
+                DropdownOption(folder.label, selected: folder == note.folder) { store.move(noteIds: [note.id], to: folder) }
+            }).fixedSize()
+            linkedTask
+            Spacer(minLength: 8)
+            if width >= Theme.scaled(520) {
+                Text("Edited \(Relative.label(for: note.updatedAt))")
+                    .font(Theme.font(.caption)).monospacedDigit().foregroundStyle(theme.muted).fixedSize().padding(.trailing, 6)
+            }
+            if !state.sourceMode { HistoryButtons(controller: controller, theme: theme) }
+            options
+        }.padding(.horizontal, -8)
+    }
+
+    /// Opens the linked task, or offers one to link; a narrow editor leaves that
+    /// to the options menu. An older library can link to something that is no
+    /// longer a task.
     @ViewBuilder private var linkedTask: some View {
         if let pin = note.pin {
             if let task = store.tasks.first(where: { $0.label == pin }) {
@@ -109,7 +113,7 @@ struct NoteEditor: View {
             } else {
                 Label(pin, icon: .link).font(Theme.font(.label, .medium)).foregroundStyle(theme.muted).lineLimit(1).padding(.horizontal, 8)
             }
-        } else if !store.pinTargets.isEmpty {
+        } else if !store.pinTargets.isEmpty, width >= Theme.scaled(420) {
             ThemedDropdown(title: "Link a task", theme: theme, value: "Link a task", symbol: .link, placeholder: true, search: "Find a task",
                            options: store.pinTargets.map { target in DropdownOption(target) { setPin(target) } }).fixedSize()
         }

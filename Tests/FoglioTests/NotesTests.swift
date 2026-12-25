@@ -110,9 +110,11 @@ func selectionTests() {
         let suite = "FoglioFolders-\(UUID())", defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let state = AppState(defaults: defaults)
-        Check.expect(state.noteFoldersVisible, "folders are shown until they are hidden")
+        Check.expect(!state.noteFoldersVisible, "the folder column stays closed until it is asked for")
+        state.noteFoldersVisible = true
+        Check.expect(AppState(defaults: defaults).noteFoldersVisible, "showing it is remembered")
         state.noteFoldersVisible = false
-        Check.expect(!AppState(defaults: defaults).noteFoldersVisible, "hiding them is remembered")
+        Check.expect(!AppState(defaults: defaults).noteFoldersVisible, "and so is hiding it again")
         state.selectingNotes = true; state.noteSelection = [UUID()]
         state.showFolder(.scratch)
         Check.expect(state.folderFilter == .scratch && !state.selectingNotes && state.noteSelection.isEmpty,

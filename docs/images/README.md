@@ -7,8 +7,8 @@ These are native SwiftUI snapshots from the opt-in test preview renderers. They 
 | Image | Renderer | Content |
 | --- | --- | --- |
 | `tasks-board.png` | `Tests/FoglioTests/PagePreviews.swift` | Dark board from the sample library, with stories, sub-items, a custom In review status, due dates and priorities. |
-| `today.png` | `Tests/FoglioTests/PagePreviews.swift` | Today with example meetings, tasks and notes. |
-| `task-editor.png` | `Tests/FoglioTests/PagePreviews.swift` | A story from the sample library, with sub-items and properties. |
+| `today.png` | `Tests/FoglioTests/PagePreviews.swift` | Today's timeline with example meetings, tasks and recent notes. |
+| `task-editor.png` | `Tests/FoglioTests/PagePreviews.swift` | A story from the sample library in the side panel beside the board, with its properties under the title. |
 | `notes-editor.png` | `Tests/FoglioTests/PagePreviews.swift` | Folders, the note list and a note with a checklist. |
 | `calendar.png` | `Tests/FoglioTests/PagePreviews.swift` | A week from three example calendars. |
 | `agent-connections.png` | `Tests/FoglioTests/SettingsPreviews.swift` | Agent settings with access switches and setup buttons. |

@@ -88,6 +88,10 @@ func renderPagePreviewsIfRequested() {
     page("search", .today) { state.searching = true }
     page("search-board", .tasks) { state.taskLayout = .board; state.searching = true }
     page("notes", .notes)
+    page("notes-folders", .notes) { state.noteFoldersVisible = true }
+    state.noteFoldersVisible = false
+    page("notes-empty", .notes) { state.showFolder(store.addFolder(named: "Invoices")) }
+    store.deleteFolder(Folder("Invoices")); state.showFolder(nil)
     page("notes-filter", .notes) { state.search = "nothing like this" }
     page("notes-select", .notes) { state.search = ""; state.selectingNotes = true; state.noteSelection = Set(store.notes.prefix(2).map(\.id)) }
     state.section = .notes; state.endNoteSelection()
@@ -133,14 +137,14 @@ func renderPagePreviewsIfRequested() {
     if let item = store.tasks.first(where: { $0.kind == .subBug }) { state.showRelatedTask(item) }
     page("sub-item", .tasks)
     if let task = store.tasks.first(where: { !($0.blockedBy ?? []).isEmpty }) { state.showRelatedTask(task) }
-    state.taskPlacement = .drawer
-    page("drawer", .tasks)
+    state.taskPlacement = .dialog
+    page("dialog", .tasks)
     // Tall enough for every section under the description.
     for mode in [ThemeMode.dark, .light] {
         state.themeMode = mode
         render("sections-\(mode.rawValue)", height: 1240, MainWindowView(state: state, store: store, calendar: calendar))
     }
-    state.taskPlacement = .dialog; state.closeTask()
+    state.taskPlacement = .drawer; state.closeTask()
     page("new-task", .tasks) { state.createTask(in: store) }
     state.closeTask()
     render("style-settings", width: 1000, height: 1360, SettingsView(state: state, store: store).environment(\.theme, state.theme))
@@ -182,13 +186,32 @@ func renderPagePreviewsIfRequested() {
     page("calendar", .calendar) { state.calendarScope = .week }
     page("calendar-day", .calendar) { state.calendarScope = .day }
     page("calendar-month", .calendar) { state.calendarScope = .month }
+    // Event sizes from a narrow week with overlaps to a wide one, ahead and past.
+    let blocks: [(String, CGFloat, CGFloat)] = [("Photography", 34, 109), ("Photography", 60, 109), ("Printer visit", 60, 53), ("Stand-up", 60, 25),
+                                                ("Stand-up", 122, 25), ("Launch check", 122, 39), ("Client presentation", 122, 81), ("Catalogue review", 78, 53)]
+    render("calendar-blocks", width: 760, height: 520, VStack(spacing: 0) {
+        ForEach([ThemeMode.light, .dark]) { mode in
+            VStack(spacing: 10) {
+                ForEach([1.0, -30], id: \.self) { hours in
+                    HStack(alignment: .top, spacing: 8) {
+                        ForEach(blocks.indices, id: \.self) { index in
+                            let (title, width, height) = blocks[index], start = Date().addingTimeInterval(hours * 3600)
+                            EventBlock(event: DayEvent(id: "\(index)", title: title, start: start, end: start.addingTimeInterval(3600), location: "", organizer: "—", attendees: [], calendar: "Studio"),
+                                       mark: Mark.allCases[index % Mark.allCases.count], size: CGSize(width: width, height: height)).frame(width: width, height: height)
+                        }
+                    }
+                }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity).background(mode.theme.page).environment(\.theme, mode.theme)
+        }
+    })
     let guests = ["Mira Olsen", "Jonah Beck", "Priya Shah", "Tom Avery", "Lena Fox", "Sam Reed", "Ida Holm", "Noor Aziz"]
     for (name, start, place, people) in [("call", -20, "https://meet.google.com/abc-defg-hij", guests), ("room", -300, "Meeting room 2", [])] {
         let event = DayEvent(id: name, title: name == "call" ? "Design review of the spring collection" : "Stand-up", start: Date().addingTimeInterval(Double(start) * 60),
                              end: Date().addingTimeInterval(Double(start + 90) * 60), location: place, organizer: people.first ?? "—", attendees: people, calendar: "Studio")
-        render("calendar-event-\(name)", width: 1000, height: 420, HStack(alignment: .top, spacing: 0) {
+        render("calendar-event-\(name)", width: 880, height: 560, HStack(alignment: .top, spacing: 0) {
             ForEach([ThemeMode.light, .dark]) { mode in
-                EventDetailSheet(event: event, mark: .violet, theme: mode.theme, actions: EventActions(open: { _ in }, takeNotes: { _ in }, addFollowUp: { _ in }))
+                EventDetailPanel(event: event, mark: .violet, actions: EventActions(open: { _ in }, takeNotes: { _ in }, addFollowUp: { _ in })) {}
+                    .frame(width: 440).environment(\.theme, mode.theme)
             }
         })
     }

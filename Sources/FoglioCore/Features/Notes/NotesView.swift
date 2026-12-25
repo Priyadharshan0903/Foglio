@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Folders, the notes in the selected one, and the open note.
+/// The notes in the selected folder and the open one, with the folders above
+/// the list or, when chosen, in a column of their own.
 struct NotesView: View {
     @Bindable var state: AppState
     let store: Store
@@ -41,12 +42,10 @@ struct NotesView: View {
                 ColumnLine()
             }
             if state.showingDeletedNotes { DeletedNotes(state: state, store: store) }
-            else if visibleNotes.isEmpty { emptyPage } else {
-                NoteList(state: state, notes: visibleNotes, activeID: activeNote?.id, folders: store.folders,
-                         onMove: { store.move(noteIds: $0, to: $1) }, onDelete: { pendingDeletion = $0 })
-                    .frame(width: Theme.scaled(264))
+            else if showsFolders && visibleNotes.isEmpty { emptyPage } else {
+                listPane
                 ColumnLine()
-                editorPane
+                if visibleNotes.isEmpty { emptyPage } else { editorPane }
             }
         }
         .pageBar(theme) {
@@ -133,8 +132,8 @@ struct NotesView: View {
 
     // MARK: - Header
 
-    /// A narrow window keeps its space for the note, and offers the folders in
-    /// a menu instead.
+    /// A narrow window keeps its space for the note, with the folders above the
+    /// list instead.
     private var fitsFolders: Bool { width >= Theme.scaled(900) }
     private var showsFolders: Bool { state.noteFoldersVisible && fitsFolders }
 
@@ -150,7 +149,6 @@ struct NotesView: View {
     private var header: some View {
         PageHeader(state.folderFilter?.label ?? "All notes", subtitle: subtitle) {
             if state.selectingNotes { selectionActions } else {
-                if !showsFolders { folderMenu }
                 PageFilterField(state: state, placeholder: "Filter notes", width: fitsFolders ? 220 : 150)
                 newNoteButton
                 ThemedDropdown(title: "Notes options", theme: theme, symbol: .ellipsis, options: [
@@ -165,14 +163,6 @@ struct NotesView: View {
         }
         .overlay(alignment: .bottom) { PageLine() }
         .motion(Motion.fade, value: state.selectingNotes)
-    }
-
-    private var folderMenu: some View {
-        ThemedDropdown(title: "Folder", theme: theme, value: state.folderFilter?.label ?? "All notes", outlined: true, options: [
-            DropdownOption("All notes", .files, selected: state.folderFilter == nil) { state.showFolder(nil) }, .divider
-        ] + store.folders.map { folder in
-            DropdownOption(folder.label, .folder, selected: state.folderFilter == folder) { state.showFolder(folder) }
-        })
     }
 
     /// Takes the place of the page's actions while notes are being ticked.
@@ -201,7 +191,21 @@ struct NotesView: View {
             .help("New note in \(state.folderFilter?.label ?? Folder.scratch.label) (⌘N)")
     }
 
-    // MARK: - Editor
+    // MARK: - List and editor
+
+    /// The folders stay when the chosen one is empty, to get back out of it.
+    private var listPane: some View {
+        VStack(spacing: 0) {
+            if !showsFolders { NoteFolderBar(state: state, store: store) }
+            if visibleNotes.isEmpty { Spacer(minLength: 0) } else {
+                NoteList(state: state, notes: visibleNotes, activeID: activeNote?.id, folders: store.folders,
+                         onMove: { store.move(noteIds: $0, to: $1) }, onDelete: { pendingDeletion = $0 })
+            }
+        }
+        .frame(width: Theme.scaled(fitsFolders && !showsFolders ? 284 : 264))
+        // The page header is glass, and a tint must not run up behind it.
+        .background(theme.track, ignoresSafeAreaEdges: [])
+    }
 
     @ViewBuilder private var editorPane: some View {
         if let note = activeNote {

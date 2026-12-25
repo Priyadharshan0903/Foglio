@@ -15,22 +15,40 @@ struct RichTextEditor: View {
     var inset: CGFloat = 28
     /// Off where the page has its own undo and redo buttons.
     var showsHistory = true
+    /// Puts the formatting tools on a floating strip under the text.
+    var toolbarBelow = false
+    /// Grows with the text instead of scrolling. Longer text is cut off at
+    /// this height under a fade until Show more opens it in full.
+    var collapsedHeight: CGFloat? = nil
+    /// The ground under the text, which the fade blends into.
+    var ground: Color? = nil
     var onBlur: () -> Void = {}
+
+    @State private var textHeight: CGFloat = 0
+    @State private var expanded = false
 
     var body: some View {
         VStack(spacing: 0) {
-            RichEditorToolbar(controller: controller, theme: theme, inset: inset - 8, showsHistory: showsHistory)
+            if !toolbarBelow { toolbar }
             ZStack(alignment: .topLeading) {
                 ContinuousNoteEditor(noteID: id, markdown: markdown, color: NSColor(theme.text),
                                      checklistAccent: NSColor(theme.accent), checklistInk: NSColor(theme.onAccent),
                                      checklistOutline: NSColor(theme.muted), controller: controller,
                                      requestFocus: requestFocus, onChange: { markdown = $0 }, onBlur: onBlur,
                                      attachmentBaseURL: baseURL, accessibilityName: accessibilityName,
-                                     linkColor: NSColor(theme.accentDeep), codeBackground: NSColor(theme.codeBg), inset: inset)
+                                     linkColor: NSColor(theme.accentDeep), codeBackground: NSColor(theme.codeBg), inset: inset,
+                                     scrolls: collapsedHeight == nil, onHeight: { textHeight = $0 })
                 if markdown.isEmpty {
                     Text(placeholder).font(Theme.font(.document)).foregroundStyle(theme.muted)
                         .padding(.horizontal, inset).padding(.top, min(20, inset)).allowsHitTesting(false)
                 }
+            }
+            .frame(height: collapsedHeight.map { expanded && overflows ? textHeight + Theme.scaled(32) : $0 })
+            .overlay(alignment: .bottom) { if collapsedHeight != nil && overflows { lengthToggle } }
+            .onChange(of: id) { expanded = false }
+            .onChange(of: textHeight) {
+                // Typing past the cut-off opens the text so the caret stays in view.
+                if overflows, !expanded, let view = controller.textView, view.window?.firstResponder === view { expanded = true }
             }
             .overlay(alignment: .topLeading) {
                 GeometryReader { geometry in
@@ -54,11 +72,49 @@ struct RichTextEditor: View {
                     }
                 }
             }
+            if toolbarBelow {
+                toolbar.overlay(alignment: .top) {
+                    LinearGradient(colors: [theme.page.opacity(0), theme.page], startPoint: .top, endPoint: .bottom)
+                        .frame(height: Self.fade).offset(y: -Self.fade).allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
         }
         .tint(theme.accentDeep)
         .alert("Couldn't attach file", isPresented: Binding(get: { controller.errorMessage != nil }, set: { if !$0 { controller.errorMessage = nil } })) {
             Button("OK") { controller.errorMessage = nil }
         } message: { Text(controller.errorMessage ?? "") }
+    }
+
+    /// The text fades out over this distance above a strip below it.
+    private static let fade: CGFloat = 20
+
+    private var overflows: Bool { collapsedHeight.map { textHeight > $0 + 1 } ?? false }
+
+    private var lengthToggle: some View {
+        VStack(spacing: 0) {
+            if !expanded {
+                LinearGradient(colors: [(ground ?? theme.page).opacity(0), ground ?? theme.page], startPoint: .top, endPoint: .bottom)
+                    .frame(height: Theme.scaled(56)).allowsHitTesting(false).accessibilityHidden(true)
+            }
+            Button {
+                Motion.perform { expanded.toggle() }
+            } label: {
+                HStack(spacing: 5) {
+                    Text(expanded ? "Show less" : "Show more")
+                    GlyphIcon(expanded ? .chevronUp : .chevronDown, .small)
+                }
+                .font(Theme.font(.label, .medium)).foregroundStyle(theme.accentDeep)
+                .padding(.horizontal, 10).frame(height: Theme.scaled(24))
+                .hoverHighlight(theme, cornerRadius: Theme.Radius.small)
+            }
+            .buttonStyle(.flat).padding(.bottom, 8)
+            .frame(maxWidth: .infinity).background(expanded ? Color.clear : ground ?? theme.page)
+            .accessibilityLabel(expanded ? "Show less of the description" : "Show the whole description")
+        }
+    }
+
+    private var toolbar: some View {
+        RichEditorToolbar(controller: controller, theme: theme, inset: inset - 8, showsHistory: showsHistory, floating: toolbarBelow)
     }
 }
 
@@ -67,6 +123,7 @@ struct RichEditorToolbar: View {
     let theme: Theme
     var inset: CGFloat = 24
     var showsHistory = true
+    var floating = false
     @State private var linkLabel = ""
     @State private var linkURL = ""
     private enum LinkField { case label, url }
@@ -75,6 +132,17 @@ struct RichEditorToolbar: View {
     @State private var copied = false
 
     var body: some View {
+        if floating {
+            tools.padding(4).glassPanel(theme, cornerRadius: Theme.Radius.card)
+                .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 14).frame(maxWidth: .infinity)
+        } else {
+            tools.padding(.horizontal, inset).padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .bottom) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
+        }
+    }
+
+    private var tools: some View {
         FlowLayout(spacing: 2, lineSpacing: 4) {
             if controller.selectedStyle == .codeBlock {
                 codeTools
@@ -102,9 +170,6 @@ struct RichEditorToolbar: View {
                 linkLabel = link?.label ?? controller.selectedText; linkURL = link?.target ?? ""; linkFocus = .url
             }
         }
-        .padding(.horizontal, inset).padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .bottom) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
     }
 
     private var separator: some View {

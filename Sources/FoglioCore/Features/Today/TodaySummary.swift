@@ -55,6 +55,29 @@ struct TodaySummary {
     }
 }
 
+/// Today's meetings on either side of the current time: those already over,
+/// those under way or next, and the rest of the day.
+struct TodayTimeline {
+    let earlier: [DayEvent]
+    let current: [DayEvent]
+    let later: [DayEvent]
+
+    init(events: [DayEvent], now: Date) {
+        let sorted = events.sorted { $0.start < $1.start }
+        let shown = Self.highlighted(sorted, now: now)
+        current = sorted.filter { shown.contains($0.id) }
+        earlier = sorted.filter { !shown.contains($0.id) && $0.start <= now }
+        later = sorted.filter { !shown.contains($0.id) && $0.start > now }
+    }
+
+    /// The meetings under way, or the next one when nothing is on.
+    static func highlighted(_ events: [DayEvent], now: Date) -> Set<String> {
+        let current = events.filter { $0.start <= now && $0.end > now }
+        let shown = current.isEmpty ? events.filter { $0.start > now }.min { $0.start < $1.start }.map { [$0] } ?? [] : current
+        return Set(shown.map(\.id))
+    }
+}
+
 extension AppState {
     /// A note titled after the meeting, ready to type into.
     @MainActor func takeNotes(on event: DayEvent, in store: Store) {

@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import SwiftUI
 @testable import FoglioCore
 
 @MainActor
@@ -28,6 +29,10 @@ func todayTests() {
                     "0 due today · 0 in progress", "teams leave meetings out")
     }
 
+    Check.suite("Today — the timeline takes three quarters of a wide page") {
+        Check.equal(TodayView.columnWidth(in: 1600), 1200, "a wide page leaves a margin on each side")
+        Check.equal(TodayView.columnWidth(in: 700), 700, "a narrow page uses its whole width")
+    }
     Check.suite("Today — a meeting link reads as its service") {
         func place(_ location: String) -> String? {
             DayEvent(id: "1", title: "Call", start: now, end: now, location: location, organizer: "", attendees: [], calendar: "").placeName
@@ -64,6 +69,36 @@ func todayTests() {
         Check.equal(overdue.groups.flatMap(\.rows).map(\.task.label), ["Overdue"], "long-overdue open work stays, old finished work does not")
         Check.expect(overdue.groups.first?.rows.first.map { $0.start == 0 && $0.days == 1 } == true, "long-overdue work sits at the left edge")
         Check.expect(TimelineModel(tasks: [], now: now).groups.isEmpty, "no tasks makes an empty timeline")
+    }
+
+    Check.suite("Today — the timeline highlights what is on, or what is next") {
+        func meeting(_ id: String, _ start: Double, _ end: Double) -> DayEvent {
+            DayEvent(id: id, title: id, start: now.addingTimeInterval(start * 60), end: now.addingTimeInterval(end * 60),
+                     location: "", organizer: "—", attendees: [], calendar: "Studio")
+        }
+        let past = meeting("past", -90, -30), on = meeting("on", -10, 20), overlap = meeting("overlap", -5, 40)
+        let ending = meeting("ending", -30, 0), next = meeting("next", 60, 90), later = meeting("later", 120, 150)
+        Check.equal(TodayTimeline.highlighted([past, next, later], now: now), ["next"], "the next meeting when nothing is on")
+        Check.equal(TodayTimeline.highlighted([past, on, overlap, next], now: now), ["on", "overlap"], "every meeting under way")
+        Check.equal(TodayTimeline.highlighted([ending, meeting("starting", 0, 30), next], now: now), ["starting"], "a meeting ends as the next begins")
+        Check.equal(TodayTimeline.highlighted([past], now: now), [], "nothing once the day is over")
+        let day = TodayTimeline(events: [later, next, on, past], now: now)
+        Check.expect(day.earlier.map(\.id) == ["past"] && day.current.map(\.id) == ["on"] && day.later.map(\.id) == ["next", "later"],
+                     "the timeline puts finished meetings before the current time, then what is on, then the rest in order")
+        let evening = TodayTimeline(events: [past, ending], now: now)
+        Check.expect(evening.earlier.map(\.id) == ["past", "ending"] && evening.current.isEmpty && evening.later.isEmpty, "after the last meeting everything is earlier")
+    }
+
+    Check.suite("Sidebar — the agent status opens its settings page") {
+        let suite = "FoglioSettingsPane-\(UUID())", defaults = UserDefaults(suiteName: suite)!
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
+        let state = AppState(defaults: defaults), store = Store(root: root); store.load()
+        state.requestedSettingsPane = .agents
+        let view = NSHostingView(rootView: SettingsView(state: state, store: store))
+        view.frame = NSRect(x: 0, y: 0, width: 900, height: 600); view.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        Check.expect(state.requestedSettingsPane == nil, "Settings takes the requested page when it opens")
     }
 
     Check.suite("Title bar — double-click follows the system setting") {

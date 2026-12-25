@@ -17,8 +17,8 @@ struct PageHeader<Mark: View, Actions: View>: View {
                 SidebarToggle().padding(.leading, 62).transition(.opacity)
             }
             mark
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Theme.font(.title, .medium)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(Theme.font(.title, .semibold)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
                 if let subtitle {
                     Text(subtitle).font(Theme.font(.body)).monospacedDigit().foregroundStyle(theme.muted)
                 }

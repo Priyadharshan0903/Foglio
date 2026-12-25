@@ -17,47 +17,73 @@ extension DayEvent {
     var host: String? { organizer.isEmpty || organizer == "—" ? nil : organizer }
 }
 
-/// A meeting in the day and week views: its time on a strip above its title, or
-/// both on one line when it is short.
+/// A meeting in the day and week views: its title, then its time below or, when
+/// it is short, beside it.
 struct EventBlock: View {
     let event: DayEvent
     let mark: Mark
-    let height: CGFloat
+    let size: CGSize
     @Environment(\.theme) private var theme
 
-    private var strip: CGFloat { Theme.scaled(21) }
-    private var title: some View { Text(event.title).font(Theme.font(.caption, .medium)) }
+    private static let leading: CGFloat = 11
+    private static let trailing: CGFloat = 5
+    private static let vertical: CGFloat = 3
+
+    /// How many lines the title may take above the time, or nil when there is
+    /// only room for one line in all. A word that is wider than the block would
+    /// be broken in the middle, so such a title is cut off on its first line.
+    static func titleLines(_ title: String, in size: CGSize) -> Int? {
+        let font = Typo.sansNSFont(Theme.TextSize.label.points, .semibold)
+        let line = height(of: font), time = height(of: Typo.sansNSFont(Theme.TextSize.caption.points))
+        let lines = Int((size.height - 2 * vertical - time) / line)
+        guard lines > 0 else { return nil }
+        let longest = title.split(whereSeparator: \.isWhitespace).map { (String($0) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        return longest > size.width - leading - trailing ? 1 : lines
+    }
+
+    private static func height(of font: NSFont) -> CGFloat { font.ascender - font.descender + font.leading }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous)
-        let soft = mark.soft(theme)
+        let lines = Self.titleLines(event.title, in: size)
         Group {
-            if height >= strip + Theme.scaled(22) {
+            if let lines {
                 VStack(alignment: .leading, spacing: 0) {
+                    title.lineLimit(lines)
                     ViewThatFits(in: .horizontal) {
-                        Text(event.time).fixedSize()
-                        Text(Clock.hhmm(event.start)).lineLimit(1).minimumScaleFactor(0.75)
+                        time(event.time)
+                        time(Clock.hhmm(event.start))
+                        // Beside other events there may be no room for a time.
+                        Color.clear.frame(width: 0, height: 0)
                     }
-                    .font(Theme.font(.caption)).monospacedDigit().padding(.horizontal, 6)
-                    .frame(maxWidth: .infinity, alignment: .leading).frame(height: strip).background(soft)
-                    Text(event.title).font(Theme.font(.label, .medium)).multilineTextAlignment(.leading)
-                        .padding(.horizontal, 6).padding(.vertical, 4)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                }.background(soft.opacity(0.45))
+                }.padding(.vertical, Self.vertical)
             } else {
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 6) { title; Text(Clock.hhmm(event.start)).font(Theme.font(.caption)).monospacedDigit() }.fixedSize()
-                    title
+                    HStack(alignment: .firstTextBaseline, spacing: 6) { title.fixedSize(); time(Clock.hhmm(event.start)) }
+                    title.lineLimit(1)
                 }
-                .lineLimit(1).padding(.horizontal, 6).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).background(soft)
             }
         }
-        .foregroundStyle(mark.color(theme))
-        // The grid lines stop at the event.
-        .background(theme.page).clipShape(shape)
-        .overlay { shape.strokeBorder(mark.vivid(theme).opacity(0.35)) }
-        .opacity(event.isPast ? 0.7 : 1)
+        .multilineTextAlignment(.leading)
+        .padding(.leading, Self.leading).padding(.trailing, Self.trailing)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: lines == nil ? .leading : .topLeading)
+        .background(mark.soft(theme).opacity(0.72))
+        .overlay(alignment: .leading) { Capsule().fill(mark.vivid(theme)).frame(width: 3).padding(3) }
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(mark.vivid(theme).opacity(0.3)) }
+        .opacity(event.isPast ? 0.65 : 1)
+        // Outside the fade, so that the grid lines stop at a past event too.
+        .background(theme.page, in: shape)
         .contentShape(shape)
+    }
+
+    private var title: some View {
+        Text(event.title).font(Theme.font(.label, .semibold)).foregroundStyle(theme.text).truncationMode(.tail)
+    }
+
+    /// The color of the calendar would be too faint to read in a past event.
+    private func time(_ text: String) -> some View {
+        Text(text).font(Theme.font(.caption)).monospacedDigit().foregroundStyle(event.isPast ? theme.text : mark.color(theme)).lineLimit(1).fixedSize()
     }
 }
 
