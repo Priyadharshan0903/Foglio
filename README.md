@@ -161,6 +161,8 @@ Lift a task card to drag a full-size preview with a shadow. A theme-colored plac
 
 Ordering survives restarts and archive export/import; new tasks appear first. Board and list share **Manual order**. **Filter**, next to the views, narrows tasks by status, project, type, priority or list and sorts them; active filters appear under the tabs, where a click removes one. Choosing a date/priority sort is still available; dragging or using **Move up / Move down** switches back to Manual order. Filtered views move only the chosen task and preserve the other tasks' relative order.
 
+Each status has its own color on the board and in the list, where a group can be collapsed. A task opens in a drawer beside the page, with its properties above the description and subtasks; **New task** opens a form with the same properties.
+
 The timeline shows each task from the day it was created to its due date, grouped by project. Open work that is long overdue stays at the left edge, and tasks without a due date are counted below the chart.
 
 Completed task titles stay struck through in board and list views. Moving a task to Done (including custom Done-category statuses) draws the strike from left to right; reopening removes it. Reduce Motion shows the completed style immediately. The same feedback applies when an agent completes a task through the existing connector tools.

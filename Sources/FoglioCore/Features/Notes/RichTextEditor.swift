@@ -11,21 +11,23 @@ struct RichTextEditor: View {
     var placeholder = "Start writing…"
     var requestFocus = false
     var accessibilityName = "Note text"
+    /// Space beside the text.
+    var inset: CGFloat = 28
     var onBlur: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 0) {
-            RichEditorToolbar(controller: controller, theme: theme)
+            RichEditorToolbar(controller: controller, theme: theme, inset: inset - 4)
             ZStack(alignment: .topLeading) {
                 ContinuousNoteEditor(noteID: id, markdown: markdown, color: NSColor(theme.text),
                                      checklistAccent: NSColor(theme.accent), checklistInk: NSColor(theme.onAccent),
                                      checklistOutline: NSColor(theme.muted), controller: controller,
                                      requestFocus: requestFocus, onChange: { markdown = $0 }, onBlur: onBlur,
                                      attachmentBaseURL: baseURL, accessibilityName: accessibilityName,
-                                     linkColor: NSColor(theme.accentDeep), codeBackground: NSColor(theme.codeBg))
+                                     linkColor: NSColor(theme.accentDeep), codeBackground: NSColor(theme.codeBg), inset: inset)
                 if markdown.isEmpty {
                     Text(placeholder).font(Theme.font(.document)).foregroundStyle(theme.muted)
-                        .padding(.horizontal, 28).padding(.top, 20).allowsHitTesting(false)
+                        .padding(.horizontal, inset).padding(.top, min(20, inset)).allowsHitTesting(false)
                 }
             }
             .overlay(alignment: .topLeading) {
@@ -64,6 +66,7 @@ struct RichTextEditor: View {
 struct RichEditorToolbar: View {
     @Bindable var controller: NoteEditorController
     let theme: Theme
+    var inset: CGFloat = 24
     @State private var linkLabel = ""
     @State private var linkURL = ""
     @FocusState private var linkFocused: Bool
@@ -103,7 +106,7 @@ struct RichEditorToolbar: View {
                 linkLabel = link?.label ?? controller.selectedText; linkURL = link?.target ?? ""; linkFocused = true
             }
         }
-        .padding(.horizontal, 24).padding(.vertical, 8)
+        .padding(.horizontal, inset).padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .top) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
         .overlay(alignment: .bottom) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
