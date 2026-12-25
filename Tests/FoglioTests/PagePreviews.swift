@@ -99,6 +99,12 @@ func renderPagePreviewsIfRequested() {
     samplePage("sample-board")
     samplePage("sample-compact", width: 900, height: 700)
     samplePage("sample-wide", width: 1640, height: 700)
+    if let status = sampleStore.statuses.first(where: { !$0.isBuiltIn }) {
+        render("sample-status-delete", width: 820, height: 300, HStack(alignment: .top, spacing: 0) {
+            ForEach([ThemeMode.light, .dark]) { TaskStatusDeletion(status: status, store: sampleStore, theme: $0.theme) }
+        })
+        render("sample-status-manager", width: 600, height: 620, TaskStatusManager(store: sampleStore, theme: ThemeMode.light.theme))
+    }
     for grouping in [TaskGrouping.story, .assignee] {
         state.taskGrouping = grouping
         samplePage("sample-group-\(grouping.rawValue)")
