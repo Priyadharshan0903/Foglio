@@ -171,6 +171,7 @@ func renderPagePreviewsIfRequested() {
     page("timeline", .tasks) { state.taskLayout = .timeline }
     page("calendar", .calendar) { state.calendarScope = .week }
     page("calendar-day", .calendar) { state.calendarScope = .day }
+    page("calendar-month", .calendar) { state.calendarScope = .month }
     for backend in CalendarBackend.allCases {
         let suite = "FoglioSetup-\(UUID())", defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }

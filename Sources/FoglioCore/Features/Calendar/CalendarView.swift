@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// Meetings from the selected source, for a day or a week.
+/// Meetings from the selected source, for a day, a week or a month.
 struct CalendarView: View {
     @Bindable var state: AppState
     let store: Store
@@ -92,7 +92,7 @@ struct CalendarView: View {
                 ThemedDateCalendar(selection: Binding { date } set: { if let day = $0 { date = day } }, theme: theme,
                                    dates: DatePickerCalendar(calendar: CalendarPeriod.calendar), clearable: false, onClose: { choosingDate = false })
             }
-            SegmentedControl(title: "Show", selection: $state.calendarScope, options: [.day, .week].map { (value: CalendarScope) in (value, value.label) })
+            SegmentedControl(title: "Show", selection: $state.calendarScope, options: CalendarScope.allCases.map { ($0, $0.label) })
             ThemedDropdown(title: "Calendar options", theme: theme, symbol: .ellipsis, options: [
                 DropdownOption("Refresh", .rotateCw) { Task { await calendar.reload() } },
                 DropdownOption("Calendar source…", .settings) { choosingSource = true }
@@ -122,10 +122,21 @@ struct CalendarView: View {
 
     private var grid: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-        return DayGrid(days: period.days, events: calendar.events, mark: { calendar.mark(for: $0.calendar) }, actions: actions, scrollRequests: scrollRequests)
+        let mark: (DayEvent) -> Mark = { calendar.mark(for: $0.calendar) }
+        return Group {
+            if period.scope == .month {
+                MonthGrid(period: period, events: calendar.events, mark: mark, actions: actions, onShowDay: showDay).transition(.opacity)
+            } else {
+                DayGrid(days: period.days, events: calendar.events, mark: mark, actions: actions, scrollRequests: scrollRequests).transition(.opacity)
+            }
+        }
             .clipShape(shape).overlay { shape.strokeBorder(theme.line).allowsHitTesting(false) }
             .padding(.horizontal, Theme.Size.gutter).padding(.vertical, 16)
             .motion(Motion.fade, value: state.calendarScope)
+    }
+
+    private func showDay(_ day: Date) {
+        date = day; state.calendarScope = .day
     }
 
     private var sourceSheet: some View {
