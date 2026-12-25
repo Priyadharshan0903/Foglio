@@ -33,6 +33,7 @@ MainActor.assumeIsolated { selectionTests() }
 MainActor.assumeIsolated { folderExportTests() }
 taskListQueryTests()
 MainActor.assumeIsolated { taskGroupingTests() }
+boardLayoutTests()
 MainActor.assumeIsolated { noteTypingSaveTests() }
 MainActor.assumeIsolated { tasksTests() }
 MainActor.assumeIsolated { laneTests() }
