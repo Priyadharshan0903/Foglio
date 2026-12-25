@@ -89,6 +89,8 @@ func renderPagePreviewsIfRequested() {
     page("notes", .notes)
     page("notes-filter", .notes) { state.search = "nothing like this" }
     page("notes-select", .notes) { state.search = ""; state.selectingNotes = true; state.noteSelection = Set(store.notes.prefix(2).map(\.id)) }
+    state.section = .notes; state.endNoteSelection()
+    render("notes-wide", width: 1720, height: 780, MainWindowView(state: state, store: store, calendar: calendar))
     page("notes-deleted", .notes) { state.showingDeletedNotes = true }
     state.section = .today; state.endNoteSelection()
     page("board", .tasks) { state.taskLayout = .board }

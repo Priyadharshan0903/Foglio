@@ -78,6 +78,15 @@ func themeTests() {
         Check.equal(Typo.sansNSFont(13).familyName, "Helvetica Neue", "the note font does not change the app")
         Check.expect(AppState(defaults: defaults).appearance == state.appearance, "the look is kept after a restart")
 
+        var measure = Appearance()
+        Check.equal(measure.noteInset(in: 600), 24, "a narrow note uses the space it has")
+        Check.equal(measure.noteInset(in: 1120), 200, "a wide page keeps the text centered")
+        measure.textScale = 1.25
+        Check.equal(measure.noteInset(in: 1120), 110, "larger text gets a wider column")
+        measure.noteWidth = Appearance.noteWidths.upperBound
+        Check.equal(measure.noteInset(in: 3000), 24, "full width has no limit")
+        Check.expect(measure.withStandardText.noteWidth == 720 && measure.withStandardStyle.noteWidth == 1000, "the text width is restored with the text")
+
         state.appearance.interfaceFont = .init(family: "A font that is not installed")
         Check.equal(Typo.sansNSFont(13).familyName, NSFont.systemFont(ofSize: 13).familyName, "a missing font falls back to the system font")
         defaults.set(Data(#"{"textScale": 9, "noteSize": "large", "codeFont": "system-mono", "future": 1}"#.utf8), forKey: "appearance")

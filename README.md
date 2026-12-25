@@ -84,7 +84,7 @@ Choose **Settings → Appearance** to pick a theme (Light, Paper, Dark or Midnig
 
 The same page also lets you use any accent color, change the background, sidebar, card, text and status colors of each theme, and adjust corners, spacing, line strength, status tint, transparency, shadows and animations. Foglio warns you when text becomes hard to read, and **Restore default style** undoes all of it.
 
-Choose **Settings → Fonts & text** to change the app font, the font of notes and the code font to any font installed on your Mac, and to set text sizes and line spacing. Buttons and icons grow with the text. Your Markdown files are not changed.
+Choose **Settings → Fonts & text** to change the app font, the font of notes and the code font to any font installed on your Mac, and to set text sizes, line spacing and how wide the text of a note may get. Buttons and icons grow with the text. Your Markdown files are not changed.
 
 In **Settings → Shortcuts**, click the New Note shortcut and press a new combination. Letters, numbers, punctuation, function keys, and navigation keys work with Command, Control, or Option, optionally adding Shift. The recorder uses your keyboard's actual key codes and labels. Escape cancels; **Reset to ⇧⌘N** restores the default. Changes apply immediately and survive restarts. Foglio reports unavailable combinations and keeps the previous shortcut if registration fails. macOS may reserve some keys for system actions. The in-app **⌘N** menu command remains available.
 

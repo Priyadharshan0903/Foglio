@@ -9,8 +9,12 @@ struct NoteEditor: View {
 
     @State private var controller = NoteEditorController()
     @FocusState private var titleFocused: Bool
+    @State private var width: CGFloat = 0
+    private var inset: CGFloat { Appearance.current.noteInset(in: width) }
     private var theme: Theme { state.theme }
 
+    /// The title takes the caret in a task, because an editor that goes away
+    /// hands its focus to the first field of the page.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
@@ -23,22 +27,28 @@ struct NoteEditor: View {
                         escapeResignsFocus: true, onEnter: {}, onBackspaceWhenEmpty: {},
                         onEscape: { store.flushPendingSaves() }, onBlur: { store.flushPendingSaves() }
                     )
-                    .padding(28)
+                    .padding(.horizontal, inset).padding(.vertical, 20)
                 }
             } else {
                 RichTextEditor(id: note.id, markdown: bodyBinding, controller: controller,
                                theme: theme, baseURL: store.root,
-                               requestFocus: state.activeBlock != nil && (!note.body.isEmpty || !note.title.isEmpty),
+                               requestFocus: startsWriting && !isEmpty,
+                               inset: inset, showsHistory: false,
                                onBlur: { store.flushPendingSaves() })
             }
         }
-        .background(theme.surface)
-        .onAppear {
-            if state.activeBlock != nil && note.title.isEmpty && note.body.isEmpty { titleFocused = true }
-        }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
+        .background(theme.page)
+        .task { if startsWriting && isEmpty { titleFocused = true } }
         .onDisappear { store.flushPendingSaves() }
         .onChange(of: state.sourceMode) { _, _ in store.flushPendingSaves() }
     }
+
+    private var isEmpty: Bool { note.title.isEmpty && note.body.isEmpty }
+
+    /// Not when the note is only shown in place of one that was filtered out,
+    /// or the caret would leave the filter field and type into this note.
+    private var startsWriting: Bool { state.activeBlock != nil && state.activeNoteId == note.id }
 
     private var bodyBinding: Binding<String> {
         Binding(get: { store.note(id: note.id)?.body ?? note.body },
@@ -55,61 +65,78 @@ struct NoteEditor: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                Menu {
-                    ForEach(store.folders) { folder in
-                        Button(folder.label) { store.move(noteIds: [note.id], to: folder) }
-                            .disabled(folder == note.folder)
-                    }
-                } label: {
-                    Label(note.folder.label, icon: .folder)
-                        .font(Theme.font(.label)).foregroundStyle(theme.muted)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 2) {
+                TextField("Untitled note", text: titleBinding, axis: .vertical)
+                    .textFieldStyle(.plain).font(Theme.font(.display, .semibold))
+                    .foregroundStyle(theme.text).lineLimit(1...3)
+                    .focused($titleFocused)
+                    .onSubmit { controller.textView?.window?.makeFirstResponder(controller.textView) }
+                Spacer(minLength: 12)
+                if !state.sourceMode { HistoryButtons(controller: controller, theme: theme) }
+                options
+            }
+            HStack(spacing: 4) {
+                ThemedDropdown(title: "Move to folder", theme: theme, value: note.folder.label, symbol: .folder, options: store.folders.map { folder in
+                    DropdownOption(folder.label, selected: folder == note.folder) { store.move(noteIds: [note.id], to: folder) }
+                }).fixedSize()
+                linkedTask
+                Spacer(minLength: 8)
+                if width >= Theme.scaled(420) {
+                    Text("Edited \(Relative.label(for: note.updatedAt))")
+                        .font(Theme.font(.caption)).monospacedDigit().foregroundStyle(theme.muted).fixedSize()
                 }
-                .menuStyle(.borderlessButton).fixedSize()
-                .help("Move to folder")
-                Spacer()
-                Text("Edited \(Relative.label(for: note.updatedAt))")
-                    .font(Theme.font(.caption)).foregroundStyle(theme.muted)
-                moreMenu
-            }
-            TextField("Untitled note", text: titleBinding, axis: .vertical)
-                .textFieldStyle(.plain).font(Theme.font(.display, .semibold))
-                .foregroundStyle(theme.text).lineLimit(1...3)
-                .focused($titleFocused)
-                .onSubmit { controller.textView?.window?.makeFirstResponder(controller.textView) }
-            if let pin = note.pin {
-                Label("Linked to \(pin)", icon: .link)
-                    .font(Theme.font(.caption)).foregroundStyle(theme.muted)
-            }
+            }.padding(.leading, -8)
         }
-        .padding(.horizontal, 28).padding(.top, 22).padding(.bottom, 18)
+        .padding(.horizontal, inset).padding(.top, 16).padding(.bottom, 6)
+    }
+
+    /// Opens the linked task, or offers one to link. An older library can link
+    /// to something that is no longer a task.
+    @ViewBuilder private var linkedTask: some View {
+        if let pin = note.pin {
+            if let task = store.tasks.first(where: { $0.label == pin }) {
+                Button { state.openTask(task) } label: {
+                    HStack(spacing: 7) {
+                        Image(nsImage: task.kind.image).accessibilityHidden(true)
+                        Text(task.ticketID).monospacedDigit().foregroundStyle(theme.muted).fixedSize()
+                        Text(task.label).foregroundStyle(theme.text)
+                    }
+                    .font(Theme.font(.label, .medium)).lineLimit(1)
+                    .padding(.horizontal, 8).frame(height: Theme.Size.control)
+                    .hoverHighlight(theme, cornerRadius: Theme.Radius.control)
+                }.buttonStyle(.flat).help("Open \(task.label)").accessibilityLabel("Linked task \(task.ticketID), \(task.label)")
+            } else {
+                Label(pin, icon: .link).font(Theme.font(.label, .medium)).foregroundStyle(theme.muted).lineLimit(1).padding(.horizontal, 8)
+            }
+        } else if !store.pinTargets.isEmpty {
+            ThemedDropdown(title: "Link a task", theme: theme, value: "Link a task", symbol: .link, placeholder: true, search: "Find a task",
+                           options: store.pinTargets.map { target in DropdownOption(target) { setPin(target) } }).fixedSize()
+        }
     }
 
     private var toolbar: some View {
         HStack {
-            Text("Markdown editing").font(Theme.font(.label)).foregroundStyle(theme.muted)
+            Text("Editing as Markdown").font(Theme.font(.label)).foregroundStyle(theme.muted)
             Spacer()
-            Button("Done") { state.sourceMode = false }
-                .buttonStyle(.flat).foregroundStyle(theme.accentDeep)
+            Button("Done") { state.sourceMode = false }.buttonStyle(.secondaryAction)
         }
-        .padding(.horizontal, 28).padding(.vertical, 11)
-        .overlay(alignment: .top) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
+        .padding(.horizontal, inset).padding(.vertical, 8)
         .overlay(alignment: .bottom) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
     }
 
-    private var moreMenu: some View {
+    private var options: some View {
         ThemedDropdown(title: "Note options", theme: theme, symbol: .ellipsis, options: [
-            DropdownOption(state.sourceMode ? "Return to writing" : "Edit as Markdown") { state.sourceMode.toggle() },
-            .submenu("Link to a task", [DropdownOption("None", selected: note.pin == nil) { setPin(nil) }] + store.pinTargets.map { target in
+            DropdownOption(state.sourceMode ? "Return to writing" : "Edit as Markdown", .code) { state.sourceMode.toggle() },
+            .submenu("Linked task", [DropdownOption("None", selected: note.pin == nil) { setPin(nil) }] + store.pinTargets.map { target in
                 DropdownOption(target, selected: note.pin == target) { setPin(target) }
-            }),
-            DropdownOption("Add checklist items to Tasks", enabled: checklist.contains { block in
+            }, symbol: .link),
+            DropdownOption("Add checklist items to Tasks", .listChecks, enabled: checklist.contains { block in
                 if case .todo(let text, false) = block { return !text.isEmpty && !store.hasTask(labelled: text) }
                 return false
             }) { addChecklistTasks() },
             .divider,
-            DropdownOption("Delete Note…", .trash, action: onDelete)
+            DropdownOption("Delete note…", .trash, action: onDelete)
         ])
     }
 

@@ -53,7 +53,7 @@ struct NotesView: View {
                 if visibleNotes.isEmpty { emptyPage } else {
                     NoteList(state: state, notes: visibleNotes, activeID: activeNote?.id, folders: store.folders,
                              onMove: { store.move(noteIds: $0, to: $1) }, onDelete: { pendingDeletion = $0 })
-                        .frame(width: Theme.scaled(272))
+                        .frame(width: Theme.scaled(264))
                     Divider().overlay(theme.line)
                     editorPane
                 }
