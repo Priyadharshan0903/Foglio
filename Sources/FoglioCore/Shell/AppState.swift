@@ -2,12 +2,13 @@ import SwiftUI
 import Observation
 
 enum Section: String, CaseIterable, Identifiable {
-    case notes, tasks, calendar, settings
+    case today, tasks, notes, calendar, settings
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
+        case .today: "Today"
         case .notes: "Notes"
         case .tasks: "Tasks"
         case .calendar: "Calendar"
@@ -17,6 +18,7 @@ enum Section: String, CaseIterable, Identifiable {
 
     var icon: Icon {
         switch self {
+        case .today: .today
         case .notes: .notes
         case .tasks: .tasks
         case .calendar: .week
@@ -24,12 +26,18 @@ enum Section: String, CaseIterable, Identifiable {
         }
     }
 
-    static let primaryItems: [Section] = [.notes, .tasks, .calendar]
+    static let primaryItems: [Section] = [.today, .tasks, .notes, .calendar]
+}
+
+struct TaskPresentation: Identifiable {
+    let task: TaskItem
+    let isNew: Bool
+    var id: UUID { task.id }
 }
 
 @Observable
 final class AppState {
-    var section: Section = .notes {
+    var section: Section = .today {
         didSet {
             if showingDeletedNotes {
                 showingDeletedNotes = false
@@ -46,6 +54,27 @@ final class AppState {
 
     /// Project shown in Tasks, chosen in the sidebar or the task filters.
     var taskProject: String?
+
+    /// The task editor, opened from any page.
+    var taskEdit: TaskPresentation?
+    /// Kept until dismissed so a deletion can be undone from any page.
+    var deletedTask: TaskItem?
+
+    func openTask(_ task: TaskItem) { taskEdit = TaskPresentation(task: task, isNew: false) }
+
+    @MainActor
+    func createTask(in store: Store, status: TaskBoardStatus? = nil, lane: Lane? = nil, priority: TaskPriority? = nil) {
+        guard let status = status ?? store.statuses.first(where: { $0.id == "todo" }) ?? store.statuses.first else { return }
+        taskEdit = TaskPresentation(task: TaskItem(lane: lane ?? store.defaultLane, done: status.category == .done,
+                                                   workflow: status.category, statusID: status.id,
+                                                   priority: priority, project: section == .tasks ? taskProject : nil), isNew: true)
+    }
+
+    @MainActor
+    func deleteTask(_ task: TaskItem, in store: Store) {
+        deletedTask = store.tasks.first { $0.id == task.id } ?? task
+        store.deleteTask(id: task.id)
+    }
 
     // Notes UI state, mirroring the design's `folder` / `activeNote` /
     // `activeBlock` (Day Log.dc.html:644). `folderFilter == nil` is "All notes".
@@ -98,7 +127,9 @@ final class AppState {
         endNoteSelection()
         quickNoteKey = teamID.map { "quickNoteId.\($0)" } ?? "quickNoteId"
         quickNoteId = defaults.string(forKey: quickNoteKey).flatMap(UUID.init(uuidString:)) ?? UUID()
-        if section != .tasks { section = .notes }
+        taskEdit = nil
+        deletedTask = nil
+        if section != .tasks { section = .today }
     }
 
     @MainActor

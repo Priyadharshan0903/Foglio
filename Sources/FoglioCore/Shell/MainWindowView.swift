@@ -33,6 +33,7 @@ struct MainWindowView: View {
                     }.padding(10).background(theme.accentSoft)
                 }
                 #endif
+                if let deleted = state.deletedTask { undoBar(deleted) }
                 content
             }
             .background(theme.page)
@@ -46,7 +47,24 @@ struct MainWindowView: View {
         .ignoresSafeArea(.container, edges: .top)
         .environment(\.theme, theme)
         .preferredColorScheme(state.theme.isDark ? .dark : .light)
+        .sheet(item: $state.taskEdit) { presentation in
+            TaskDetailEditor(task: presentation.task, isNew: presentation.isNew, store: store, theme: theme,
+                             closeOnOutsideClick: $state.closeTaskOnOutsideClick,
+                             onClose: { state.taskEdit = nil },
+                             onDelete: { state.deleteTask(presentation.task, in: store); state.taskEdit = nil })
+        }
         .onChange(of: state.searchFocusRequests) { _, _ in searchFocused = true }
+    }
+
+    private func undoBar(_ task: TaskItem) -> some View {
+        HStack(spacing: 14) {
+            Text("Deleted “\(task.label)”").foregroundStyle(theme.text).lineLimit(1)
+            Spacer()
+            Button("Undo") { store.addTask(task); state.deletedTask = nil }.foregroundStyle(theme.accentDeep)
+            Button("Dismiss") { state.deletedTask = nil }.foregroundStyle(theme.muted)
+        }
+        .buttonStyle(.flat).font(Typo.sans(12.5)).padding(.horizontal, 20).frame(height: 36).background(theme.track)
+        .overlay(alignment: .bottom) { Rectangle().fill(theme.line).frame(height: 1) }
     }
 
     // MARK: - Header
@@ -148,9 +166,20 @@ struct MainWindowView: View {
 
     // MARK: - Content
 
+    private var teamActive: Bool {
+        #if FOGLIO_DEV
+        workspaces?.activeTeam != nil
+        #else
+        false
+        #endif
+    }
+
     @ViewBuilder
     private var content: some View {
         switch state.section {
+        case .today:
+            TodayView(state: state, store: store, calendar: calendar, teamActive: teamActive)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .notes:
             NotesView(state: state, store: store)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

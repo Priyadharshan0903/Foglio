@@ -5,11 +5,9 @@ struct TasksView: View {
     let store: Store
     @State private var status: TaskStatus = .all
     @State private var selectedList: Lane?
-    @State private var taskEdit: TaskPresentation?
     @State private var laneEdit: LaneEdit?
     @FocusState private var laneFieldFocused: Bool
     @State private var pendingLaneDeletion: Lane?
-    @State private var deletedTask: TaskItem?
     @State private var draggedTaskID: UUID?
     @State private var draggedTaskSize = CGSize(width: 300, height: 120)
     @State private var boardDragHover: TaskBoardDragHover?
@@ -32,16 +30,6 @@ struct TasksView: View {
             header
             filters
             if laneEdit != nil { listNameField.padding(.horizontal, 24).padding(.bottom, 12) }
-            if let deletedTask {
-                HStack {
-                    Text("Task deleted").foregroundStyle(theme.muted)
-                    Spacer()
-                    Button("Undo") { store.addTask(deletedTask); self.deletedTask = nil }
-                        .buttonStyle(.flat).foregroundStyle(theme.accentDeep)
-                }
-                .font(Typo.sans(12)).padding(10).background(theme.accentSoft)
-                .clipShape(RoundedRectangle(cornerRadius: 7)).padding(.horizontal, 24).padding(.bottom, 12)
-            }
             if state.taskLayout == .board { board } else { list }
         }
         .background(theme.page).tint(theme.accentDeep)
@@ -61,13 +49,6 @@ struct TasksView: View {
             if let selectedList, !lanes.contains(selectedList) { self.selectedList = nil }
         }
         .sheet(isPresented: $managingStatuses) { TaskStatusManager(store: store, theme: theme) }
-        .sheet(item: $taskEdit) { presentation in
-            TaskDetailEditor(task: presentation.task, isNew: presentation.isNew, store: store,
-                             theme: theme,
-                             closeOnOutsideClick: $state.closeTaskOnOutsideClick,
-                             onClose: { taskEdit = nil },
-                             onDelete: { delete(presentation.task); taskEdit = nil })
-        }
         .confirmationDialog(pendingLaneDeletion.map { "Delete “\($0.label)”?" } ?? "",
                             isPresented: Binding(get: { pendingLaneDeletion != nil }, set: { if !$0 { pendingLaneDeletion = nil } }),
                             titleVisibility: .visible) {
@@ -276,7 +257,7 @@ struct TasksView: View {
     }
 
     private func card(_ task: TaskItem) -> some View {
-        Button { taskEdit = TaskPresentation(task: task, isNew: false) } label: {
+        Button { state.openTask(task) } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text(task.ticketID).font(Typo.mono(11)).foregroundStyle(theme.muted)
@@ -336,7 +317,7 @@ struct TasksView: View {
             .hoverHighlight(theme)
         }.buttonStyle(.flat)
             .overlay {
-                TaskCardDragSource(taskID: task.id, onOpen: { taskEdit = TaskPresentation(task: task, isNew: false) },
+                TaskCardDragSource(taskID: task.id, onOpen: { state.openTask(task) },
                                    onDragChanged: { draggedTaskID = $0; if $0 == nil { boardDragHover = nil } },
                                    onLift: { draggedTaskSize = $0 })
                     .accessibilityHidden(true)
@@ -360,7 +341,7 @@ struct TasksView: View {
                                 Text("\(tasks.count)").font(Typo.sans(11.5)).monospacedDigit().foregroundStyle(theme.muted)
                             }.padding(.horizontal, 24).padding(.vertical, 12).background(theme.field)
                             ForEach(tasks) { task in
-                                Button { taskEdit = TaskPresentation(task: task, isNew: false) } label: {
+                                Button { state.openTask(task) } label: {
                                     HStack(spacing: 12) {
                                         statusIcon(store.status(for: task))
                                         Text(task.ticketID).font(Typo.mono(11)).foregroundStyle(theme.muted).frame(width: 72, alignment: .leading)
@@ -379,7 +360,7 @@ struct TasksView: View {
                                     .overlay(alignment: .bottom) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
                                 }.buttonStyle(.flat)
                                     .overlay {
-                                        TaskCardDragSource(taskID: task.id, onOpen: { taskEdit = TaskPresentation(task: task, isNew: false) },
+                                        TaskCardDragSource(taskID: task.id, onOpen: { state.openTask(task) },
                                                            onDragChanged: { draggedTaskID = $0 })
                                             .accessibilityHidden(true)
                                     }
@@ -400,7 +381,7 @@ struct TasksView: View {
     }
 
     @ViewBuilder private func taskActions(_ task: TaskItem) -> some View {
-        Button("Open task…") { taskEdit = TaskPresentation(task: task, isNew: false) }
+        Button("Open task…") { state.openTask(task) }
         let peers = visible.filter { store.status(for: $0).id == store.status(for: task).id }
         if let index = peers.firstIndex(where: { $0.id == task.id }) {
             Button("Move up") { place(task.id, beside: peers[index - 1], after: false) }.disabled(index == 0)
@@ -434,14 +415,9 @@ struct TasksView: View {
                            after: after) { sort = .manual }
     }
     private func create(in workflow: TaskBoardStatus) {
-        taskEdit = TaskPresentation(task: TaskItem(lane: selectedList ?? store.defaultLane,
-                                                  done: workflow.category == .done, workflow: workflow.category, statusID: workflow.id,
-                                                  priority: selectedPriority, project: state.taskProject), isNew: true)
+        state.createTask(in: store, status: workflow, lane: selectedList, priority: selectedPriority)
     }
-    private func delete(_ task: TaskItem) {
-        deletedTask = store.tasks.first { $0.id == task.id } ?? task
-        store.deleteTask(id: task.id)
-    }
+    private func delete(_ task: TaskItem) { state.deleteTask(task, in: store) }
 
     private var listNameField: some View {
         HStack(spacing: 12) {
@@ -462,8 +438,3 @@ struct TasksView: View {
 }
 
 private struct LaneEdit { var lane: Lane?; var text: String }
-private struct TaskPresentation: Identifiable {
-    let task: TaskItem
-    let isNew: Bool
-    var id: UUID { task.id }
-}
