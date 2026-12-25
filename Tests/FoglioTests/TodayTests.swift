@@ -29,6 +29,10 @@ func todayTests() {
                     "0 due today · 0 in progress", "teams leave meetings out")
     }
 
+    Check.suite("Today — the timeline takes three quarters of a wide page") {
+        Check.equal(TodayView.columnWidth(in: 1600), 1200, "a wide page leaves a margin on each side")
+        Check.equal(TodayView.columnWidth(in: 700), 700, "a narrow page uses its whole width")
+    }
     Check.suite("Today — a meeting link reads as its service") {
         func place(_ location: String) -> String? {
             DayEvent(id: "1", title: "Call", start: now, end: now, location: location, organizer: "", attendees: [], calendar: "").placeName

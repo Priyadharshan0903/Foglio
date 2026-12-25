@@ -31,7 +31,7 @@ struct TodayView: View {
                         if !teamActive && !hasCalendar { calendarPrompt }
                     }
                     .padding(.horizontal, Theme.Size.gutter - 10).padding(.vertical, 16)
-                    .frame(maxWidth: 900, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(width: Self.columnWidth(in: geometry.size.width)).frame(maxWidth: .infinity)
                 }
             }
             .pageBar(theme) {
