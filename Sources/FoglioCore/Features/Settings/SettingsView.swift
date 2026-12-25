@@ -29,7 +29,7 @@ struct SettingsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(pane.title).font(Theme.font(.display, .semibold)).foregroundStyle(theme.text)
+                        Text(pane.title).font(Theme.font(.title, .medium)).foregroundStyle(theme.text)
                             .accessibilityAddTraits(.isHeader)
                         Text(pane.subtitle).font(Theme.font(.body)).foregroundStyle(theme.muted)
                     }
@@ -54,9 +54,7 @@ struct SettingsView: View {
     }
 
     private var navigation: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Settings").font(Theme.font(.heading, .semibold)).foregroundStyle(theme.text)
-                .padding(.horizontal, 12).padding(.top, 20).padding(.bottom, 20)
+        VStack(alignment: .leading, spacing: 2) {
             ForEach(SettingsPane.allCases) { item in
                 let selected = pane == item
                 Button { pane = item } label: {
@@ -77,8 +75,7 @@ struct SettingsView: View {
                 GlyphIcon(.circleCheck).foregroundStyle(theme.accentDeep)
                 Text("Preferences save automatically").font(Theme.font(.micro)).foregroundStyle(theme.muted)
             }.padding(12).padding(.bottom, 10)
-        }.padding(.horizontal, 12).frame(width: Theme.scaled(208)).frame(maxHeight: .infinity)
-            .background(theme.surface.opacity(0.5))
+        }.padding(.horizontal, 12).padding(.top, 16).frame(width: Theme.scaled(208)).frame(maxHeight: .infinity)
             .overlay(alignment: .trailing) { Rectangle().fill(theme.line).frame(width: 1) }
     }
 

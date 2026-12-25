@@ -41,8 +41,8 @@ struct Sidebar: View {
                     action: { open(item) }) { GlyphIcon(item.icon) }
             }
             if projects.isEmpty { Spacer(minLength: 0) } else {
-                Text("Projects").font(Theme.font(.caption, .medium)).foregroundStyle(theme.muted)
-                    .padding(.horizontal, 9).padding(.top, 18).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+                Text("Projects").font(Theme.font(.label)).foregroundStyle(theme.muted)
+                    .padding(.horizontal, 9).padding(.top, 20).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
                 ScrollView {
                     VStack(spacing: 2) {
                         ForEach(projects, id: \.name) { project in
@@ -72,7 +72,7 @@ struct Sidebar: View {
         .padding(.horizontal, 10).padding(.bottom, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // Tints the system's glass with the palette, or replaces older materials.
-        .background { theme.chrome.opacity(Glass.available && theme.sidebar == nil ? 0.7 : 1).ignoresSafeArea() }
+        .background { theme.chrome.opacity(Glass.available && theme.sidebar == nil ? 0.88 : 1).ignoresSafeArea() }
         .motion(value: state.section).motion(value: state.taskProject)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
             // Widths outside the range are the sidebar sliding in or out.
@@ -91,7 +91,7 @@ struct Sidebar: View {
                                     @ViewBuilder leading: () -> Leading) -> some View {
         Button(action: action) {
             HStack(spacing: 9) {
-                leading()
+                leading().foregroundStyle(active ? theme.accentDeep : theme.muted)
                 Text(label).font(Theme.font(.body, active ? .medium : .regular)).lineLimit(1)
                 Spacer(minLength: 4)
                 if count > 0 { Text("\(count)").font(Theme.font(.caption)).monospacedDigit().foregroundStyle(theme.muted)
@@ -100,13 +100,24 @@ struct Sidebar: View {
             .foregroundStyle(active ? theme.text : theme.muted)
             .padding(.horizontal, 9).frame(height: Theme.Size.row)
             .background {
-                // One highlight that slides between rows.
-                if active { Color.clear.selectionHighlight(theme, in: selection) }
+                if active { SidebarSelection(theme: theme).matchedGeometryEffect(id: "selection", in: selection) }
             }
             .hoverHighlight(theme, cornerRadius: Theme.Radius.control, active: !active)
         }
         .buttonStyle(.flat).help(label)
         .accessibilityLabel(count > 0 ? "\(label), \(count) open" : label)
         .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
+/// The highlight that slides between rows, with a mark on the window's edge.
+private struct SidebarSelection: View {
+    let theme: Theme
+    var body: some View {
+        RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(theme.accentSoft)
+            .overlay(alignment: .leading) {
+                UnevenRoundedRectangle(bottomTrailingRadius: 2, topTrailingRadius: 2).fill(theme.accentDeep)
+                    .frame(width: 3).padding(.vertical, 8).offset(x: -10)
+            }
     }
 }

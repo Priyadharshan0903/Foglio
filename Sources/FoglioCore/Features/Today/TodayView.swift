@@ -15,24 +15,29 @@ struct TodayView: View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let summary = TodaySummary(tasks: store.manuallyOrderedTasks, category: { store.status(for: $0).category })
             let events = hasCalendar ? calendar.events(on: context.date).sorted { $0.start < $1.start } : []
-            GeometryReader { geometry in
-                let wide = geometry.size.width >= 820
-                HStack(spacing: 0) {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 28) {
-                            heading(context.date, summary, events)
-                            if let next = events.first(where: { $0.end > context.date }) { meeting(next) }
-                            if store.tasks.isEmpty && store.notes.isEmpty { empty } else {
-                                focus(summary)
-                                recentNotes(columns: geometry.size.width >= 620 ? 3 : 2)
-                            }
-                            if !wide { side(summary, events, now: context.date) }
-                        }.padding(.horizontal, 28).padding(.vertical, 24)
-                            .frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity)
-                    }
-                    if wide {
-                        Divider().overlay(theme.line)
-                        ScrollView { side(summary, events, now: context.date).padding(18) }.frame(width: Theme.scaled(276))
+            VStack(spacing: 0) {
+                PageHeader(context.date.formatted(.dateTime.weekday(.wide).day().month(.wide)), subtitle: summary.line(meetings: hasCalendar ? events.count : nil)) {
+                    Button("Quick note") { state.openQuickNote(in: store) }.buttonStyle(.secondaryAction)
+                    Button { state.createTask(in: store) } label: { Label("New task", icon: .plus) }.buttonStyle(.primaryAction)
+                }.overlay(alignment: .bottom) { PageLine() }
+                GeometryReader { geometry in
+                    let wide = geometry.size.width >= 820
+                    HStack(spacing: 0) {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 28) {
+                                if let next = events.first(where: { $0.end > context.date }) { meeting(next) }
+                                if store.tasks.isEmpty && store.notes.isEmpty { empty } else {
+                                    focus(summary)
+                                    recentNotes(columns: geometry.size.width >= 620 ? 3 : 2)
+                                }
+                                if !wide { side(summary, events, now: context.date) }
+                            }.padding(.horizontal, 28).padding(.vertical, 24)
+                                .frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity)
+                        }
+                        if wide {
+                            Divider().overlay(theme.line)
+                            ScrollView { side(summary, events, now: context.date).padding(18) }.frame(width: Theme.scaled(276))
+                        }
                     }
                 }
             }
@@ -41,15 +46,6 @@ struct TodayView: View {
         .task(id: hasCalendar) {
             // Calendar may have been left on another week.
             if hasCalendar, !calendar.range.contains(Date()) { await calendar.refresh() }
-        }
-    }
-
-    private func heading(_ date: Date, _ summary: TodaySummary, _ events: [DayEvent]) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-                .font(Theme.font(.title, .semibold)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
-            Text(summary.line(meetings: hasCalendar ? events.count : nil))
-                .font(Theme.font(.body)).monospacedDigit().foregroundStyle(theme.muted)
         }
     }
 
@@ -88,10 +84,7 @@ struct TodayView: View {
 
     private func focus(_ summary: TodaySummary) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            title("Focus", count: summary.focus.count) {
-                Button { state.createTask(in: store) } label: { Label("New task", icon: .plus) }
-                    .buttonStyle(.secondaryAction)
-            }
+            title("Focus", count: summary.focus.count) { EmptyView() }
             if summary.focus.isEmpty {
                 Text("Nothing is due today or in progress.").font(Theme.font(.body)).foregroundStyle(theme.muted).padding(.vertical, 8)
             }
@@ -134,9 +127,7 @@ struct TodayView: View {
         let notes = store.notes.sorted { $0.updatedAt > $1.updatedAt }.prefix(columns)
         if !notes.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                title("Recent notes") {
-                    Button("Quick note") { state.openQuickNote(in: store) }.buttonStyle(.secondaryAction)
-                }
+                title("Recent notes") { EmptyView() }
                 // Fixed columns, so a single note keeps the size of a card.
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: columns), spacing: 10) {
                     ForEach(Array(notes)) { note in
@@ -164,10 +155,6 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("This workspace is empty").font(Theme.font(.heading, .semibold)).foregroundStyle(theme.text)
             Text("Add a task or write a note. Both are saved on this Mac.").font(Theme.font(.body)).foregroundStyle(theme.muted)
-            HStack(spacing: 8) {
-                Button("New task") { state.createTask(in: store) }.buttonStyle(.primaryAction)
-                Button("Quick note") { state.openQuickNote(in: store) }.buttonStyle(.secondaryAction)
-            }.padding(.top, 10)
         }.padding(.vertical, 20)
     }
 

@@ -47,13 +47,6 @@ extension View {
     private func solidPanel(_ theme: Theme, _ shape: RoundedRectangle) -> some View {
         background(theme.raised).clipShape(shape).overlay { shape.strokeBorder(theme.line) }.shadow(theme.shadowFloat)
     }
-
-    /// The highlight behind a selected control. Shapes with the same namespace
-    /// flow into each other when the selection moves.
-    @ViewBuilder func selectionHighlight(_ theme: Theme, cornerRadius: CGFloat = Theme.Radius.control, in namespace: Namespace.ID) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        background { shape.fill(theme.selected).matchedGeometryEffect(id: "selection", in: namespace) }
-    }
 }
 
 /// Places one child, growing from `from` to the child's own size. The child is
