@@ -17,6 +17,7 @@ struct TasksView: View {
     @State private var collapsedStatuses: Set<String> = []
     @State private var managingStatuses = false
     @State private var renamingStatus: TaskBoardStatus?
+    @State private var hoveredLane: String?
     @State private var columnMoveError: String?
     @State private var selectedPriority: TaskPriority?
     @State private var selectedKind: TaskKind?
@@ -198,7 +199,7 @@ struct TasksView: View {
     private var board: some View {
         GeometryReader { geometry in
             // Start and end on whole columns even when extra statuses need scrolling.
-            let gap: CGFloat = 12, least = Theme.scaled(226)
+            let gap: CGFloat = 12, least = Theme.scaled(236)
             let available = geometry.size.width - 2 * Theme.Size.gutter
             let count = max(1, min(CGFloat(store.statuses.count), floor((available + gap) / (least + gap))))
             let width = max(least, (available - gap * (count - 1)) / count)
@@ -207,6 +208,10 @@ struct TasksView: View {
                     ForEach(store.statuses) { workflow in
                         column(workflow, width: width, height: geometry.size.height - 32)
                     }
+                    Button { managingStatuses = true } label: {
+                        GlyphIcon(.plus).foregroundStyle(theme.muted).iconButtonFrame()
+                            .background(theme.lane, in: RoundedRectangle(cornerRadius: Theme.Radius.small)).hoverHighlight(theme, cornerRadius: Theme.Radius.small)
+                    }.buttonStyle(.flat).help("Add a column").accessibilityLabel("Add a column")
                 }.padding(.top, 16).padding(.horizontal, Theme.Size.gutter)
                     .background(TaskDragAutoScroll(isDragging: draggedTaskID != nil, axis: .horizontal)
                         .allowsHitTesting(false).accessibilityHidden(true))
@@ -226,11 +231,11 @@ struct TasksView: View {
                                      restoringSource: boardDragHover == nil)
         } ?? 0
         let beforeID = showsSlot && slot < peers.count ? peers[slot].id : nil
-        return VStack(alignment: .leading, spacing: 10) {
-            StatusHeading(status: workflow, count: tasks.count, tint: state.appearance.laneTint) {
+        return VStack(alignment: .leading, spacing: 2) {
+            LaneHeading(status: workflow, count: tasks.count) {
                 HStack(spacing: 0) {
                     ThemedDropdown(title: "\(workflow.label) column options", theme: theme, symbol: .ellipsis, placeholder: true,
-                                   options: columnOptions(workflow))
+                                   concealed: hoveredLane != workflow.id, options: columnOptions(workflow))
                     addButton(workflow)
                 }
             }
@@ -238,17 +243,17 @@ struct TasksView: View {
                 LazyVStack(spacing: 0) {
                     ForEach(tasks) { task in
                         if showsSlot && task.id == beforeID {
-                            TaskDropPlaceholder(height: draggedTaskSize.height, theme: theme).padding(.bottom, 8)
+                            TaskDropPlaceholder(height: draggedTaskSize.height, theme: theme).padding(.bottom, 4)
                         }
                         // Keep the native drag source mounted until AppKit ends
                         // its session, but remove its occupied space immediately.
                         card(task).frame(height: task.id == draggedTaskID ? 0 : nil)
                             .opacity(task.id == draggedTaskID ? 0 : 1).clipped()
-                            .padding(.bottom, task.id == draggedTaskID ? 0 : 8)
+                            .padding(.bottom, task.id == draggedTaskID ? 0 : 4)
                             .transition(.scale(scale: 0.96).combined(with: .opacity))
                     }
                     if showsSlot && beforeID == nil {
-                        TaskDropPlaceholder(height: draggedTaskSize.height, theme: theme).padding(.bottom, 8)
+                        TaskDropPlaceholder(height: draggedTaskSize.height, theme: theme).padding(.bottom, 4)
                     }
                     if tasks.isEmpty && !showsSlot && (hasFilters || status != .all) {
                         Text("No matching tasks").font(Theme.font(.label)).foregroundStyle(theme.muted)
@@ -263,13 +268,12 @@ struct TasksView: View {
             }
             .anchorPreference(key: TaskColumnViewportKey.self, value: .bounds) { $0 }
         }
-        .padding(8).frame(width: width, height: max(180, height), alignment: .topLeading)
-        // An outlined lane on its own wash, so neighbours stay apart even when empty.
+        .padding(.horizontal, 5).padding(.bottom, 5).frame(width: width, height: max(180, height), alignment: .topLeading)
         .background {
-            let shape = RoundedRectangle(cornerRadius: Theme.Radius.card)
-            shape.fill(workflow.vivid(theme).opacity(state.appearance.laneTint * 0.45))
-                .overlay { shape.strokeBorder(theme.line) }
+            let shape = RoundedRectangle(cornerRadius: Theme.Radius.control)
+            shape.fill(workflow.vivid(theme).opacity(state.appearance.laneTint * 0.3)).background(theme.lane, in: shape)
         }
+        .onHover { inside in if inside { hoveredLane = workflow.id } else if hoveredLane == workflow.id { hoveredLane = nil } }
         .modifier(TaskColumnDropTarget(taskIDs: ids, draggedID: draggedTaskID, theme: theme, onDrop: { id, placement in
             if store.placeTask(taskId: id, statusID: workflow.id, relativeTo: placement?.anchorID,
                                after: placement?.after ?? false) { sort = .manual }
@@ -286,45 +290,8 @@ struct TasksView: View {
 
     private func card(_ task: TaskItem) -> some View {
         Button { state.openTask(task) } label: {
-            let blocked = store.tasks.contains { (task.blockedBy ?? []).contains($0.id) && !$0.done }
-            let children = store.tasks.filter { $0.parentID == task.id }
-            let files = task.attachments?.count ?? 0
-            let summary = task.summary, assignee = task.assignee ?? "", shape = RoundedRectangle(cornerRadius: Theme.Radius.card)
-            VStack(alignment: .leading, spacing: Theme.spaced(10)) {
-                HStack(spacing: 7) {
-                    TypeMark(kind: task.kind)
-                    Text(task.ticketID).font(Theme.font(.label, .medium)).monospacedDigit().foregroundStyle(theme.muted).lineLimit(1)
-                    Spacer(minLength: 0)
-                    DueLabel(task: task, chip: true).fixedSize()
-                }.frame(height: Theme.scaled(22))
-                VStack(alignment: .leading, spacing: 4) {
-                    if task.kind.isSubItem, let parent = store.parent(of: task) { ParentLabel(parent: parent) }
-                    TaskTitle(task: task, theme: theme, font: Theme.font(.document, .medium), lineLimit: 2,
-                              animateCompletion: completingTaskIDs.contains(task.id))
-                    if !summary.isEmpty { Text(summary).font(Theme.font(.body)).foregroundStyle(theme.muted).lineLimit(1) }
-                }
-                // Inside a project, its name is already in the page title.
-                if let project = task.project, !project.isEmpty, state.taskProject == nil { ProjectLabel(name: project, store: store) }
-                if !children.isEmpty { SubItemProgress(done: children.filter(\.done).count, total: children.count) }
-                if task.taskPriority != .none || blocked || files > 0 || !assignee.isEmpty {
-                    Rectangle().fill(theme.lineSoft).frame(height: 1)
-                    HStack(spacing: 6) {
-                        if task.taskPriority != .none { PriorityChip(priority: task.taskPriority) }
-                        if blocked { TaskChip(text: "Blocked", symbol: .ban, color: theme.attention) }
-                        Spacer(minLength: 0)
-                        if files > 0 {
-                            HStack(spacing: 3) { GlyphIcon(.paperclip, .small); Text("\(files)").font(Theme.font(.label)).monospacedDigit() }
-                                .foregroundStyle(theme.muted).fixedSize()
-                                .accessibilityElement(children: .ignore).accessibilityLabel(files == 1 ? "1 attachment" : "\(files) attachments")
-                        }
-                        if !assignee.isEmpty { AssigneeMark(name: assignee, size: Theme.scaled(24)) }
-                    }.frame(height: Theme.scaled(24))
-                }
-            }
-            .padding(Theme.spaced(13)).frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.card, in: shape).overlay { shape.strokeBorder(theme.line) }
-            .shadow(color: .black.opacity(state.appearance.shadows ? 0.05 : 0), radius: 1, y: 1)
-            .hoverHighlight(theme, cornerRadius: Theme.Radius.card)
+            TaskCard(task: task, store: store, showsProject: state.taskProject == nil, shadows: state.appearance.shadows,
+                     animateCompletion: completingTaskIDs.contains(task.id))
         }.buttonStyle(.flat)
             .overlay {
                 TaskCardDragSource(taskID: task.id, onOpen: { state.openTask(task) },

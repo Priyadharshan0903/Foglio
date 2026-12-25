@@ -88,6 +88,15 @@ func renderPagePreviewsIfRequested() {
     page("search-board", .tasks) { state.taskLayout = .board; state.searching = true }
     page("notes", .notes)
     page("board", .tasks) { state.taskLayout = .board }
+    let sampleStore = Store(root: root.appendingPathComponent("sample")); sampleStore.load()
+    try! SampleLibrary.add(to: sampleStore)
+    func samplePage(_ name: String, width: CGFloat = 1440, height: CGFloat = 860) {
+        for mode in [ThemeMode.dark, .light] {
+            state.section = .tasks; state.taskLayout = .board; state.themeMode = mode
+            render("\(name)-\(mode.rawValue)", width: width, height: height, MainWindowView(state: state, store: sampleStore, calendar: calendar))
+        }
+    }
+    samplePage("sample-board")
     page("editor", .tasks) {
         if let task = store.tasks.first(where: { !($0.blockedBy ?? []).isEmpty }) { state.openTask(task) }
     }
