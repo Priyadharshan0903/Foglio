@@ -1,5 +1,5 @@
-// Command github-app registers a GitHub App for local development and saves its keys
-// in .env, so nobody has to copy a private key by hand.
+// Command github-app registers a GitHub App and saves its keys in a file, so nobody has
+// to copy a private key by hand. Without a server address, the app is for this Mac.
 package main
 
 import (
@@ -15,13 +15,14 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/webpage"
 )
 
-const server = "http://127.0.0.1:8788"
+const thisMac = "http://127.0.0.1:8788"
 
 const registerURL = "https://github.com/settings/apps/new?state="
 
@@ -34,17 +35,24 @@ type registration struct {
 }
 
 func main() {
-	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: github-app <path to .env>")
+	if len(os.Args) != 2 && len(os.Args) != 3 {
+		fmt.Fprintln(os.Stderr, "usage: github-app <file for the keys> [https address of a hosted server]")
 		os.Exit(2)
 	}
-	if err := run(os.Args[1]); err != nil {
+	server := thisMac
+	if len(os.Args) == 3 {
+		server = strings.TrimSuffix(os.Args[2], "/")
+	}
+	if err := run(os.Args[1], server); err != nil {
 		fmt.Fprintln(os.Stderr, "github-app:", err)
 		os.Exit(1)
 	}
 }
 
-func run(path string) error {
+func run(path, server string) error {
+	if server != thisMac && !hosted(server) {
+		return errors.New("the server address must look like https://foglio.example.com")
+	}
 	saved, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -57,7 +65,7 @@ func run(path string) error {
 		return err
 	}
 	local, state := "http://"+listener.Addr().String(), rand.Text()
-	manifest, err := json.Marshal(appManifest(local, "Foglio Dev "+rand.Text()[:6]))
+	manifest, err := json.Marshal(appManifest(local, server))
 	if err != nil {
 		return err
 	}
@@ -65,7 +73,7 @@ func run(path string) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		webpage.Render(w, webpage.Page{Title: "Set up GitHub for Foglio", Text: "GitHub will show the app’s name. Choose Create GitHub App there.",
-			Facts: []string{"It can only read pull requests, repository details and organization members.", "The keys are saved in .env on this Mac."},
+			Facts: []string{"It can only read pull requests, repository details and organization members.", "It is for the server at " + server + ".", "The keys are saved in " + filepath.Base(path) + " on this Mac."},
 			Form:  &webpage.Form{Action: registerURL + state, Name: "manifest", Value: string(manifest), Button: "Continue to GitHub"}})
 	})
 	mux.HandleFunc("GET /done", func(w http.ResponseWriter, r *http.Request) {
@@ -73,8 +81,8 @@ func run(path string) error {
 			http.Error(w, "This link is not from this setup.", http.StatusBadRequest)
 			return
 		}
-		err := finish(r.Context(), path, saved, r.URL.Query().Get("code"))
-		page := webpage.Page{Kind: webpage.Done, Title: "The GitHub App is ready", Text: "Close this page and run make dev-backend."}
+		err := finish(r.Context(), path, server, saved, r.URL.Query().Get("code"))
+		page := webpage.Page{Kind: webpage.Done, Title: "The GitHub App is ready", Text: "Close this page and go back to the terminal."}
 		if err != nil {
 			page = webpage.Page{Kind: webpage.Problem, Title: "Setup failed", Text: "See the terminal for the reason."}
 		}
@@ -93,25 +101,38 @@ func run(path string) error {
 	defer cancel()
 	web.Shutdown(ctx)
 	if err == nil {
-		fmt.Println("Saved the GitHub App in", path+". Run make dev-backend to use it.")
+		next := "Run make dev-backend to use it."
+		if server != thisMac {
+			next = "Add its lines to the server's settings, then delete the file."
+		}
+		fmt.Println("Saved the GitHub App in", path+".", next)
 	}
 	return err
 }
 
-// appManifest asks for read access only. Its webhook is off because GitHub cannot reach
-// a development Mac.
-func appManifest(local, name string) map[string]any {
+func hosted(server string) bool {
+	u, err := url.Parse(server)
+	return err == nil && u.Scheme == "https" && u.Hostname() != "" && server == "https://"+u.Host
+}
+
+// appManifest asks for read access only. Anyone can install the app of a hosted server.
+// On this Mac it stays private and without a webhook, because GitHub cannot reach it.
+func appManifest(local, server string) map[string]any {
+	name, hook, public := "Foglio Dev "+rand.Text()[:6], "https://example.com", server != thisMac
+	if public {
+		name, hook = "Foglio", server
+	}
 	return map[string]any{
-		"name": name, "url": "https://github.com/Priyadharshan0903/Foglio", "public": false,
+		"name": name, "url": "https://github.com/Priyadharshan0903/Foglio", "public": public,
 		"redirect_url": local + "/done", "callback_urls": []string{server + "/v1/github/callback"},
 		"setup_url": server + "/v1/github/setup", "setup_on_update": true,
-		"hook_attributes":     map[string]any{"url": "https://example.com/v1/webhooks/github", "active": false},
+		"hook_attributes":     map[string]any{"url": hook + "/v1/webhooks/github", "active": public},
 		"default_permissions": map[string]string{"pull_requests": "read", "metadata": "read", "members": "read"},
 		"default_events":      []string{"pull_request", "pull_request_review"},
 	}
 }
 
-func finish(ctx context.Context, path string, saved []byte, code string) error {
+func finish(ctx context.Context, path, server string, saved []byte, code string) error {
 	req, err := http.NewRequestWithContext(ctx, "POST", "https://api.github.com/app-manifests/"+url.PathEscape(code)+"/conversions", nil)
 	if err != nil {
 		return err
@@ -129,11 +150,11 @@ func finish(ctx context.Context, path string, saved []byte, code string) error {
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&app); err != nil {
 		return errors.New("GitHub returned an unexpected response")
 	}
-	return save(path, saved, app)
+	return save(path, server, saved, app)
 }
 
-func save(path string, saved []byte, app registration) error {
-	if app.Slug == "" || app.ClientID == "" || app.ClientSecret == "" || app.PrivateKey == "" {
+func save(path, server string, saved []byte, app registration) error {
+	if app.Slug == "" || app.ClientID == "" || app.ClientSecret == "" || app.PrivateKey == "" || (server != thisMac && len(app.WebhookSecret) < 32) {
 		return errors.New("GitHub did not return every key")
 	}
 	text := string(saved)
@@ -143,6 +164,9 @@ func save(path string, saved []byte, app registration) error {
 	// An existing secret stays, because webhook forwarding may be using it.
 	if !strings.Contains(text, "GITHUB_WEBHOOK_SECRET=") && len(app.WebhookSecret) >= 32 {
 		text += "GITHUB_WEBHOOK_SECRET=" + app.WebhookSecret + "\n"
+	}
+	if server != thisMac {
+		text += "FOGLIO_PUBLIC_URL=" + server + "\n"
 	}
 	text += "GITHUB_APP_SLUG=" + app.Slug + "\nGITHUB_APP_CLIENT_ID=" + app.ClientID + "\nGITHUB_APP_CLIENT_SECRET=" + app.ClientSecret +
 		"\nGITHUB_APP_PRIVATE_KEY=" + base64.StdEncoding.EncodeToString([]byte(app.PrivateKey)) + "\n"

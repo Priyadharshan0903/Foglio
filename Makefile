@@ -44,9 +44,10 @@ dev-backend:
 	@curl --noproxy '*' --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 1 --max-time 4 http://127.0.0.1:8788/healthz
 	@echo "  Foglio API ready at http://127.0.0.1:8788"
 
-# Registers a GitHub App for local development and saves its keys in .env.
+# Registers a GitHub App for this Mac and saves its keys in .env. For a hosted server,
+# add PUBLIC_URL=https://its-address. That app is public and its keys go in .env.hosted.
 github-app:
-	@go run -C server ./cmd/github-app "$(CURDIR)/.env"
+	@go run -C server ./cmd/github-app "$(CURDIR)/.env$(if $(PUBLIC_URL),.hosted)" $(if $(PUBLIC_URL),"$(PUBLIC_URL)")
 
 # Creates a disposable owner and demo team on the running development server.
 dev-invite:
