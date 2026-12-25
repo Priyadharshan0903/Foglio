@@ -122,7 +122,8 @@ extension Theme {
     /// State colors, used for status marks, lanes and dates.
     var progress: Color { ownProgress ?? Mark.amber.color(self) }
     var done: Color { ownDone ?? Mark.green.color(self) }
-    var attention: Color { ownAttention ?? Mark.coral.color(self) }
+    /// The one strong color, kept for what needs notice: overdue, urgent, blocked.
+    var attention: Color { ownAttention ?? Color(hex: isDark ? 0xFF7A66 : 0xD23B2A) }
 
     /// A dark sidebar beside light pages, or the reverse, gets its own text color.
     var onSidebar: Theme {
