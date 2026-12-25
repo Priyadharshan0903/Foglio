@@ -91,7 +91,9 @@ An organization connects GitHub through a GitHub App that can only read pull req
 | `GITHUB_APP_PRIVATE_KEY` | The PEM file, or its base64 on one line. |
 | `FOGLIO_PUBLIC_URL` | Where a browser reaches this server. The default is `http://127.0.0.1:8788`. Other addresses need `https`. |
 
-For a hosted server, register the app by hand with the callback URL `<public URL>/v1/github/callback`, the setup URL `<public URL>/v1/github/setup` with **Redirect on update**, and the webhook URL `<public URL>/v1/webhooks/github`. Leave **Request user authorization during installation** off. Grant read access to pull requests and to organization members, and subscribe to `pull_request` and `pull_request_review`.
+For a hosted server, run `make github-app PUBLIC_URL=https://foglio.example.com` with its address. This app is public, so anyone can install it on their own GitHub account, and its webhook is on. The settings, with `FOGLIO_PUBLIC_URL` and `GITHUB_WEBHOOK_SECRET`, are saved in the ignored `.env.hosted` file. Add them to the server's settings, deploy it, and delete the file. Connecting GitHub to an organization also needs sign-in, so the pages stay off until the server has it.
+
+To register one by hand, use the callback URL `<public URL>/v1/github/callback`, the setup URL `<public URL>/v1/github/setup` with **Redirect on update**, and the webhook URL `<public URL>/v1/webhooks/github`. Leave **Request user authorization during installation** off. Grant read access to pull requests and to organization members, and subscribe to `pull_request` and `pull_request_review`. Under **Where can this GitHub App be installed?**, choose **Any account**.
 
 | Method and path | Access | Result |
 | --- | --- | --- |
