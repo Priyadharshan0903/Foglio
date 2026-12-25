@@ -433,7 +433,8 @@ paths:
       summary: Show a repository's pull requests to a team, as an owner or admin on it
       description: >-
         GitHub must share the repository with the team's organization. Everyone on the team can then see its linked pull
-        requests. Connecting it again changes nothing.
+        requests. The server also loads recent pull requests from GitHub. If that fails the repository is still connected.
+        Connecting it again repeats the import.
       security: [{localDevice: []}]
       responses:
         '200': {$ref: '#/components/responses/Repositories'}
