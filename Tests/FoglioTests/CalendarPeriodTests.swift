@@ -26,6 +26,9 @@ func calendarPeriodTests() {
         Check.equal([day.title, week.title, month.title], ["Friday, 25 December", "December 2026", "December 2026"], "titles name the dates")
         Check.equal(week.moved(by: 1).title, "Dec 2026 – Jan 2027", "a week across two years names both")
         Check.equal([week.label, week.moved(by: 1).label], ["21–27 Dec", "28 Dec–3 Jan"], "the date button shows the range")
+        let overnight = DayEvent(id: "late", title: "late", start: date(2026, 12, 24, 23), end: date(2026, 12, 25, 1), location: "", organizer: "", attendees: [], calendar: "Work")
+        Check.expect(day.overlaps(overnight) && week.overlaps(overnight), "an event continuing past midnight counts")
+        Check.expect(!day.moved(by: 1).overlaps(overnight) && !week.moved(by: 1).overlaps(overnight), "and not after it ends")
     }
     Check.suite("Calendar — a week with a clock change has seven days") {
         let zone = NSTimeZone.default

@@ -11,6 +11,7 @@ struct CalendarView: View {
     @State private var selected: DayEvent?
     @State private var choosingDate = false
     @State private var choosingSource = false
+    @State private var openedURL = ""
     @State private var scrollRequests = 0
     @State private var width: CGFloat = 1000
     private var theme: Theme { state.theme }
@@ -39,7 +40,7 @@ struct CalendarView: View {
         .onChange(of: period.range, initial: true) { _, range in Task { await calendar.refresh(range: range) } }
         .onChange(of: state.selectedEventId, initial: true) { openSelected() }
         .onChange(of: calendar.events) { openSelected() }
-        .sheet(isPresented: $choosingSource) { sourceSheet }
+        .sheet(isPresented: $choosingSource, onDismiss: reloadEditedAddress) { sourceSheet }
         .sheet(item: $selected) { event in
             EventDetailSheet(
                 state: state,
@@ -58,13 +59,19 @@ struct CalendarView: View {
         date = event.start; selected = event
     }
 
+    /// The address field only saves what is typed, so closing the sheet reads it.
+    private func reloadEditedAddress() {
+        guard calendar.backend == .subscription, calendar.subscriptionURL != openedURL else { return }
+        Task { await calendar.reload() }
+    }
+
     // MARK: - Header
 
     private var compact: Bool { width < 800 }
 
     private var subtitle: String {
         if calendar.isLoading && calendar.events.isEmpty { return "Loading…" }
-        let count = calendar.events.filter { period.contains($0.start) }.count
+        let count = calendar.events.filter(period.overlaps).count
         let events = count == 0 ? "No events" : count == 1 ? "1 event" : "\(count) events"
         guard calendar.backend == .file, let age = calendar.snapshotAge else { return events }
         return "\(events) · exported \(age)"
@@ -124,10 +131,11 @@ struct CalendarView: View {
     private var sourceSheet: some View {
         VStack(alignment: .trailing, spacing: 14) {
             CalendarSetup(calendar: calendar, theme: theme)
-            Button("Done") { choosingSource = false }.buttonStyle(.primaryAction).keyboardShortcut(.defaultAction)
+            Button("Done") { choosingSource = false }.buttonStyle(.secondaryAction).keyboardShortcut(.cancelAction)
         }
         .padding(20).frame(width: Theme.scaled(600)).environment(\.theme, theme)
         .background(theme.bg).tint(theme.accentDeep).preferredColorScheme(theme.isDark ? .dark : .light)
+        .onAppear { openedURL = calendar.subscriptionURL }
     }
 }
 
