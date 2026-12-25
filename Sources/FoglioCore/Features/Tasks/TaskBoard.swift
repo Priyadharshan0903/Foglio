@@ -4,8 +4,10 @@ enum BoardLayout {
     /// Lanes that fit share the width with the add button, so it never makes the
     /// board scroll. With more lanes than fit, the view ends on a whole lane.
     static func laneWidth(in width: CGFloat, lanes: Int, gap: CGFloat) -> CGFloat {
-        let least = Theme.scaled(236), count = CGFloat(lanes), fitting = max(1, floor((width + gap) / (least + gap)))
-        if count <= fitting { return floor((width - gap * count - Theme.Size.control) / count) }
+        let least = Theme.scaled(236), count = CGFloat(lanes)
+        guard lanes > 0 else { return least }
+        if width >= count * (least + gap) + Theme.Size.control { return floor((width - gap * count - Theme.Size.control) / count) }
+        let fitting = max(1, floor((width + gap) / (least + gap)))
         return max(least, (width - gap * (fitting - 1)) / fitting)
     }
 }
