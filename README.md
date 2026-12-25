@@ -74,7 +74,7 @@ Open a task to search for an assignee, project, parent or blocker. You can enter
 
 **⌘M** minimizes Foglio to the Dock. Click Foglio in the Dock to restore a minimized or closed window. **⇧⌘Space** opens Quick notes in the main window and **⇧⌘T** opens Tasks.
 
-**⌘K** searches tasks, notes, pages and commands, ignoring case and accents. Type something new to draft a task; a date or priority at the end, such as "Send the proofs by Friday, urgent", is filled in for you to review. **⌘1** to **⌘4** open Today, Tasks, Notes and Calendar, and **⌘F** filters the current page. While you are writing a note, **⌘K** inserts a link and **⇧⌘F** opens search.
+**⌘K** searches tasks, notes, pages and commands, ignoring case and accents. Type something new to draft a task; a date or priority at the end, such as "Send the proofs by Friday, urgent", is filled in for you to review. **⌘1** to **⌘4** open Today, Tasks, Notes and Calendar, and **⌘F** filters the current page. While you are writing a note, **⌘K** inserts a link, **⌘F** finds text in that note and **⇧⌘F** opens search.
 
 Drag the edge of the sidebar to resize it, and press **⌃⌘S** to hide or show it. Foglio remembers both. Double-clicking the top of the window follows your macOS setting for title bars.
 
