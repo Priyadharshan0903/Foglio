@@ -16,12 +16,12 @@ enum Section: String, CaseIterable, Identifiable {
         }
     }
 
-    var icon: Icon {
+    var icon: Lucide {
         switch self {
-        case .today: .today
-        case .notes: .notes
-        case .tasks: .tasks
-        case .calendar: .week
+        case .today: .sun
+        case .notes: .fileText
+        case .tasks: .listTodo
+        case .calendar: .calendar
         case .settings: .settings
         }
     }

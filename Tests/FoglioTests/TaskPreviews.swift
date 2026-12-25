@@ -79,7 +79,7 @@ func renderTaskPreviewsIfRequested() {
                 }, close: {})
                 DropdownPanel(title: "Labels", theme: theme, search: "Find or add labels", multiple: true,
                               options: ["Design", "Launch", "Release", "Website"].map { label in
-                    DropdownOption(label, "tag", selected: label == "Design" || label == "Release") {}
+                    DropdownOption(label, .tag, selected: label == "Design" || label == "Release") {}
                 }, close: {})
             }.frame(width: 600, height: 330).background(theme.bg))
     }
@@ -150,7 +150,7 @@ private struct TaskDragFeedbackPreview: View {
         VStack(spacing: 12) {
             Text("Same-lane drag feedback").font(Theme.font(.label)).foregroundStyle(theme.muted)
             VStack(alignment: .leading, spacing: 8) {
-                Label("To do", systemImage: "circle").font(Theme.font(.body, .semibold)).foregroundStyle(theme.text)
+                Label("To do", icon: .circle).font(Theme.font(.body, .semibold)).foregroundStyle(theme.text)
                     .frame(height: 32)
                 sampleCard("FOG-12", "Prepare the welcome page")
                 TaskDropPlaceholder(height: 120, theme: theme)
@@ -165,7 +165,7 @@ private struct TaskDragFeedbackPreview: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(ticket).font(Theme.code(.micro)).foregroundStyle(theme.muted)
             Text(title).font(Theme.font(.body, .medium)).foregroundStyle(theme.text)
-            Label("Studio launch", systemImage: "square.stack").font(Theme.font(.caption)).foregroundStyle(theme.muted)
+            Label("Studio launch", icon: .layers).font(Theme.font(.caption)).foregroundStyle(theme.muted)
         }.padding(12).frame(maxWidth: .infinity, minHeight: 120, maxHeight: 120, alignment: .topLeading)
             .background(theme.surface).clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(theme.line, lineWidth: 1))

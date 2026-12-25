@@ -73,13 +73,12 @@ struct EventDetailSheet: View {
             Spacer(minLength: 8)
 
             Button(action: onClose) {
-                Text("×")
-                    .font(Theme.symbol(.large))
+                LucideIcon(.x)
                     .foregroundStyle(theme.muted)
-                    .frame(width: 22, height: 22)
+                    .iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small)
             }
             .buttonStyle(.flat)
-            .help("Close")
+            .help("Close").accessibilityLabel("Close")
         }
         .padding(.horizontal, 22).padding(.vertical, 18)
         .fixedSize(horizontal: false, vertical: true)

@@ -89,13 +89,13 @@ struct TasksView: View {
             }
         } controls: {
             PageTabs(selection: $state.taskLayout, tabs: [
-                (.board, "Board", "rectangle.split.3x1", nil), (.list, "List", "list.bullet", nil),
-                (.timeline, "Timeline", "chart.bar.xaxis", nil)
+                (.board, "Board", .columns, nil), (.list, "List", .list, nil),
+                (.timeline, "Timeline", .gantt, nil)
             ]).accessibilityLabel("Task view")
             Spacer(minLength: 0)
             PageFilterField(state: state, placeholder: "Filter tasks")
             Button { state.createTask(in: store, lane: selectedList, priority: selectedPriority) } label: {
-                Label("New task", systemImage: "plus")
+                Label("New task", icon: .plus)
             }.buttonStyle(.primaryAction).fixedSize()
         }
     }
@@ -120,41 +120,41 @@ struct TasksView: View {
     private func filterButtons(compact: Bool) -> some View {
         HStack(spacing: 2) {
             ThemedDropdown(title: "Project", theme: theme, value: compact ? nil : state.taskProject ?? "Project",
-                           symbol: "square.stack", placeholder: state.taskProject == nil,
+                           symbol: .layers, placeholder: state.taskProject == nil,
                            search: projects.count > 7 ? "Find project" : nil, options: [
                 DropdownOption("All projects", selected: state.taskProject == nil) { state.taskProject = nil }
             ] + projects.map { value in
                 DropdownOption(value, selected: value == state.taskProject) { state.taskProject = value }
             }).frame(maxWidth: compact ? 32 : 145)
             ThemedDropdown(title: "Priority", theme: theme, value: compact ? nil : selectedPriority?.label ?? "Priority",
-                           symbol: selectedPriority?.symbol ?? "chart.bar", placeholder: selectedPriority == nil, options: [
+                           symbol: selectedPriority?.symbol ?? .chart, placeholder: selectedPriority == nil, options: [
                 DropdownOption("Any priority", selected: selectedPriority == nil) { selectedPriority = nil }
             ] + TaskPriority.allCases.map { priority in
                 DropdownOption(priority.label, priority.symbol, selected: priority == selectedPriority) { selectedPriority = priority }
             })
             ThemedDropdown(title: "List", theme: theme, value: compact ? nil : selectedList?.label ?? "All lists",
-                           symbol: "list.bullet", placeholder: selectedList == nil, search: store.lanes.count > 7 ? "Find list" : nil,
+                           symbol: .list, placeholder: selectedList == nil, search: store.lanes.count > 7 ? "Find list" : nil,
                            options: [DropdownOption("All lists", selected: selectedList == nil) { selectedList = nil }] +
                 store.lanes.map { lane in
                     DropdownOption(lane.label, selected: selectedList == lane) { selectedList = lane }
                 }).frame(maxWidth: compact ? 32 : 145)
             Divider().overlay(theme.line).frame(height: 16).padding(.horizontal, 6)
-            ThemedDropdown(title: "Sort tasks", theme: theme, symbol: "arrow.up.arrow.down",
+            ThemedDropdown(title: "Sort tasks", theme: theme, symbol: .arrowUpDown,
                            placeholder: sort == .manual, options: TaskSort.allCases.map { order in
                 DropdownOption(order.label, selected: sort == order) { sort = order }
             }).accessibilityValue(sort.label)
-            ThemedDropdown(title: "Manage board", theme: theme, symbol: "ellipsis", options: managementOptions)
+            ThemedDropdown(title: "Manage board", theme: theme, symbol: .ellipsis, options: managementOptions)
         }
     }
 
     private var managementOptions: [DropdownOption] {
         var items = [
-            DropdownOption("Manage statuses…", "circle.dotted") { managingStatuses = true },
-            DropdownOption("New list…", "plus") { laneEdit = LaneEdit(lane: nil, text: "") }
+            DropdownOption("Manage statuses…", .circleDashed) { managingStatuses = true },
+            DropdownOption("New list…", .plus) { laneEdit = LaneEdit(lane: nil, text: "") }
         ]
         if let selectedList {
-            items.append(DropdownOption("Rename list…", "pencil") { laneEdit = LaneEdit(lane: selectedList, text: selectedList.rawValue) })
-            items.append(DropdownOption("Delete list…", "trash", enabled: store.lanes.count > 1) { pendingLaneDeletion = selectedList })
+            items.append(DropdownOption("Rename list…", .pencil) { laneEdit = LaneEdit(lane: selectedList, text: selectedList.rawValue) })
+            items.append(DropdownOption("Delete list…", .trash, enabled: store.lanes.count > 1) { pendingLaneDeletion = selectedList })
         }
         return items
     }
@@ -196,7 +196,7 @@ struct TasksView: View {
                 Text("\(tasks.count)").font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted)
                 Spacer(minLength: 0)
                 Button { create(in: workflow) } label: {
-                    Image(systemName: "plus").font(Theme.symbol(.regular)).foregroundStyle(theme.muted)
+                    LucideIcon(.plus).foregroundStyle(theme.muted)
                         .iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small)
                 }.buttonStyle(.flat).help("Add task to \(workflow.label)").accessibilityLabel("Add task to \(workflow.label)")
             }.padding(.horizontal, 4)
@@ -222,7 +222,7 @@ struct TasksView: View {
                     }
                     if !showsSlot {
                         Button { create(in: workflow) } label: {
-                            Label("Add task", systemImage: "plus").font(Theme.font(.label, .medium)).foregroundStyle(theme.muted)
+                            Label("Add task", icon: .plus).font(Theme.font(.label, .medium)).foregroundStyle(theme.muted)
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(11)
                                 .hoverHighlight(theme)
                         }.buttonStyle(.flat).accessibilityLabel("Add task to \(workflow.label)")
@@ -271,9 +271,9 @@ struct TasksView: View {
                 if !blockers.isEmpty || !children.isEmpty || !(task.labels ?? []).isEmpty {
                     FlowLayout(spacing: 5) {
                         if !blockers.isEmpty {
-                            chip("Blocked by \(blockers.count)", symbol: "nosign", color: Mark.coral.color(theme))
+                            chip("Blocked by \(blockers.count)", symbol: .ban, color: Mark.coral.color(theme))
                         }
-                        if !children.isEmpty { chip("\(children.filter(\.done).count) of \(children.count)", symbol: "checklist") }
+                        if !children.isEmpty { chip("\(children.filter(\.done).count) of \(children.count)", symbol: .listChecks) }
                         ForEach((task.labels ?? []).prefix(3), id: \.self) { chip($0) }
                         if (task.labels ?? []).count > 3 { chip("+\((task.labels ?? []).count - 3)") }
                     }
@@ -305,9 +305,9 @@ struct TasksView: View {
             .anchorPreference(key: TaskCardBoundsKey.self, value: .bounds) { [task.id: $0] }
     }
 
-    private func chip(_ text: String, symbol: String? = nil, color: Color? = nil) -> some View {
+    private func chip(_ text: String, symbol: Lucide? = nil, color: Color? = nil) -> some View {
         HStack(spacing: 4) {
-            if let symbol { Image(systemName: symbol).font(Theme.symbol(.small)) }
+            if let symbol { LucideIcon(symbol, .small) }
             Text(text).font(Theme.font(.caption)).lineLimit(1)
         }
         .foregroundStyle(color ?? theme.muted).padding(.horizontal, 6).frame(height: 19)
@@ -344,7 +344,7 @@ struct TasksView: View {
             Text("\(count)").font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted)
             Spacer()
             Button { create(in: workflow) } label: {
-                Image(systemName: "plus").font(Theme.symbol(.regular)).foregroundStyle(theme.muted)
+                LucideIcon(.plus).foregroundStyle(theme.muted)
                     .iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small)
             }.buttonStyle(.flat).help("Add task to \(workflow.label)").accessibilityLabel("Add task to \(workflow.label)")
         }
@@ -365,8 +365,8 @@ struct TasksView: View {
                 statusIcon(store.status(for: task))
                 TaskTitle(task: task, theme: theme, font: Theme.font(.body, .medium), lineLimit: 1,
                           animateCompletion: completingTaskIDs.contains(task.id)).layoutPriority(1)
-                if blocked { chip("Blocked", symbol: "nosign", color: Mark.coral.color(theme)).fixedSize() }
-                if !children.isEmpty { chip("\(children.filter(\.done).count) of \(children.count)", symbol: "checklist").fixedSize() }
+                if blocked { chip("Blocked", symbol: .ban, color: Mark.coral.color(theme)).fixedSize() }
+                if !children.isEmpty { chip("\(children.filter(\.done).count) of \(children.count)", symbol: .listChecks).fixedSize() }
                 Spacer(minLength: 8)
                 if wide {
                     ForEach((task.labels ?? []).prefix(2), id: \.self) { chip($0) }

@@ -148,7 +148,7 @@ struct NotesView: View {
                     folderEdit = FolderEdit(folder: nil, text: "")
                     folderFieldFocused = true
                 } label: {
-                    IconView(icon: .capture, size: 12, lineWidth: 1.9)
+                    LucideIcon(.plus, .small)
                         .foregroundStyle(theme.muted)
                         .padding(3)
                         .hoverHighlight(theme, cornerRadius: Theme.Radius.small)
@@ -176,7 +176,7 @@ struct NotesView: View {
 
     @ViewBuilder
     private var folderList: some View {
-        folderRow(nil, label: "All notes", icon: .all, count: store.notes.count)
+        folderRow(nil, label: "All notes", icon: .files, count: store.notes.count)
 
         ForEach(store.folders) { folder in
             if folderEdit?.folder == folder {
@@ -218,7 +218,7 @@ struct NotesView: View {
             state.endNoteSelection()
         } label: {
             HStack(spacing: 8) {
-                IconView(icon: .capture, size: 14, lineWidth: 2)
+                LucideIcon(.plus)
                 Text("New note").font(Theme.font(.body, .semibold))
             }
             .foregroundStyle(theme.onAccent)
@@ -289,7 +289,7 @@ struct NotesView: View {
         store.deleteFolder(folder)
     }
 
-    private func folderRow(_ folder: Folder?, label: String, icon: Icon, count: Int) -> some View {
+    private func folderRow(_ folder: Folder?, label: String, icon: Lucide, count: Int) -> some View {
         let selected = state.folderFilter == folder
         return Button {
             state.folderFilter = folder
@@ -298,7 +298,7 @@ struct NotesView: View {
             state.endNoteSelection()
         } label: {
             HStack(spacing: 9) {
-                IconView(icon: icon, size: 14)
+                LucideIcon(icon)
                 Text(label).font(Theme.font(.body)).lineLimit(1)
                 Spacer(minLength: 4)
                 Text("\(count)").font(Theme.code(.caption)).foregroundStyle(theme.muted)
@@ -349,7 +349,7 @@ struct NotesView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 Button { showFolders.toggle() } label: {
-                    Label("Folders", systemImage: "sidebar.left")
+                    Label("Folders", icon: .panelLeft)
                         .font(Theme.font(.label)).foregroundStyle(showFolders ? theme.accentDeep : theme.muted)
                 }
                 .buttonStyle(.flat).help("Show or hide folders")
@@ -373,7 +373,7 @@ struct NotesView: View {
                 Divider().overlay(theme.lineSoft)
                 Button { state.showingDeletedNotes = true } label: {
                     HStack(spacing: 8) {
-                        IconView(icon: .trash, size: 14)
+                        LucideIcon(.trash)
                         Text("Recently deleted").font(Theme.font(.label))
                         Spacer()
                         Text("\(store.activeTrash().count)").font(Theme.code(.caption))
@@ -466,7 +466,7 @@ struct NotesView: View {
                 pendingDeletion = visibleNotes.filter { chosen.contains($0.id) }
             } label: {
                 HStack(spacing: 5) {
-                    IconView(icon: .trash, size: 12, lineWidth: 1.6)
+                    LucideIcon(.trash, .small)
                     Text("Delete").font(Theme.font(.label))
                 }
                 .foregroundStyle(chosen.isEmpty ? theme.muted : theme.clay)
@@ -505,7 +505,7 @@ struct NotesView: View {
                             .foregroundStyle(theme.text)
                             .lineLimit(1)
                         if note.pin != nil {
-                            IconView(icon: .pin, size: 12, lineWidth: 1.8)
+                            LucideIcon(.pin, .small)
                                 .foregroundStyle(theme.accentDeep)
                         }
                         Spacer(minLength: 4)
@@ -545,7 +545,7 @@ struct NotesView: View {
             RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous)
                 .strokeBorder(ticked ? theme.accentDeep : theme.muted, lineWidth: 1.5)
             if ticked {
-                Text("✓").font(Theme.symbol(.small, .bold)).foregroundStyle(theme.surface)
+                LucideIcon(.check, .small).foregroundStyle(theme.surface)
             }
         }
         .frame(width: 16, height: 16)
@@ -602,8 +602,8 @@ struct NotesView: View {
                 .background(theme.bg)
         } else {
             VStack(spacing: 12) {
-                Image(systemName: query.isEmpty ? "note.text" : "magnifyingglass")
-                    .font(Theme.symbol(.hero)).foregroundStyle(theme.muted)
+                LucideIcon(query.isEmpty ? .stickyNote : .search, .hero)
+                    .foregroundStyle(theme.muted)
                 Text(query.isEmpty ? "A place for your thoughts" : "No notes found")
                     .font(Theme.font(.heading, .medium)).foregroundStyle(theme.text)
                 Text(query.isEmpty ? "Create a note and start writing." : "Try another search or choose All notes.")

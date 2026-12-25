@@ -1,7 +1,7 @@
 import Foundation
 
 struct SearchResult: Identifiable {
-    enum Mark { case symbol(String), status(TaskBoardStatus) }
+    enum Mark { case symbol(Lucide), status(TaskBoardStatus) }
     enum Action {
         case openTask(TaskItem), openNote(Note), openPage(Section)
         case newTask(QuickTask?), newNote, quickNote
@@ -59,29 +59,29 @@ enum SearchIndex {
         let recentFirst = store.notes.sorted { $0.updatedAt > $1.updatedAt }
         return rank(recentFirst, query: query, title: \.title) { $0.matches($1) }.map { note in
             SearchResult(id: "note-\(note.id)", group: "Notes", title: note.title.isEmpty ? "Untitled" : note.title,
-                         detail: note.folder.label, mark: .symbol("doc.text"), action: .openNote(note))
+                         detail: note.folder.label, mark: .symbol(.fileText), action: .openNote(note))
         }
     }
 
     private static func pages(teamActive: Bool) -> [SearchResult] {
         func page(_ section: Section, _ shortcut: String) -> SearchResult {
             SearchResult(id: "page-\(section.rawValue)", group: "Go to", title: section.label, shortcut: shortcut,
-                         mark: .symbol("arrow.right"), action: .openPage(section))
+                         mark: .symbol(.arrowRight), action: .openPage(section))
         }
         return Section.primaryItems(teamActive: teamActive).enumerated().map { page($1, "⌘\($0 + 1)") }
             + [page(.settings, "⌘,")]
     }
 
     private static let actions = [
-        SearchResult(id: "new-task", group: "Actions", title: "New task", mark: .symbol("plus"), action: .newTask(nil)),
+        SearchResult(id: "new-task", group: "Actions", title: "New task", mark: .symbol(.plus), action: .newTask(nil)),
         SearchResult(id: "new-note", group: "Actions", title: "New note", shortcut: "⌘N",
-                     mark: .symbol("square.and.pencil"), action: .newNote),
+                     mark: .symbol(.squarePen), action: .newNote),
         SearchResult(id: "quick-note", group: "Actions", title: "Quick note", shortcut: "⇧⌘Space",
-                     mark: .symbol("note.text"), action: .quickNote)
+                     mark: .symbol(.stickyNote), action: .quickNote)
     ]
 
     private static func create(_ quick: QuickTask) -> SearchResult {
         SearchResult(id: "create", group: "Create", title: "New task “\(quick.title)”", detail: quick.detail,
-                     mark: .symbol("plus"), action: .newTask(quick))
+                     mark: .symbol(.plus), action: .newTask(quick))
     }
 }

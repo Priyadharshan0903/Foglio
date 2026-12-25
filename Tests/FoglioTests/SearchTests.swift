@@ -46,7 +46,7 @@ func searchTests() {
         let store = Store(root: root); store.load()
         for index in 1...9 { store.addTask(TaskItem(label: "Print batch \(index)")) }
         store.addTask(TaskItem(label: "Print finished", done: true))
-        let workspace = SearchResult(id: "workspace", group: "Switch workspace", title: "Print shop", mark: .symbol("person.2"),
+        let workspace = SearchResult(id: "workspace", group: "Switch workspace", title: "Print shop", mark: .symbol(.users),
                                      action: .switchWorkspace {})
         @MainActor func results(_ text: String, team: Bool = false) -> [SearchResult] {
             SearchIndex.results(for: text, in: store, teamActive: team, workspaces: [workspace])

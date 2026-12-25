@@ -11,12 +11,12 @@ enum TaskWorkflow: String, Codable, CaseIterable, Identifiable {
         case .done: "Done"
         }
     }
-    var symbol: String {
+    var symbol: Lucide {
         switch self {
-        case .backlog: "circle.dashed"
-        case .todo: "circle"
-        case .inProgress: "circle.lefthalf.filled"
-        case .done: "checkmark.circle.fill"
+        case .backlog: .circleDashed
+        case .todo: .circle
+        case .inProgress: .circleDot
+        case .done: .circleCheck
         }
     }
 }

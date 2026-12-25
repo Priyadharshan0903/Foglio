@@ -7,7 +7,7 @@ struct TaskBoardStatus: Codable, Equatable, Identifiable {
     var name: String
     let category: TaskWorkflow
     var label: String { name }
-    var symbol: String { category.symbol }
+    var symbol: Lucide { category.symbol }
     static let starters: [TaskBoardStatus] = TaskWorkflow.allCases.map {
         TaskBoardStatus(id: $0 == .inProgress ? "in_progress" : $0.rawValue, name: $0.label, category: $0)
     }

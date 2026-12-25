@@ -80,8 +80,8 @@ struct CalendarView: View {
                 .foregroundStyle(theme.text)
 
             HStack(spacing: 2) {
-                stepButton("‹", help: "Previous week") { shiftWeek(-1) }
-                stepButton("›", help: "Next week") { shiftWeek(1) }
+                stepButton(.chevronLeft, help: "Previous week") { shiftWeek(-1) }
+                stepButton(.chevronRight, help: "Next week") { shiftWeek(1) }
             }
 
             Button { anchor = Date() } label: {
@@ -130,16 +130,15 @@ struct CalendarView: View {
         .padding(.horizontal, 24).padding(.vertical, 9)
     }
 
-    private func stepButton(_ glyph: String, help: String, action: @escaping () -> Void) -> some View {
+    private func stepButton(_ icon: Lucide, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(glyph)
-                .font(Theme.symbol(.large))
+            LucideIcon(icon)
                 .foregroundStyle(theme.muted)
-                .frame(width: 24, height: 24)
+                .iconButtonFrame()
                 .hoverHighlight(theme, cornerRadius: Theme.Radius.small)
         }
         .buttonStyle(.flat)
-        .help(help)
+        .help(help).accessibilityLabel(help)
     }
 
     private func shiftWeek(_ delta: Int) {

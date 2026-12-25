@@ -30,16 +30,16 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .shortcuts: "Keep the things you do most close at hand."
         }
     }
-    var symbol: String {
+    var symbol: Lucide {
         switch self {
         #if FOGLIO_DEV
-        case .organizations: "building.2"
+        case .organizations: .building
         #endif
-        case .appearance: "paintpalette"
-        case .workflow: "checklist"
-        case .agents: "point.3.connected.trianglepath.dotted"
-        case .storage: "externaldrive"
-        case .shortcuts: "keyboard"
+        case .appearance: .palette
+        case .workflow: .listChecks
+        case .agents: .waypoints
+        case .storage: .hardDrive
+        case .shortcuts: .keyboard
         }
     }
 }

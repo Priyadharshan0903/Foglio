@@ -9,38 +9,15 @@ func designTokenTests() {
         Check.expect(Theme.dark.isDark == true, "dark theme is dark")
     }
 
-    Check.suite("Icons") {
-        for icon in Icon.allCases {
-            Check.expect(!icon.path(scaledTo: 17).isEmpty, "\(icon.rawValue) renders a path")
-        }
-    }
-}
-
-func iconAlignmentTests() {
-    Check.suite("Icons — optically centred") {
-        // Stacked in a 34pt column, an icon a point off-centre is visible as a
-        // wobble. Every glyph's bounding box should sit centred in its box.
-        for icon in Icon.allCases {
-            let box = icon.path(scaledTo: 24).boundingRect
-            let offsetX = abs(box.midX - 12)
-            let offsetY = abs(box.midY - 12)
-            Check.expect(
-                offsetX < 0.01 && offsetY < 0.01,
-                "\(icon.rawValue) is centred (off by \(String(format: "%.2f", offsetX)), \(String(format: "%.2f", offsetY)))"
-            )
-        }
-    }
-
-    Check.suite("Icons — scale cleanly") {
-        // Centring must not change how big a glyph is, only where it sits.
-        for icon in Icon.allCases {
-            let small = icon.path(scaledTo: 12).boundingRect
-            let large = icon.path(scaledTo: 24).boundingRect
-            let ratio = large.width > 0 ? small.width / large.width : 0.5
-            Check.expect(
-                abs(ratio - 0.5) < 0.01,
-                "\(icon.rawValue) halves cleanly at half the size"
-            )
+    MainActor.assumeIsolated {
+        Check.suite("Icons") {
+            for icon in Lucide.allCases {
+                let image = icon.image(.large)
+                Check.expect(image.isValid && image.isTemplate && image.size.width == Theme.IconSize.large.rawValue, "\(icon.rawValue) is bundled")
+            }
+            Check.equal(ShortcutLabel("⇧⌘N").spokenLabel, "Shift Command N", "shortcuts are read as key names")
+            Check.equal(ShortcutLabel("⌘K or ⇧⌘F").spokenLabel, "Command K or Shift Command F", "alternatives keep their words")
+            Check.equal(ShortcutLabel("Esc").spokenLabel, "Esc", "plain keys are unchanged")
         }
     }
 }

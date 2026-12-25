@@ -87,12 +87,12 @@ struct MainWindowView: View {
         guard let workspaces, !workspaces.busy else { return [] }
         let personal = workspaces.activeTeam == nil ? [] : [
             SearchResult(id: "workspace-personal", group: "Switch workspace", title: "Personal", detail: "On this Mac",
-                         mark: .symbol("person"), action: .switchWorkspace { workspaces.usePersonal() })
+                         mark: .symbol(.user), action: .switchWorkspace { workspaces.usePersonal() })
         ]
         return personal + workspaces.organizations.flatMap { organization in
             organization.teams.filter { $0 != workspaces.activeTeam }.map { team in
                 SearchResult(id: "workspace-\(team.id)", group: "Switch workspace", title: team.name, detail: organization.name,
-                             mark: .symbol("person.2"),
+                             mark: .symbol(.users),
                              action: .switchWorkspace { Task { await workspaces.perform(.list, selecting: team.id) } })
             }
         }
@@ -105,7 +105,7 @@ struct MainWindowView: View {
         HStack(spacing: 14) {
             Text("Deleted “\(task.label)”").foregroundStyle(theme.text).lineLimit(1).frame(maxWidth: 320, alignment: .leading)
             Button("Undo") { store.addTask(task); state.deletedTask = nil }.foregroundStyle(theme.accentDeep)
-            Button { state.deletedTask = nil } label: { Image(systemName: "xmark").font(Theme.symbol(.small, .medium)) }
+            Button { state.deletedTask = nil } label: { LucideIcon(.x, .small) }
                 .foregroundStyle(theme.muted).help("Dismiss").accessibilityLabel("Dismiss")
         }
         .buttonStyle(.flat).font(Theme.font(.body, .medium)).padding(.horizontal, 16).frame(height: 40)

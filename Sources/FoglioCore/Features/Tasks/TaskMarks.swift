@@ -5,10 +5,10 @@ struct StatusMark: View {
     let status: TaskBoardStatus
     @Environment(\.theme) private var theme
     var body: some View {
-        Image(systemName: status.symbol).font(Theme.symbol())
-            .contentTransition(.symbolEffect(.replace)).motion(value: status.id)
+        LucideIcon(status.symbol)
+            .contentTransition(.opacity).motion(value: status.id)
             .foregroundStyle(color).frame(width: 16, height: 16)
-            .accessibilityLabel(status.label)
+            .accessibilityElement(children: .ignore).accessibilityLabel(status.label)
     }
     private var color: Color {
         switch status.category {
@@ -26,21 +26,19 @@ struct PriorityMark: View {
         Group {
             switch priority {
             case .urgent:
-                Image(systemName: "exclamationmark.square.fill").font(Theme.symbol(.regular))
+                LucideIcon(.squareAlert)
                     .foregroundStyle(Mark.coral.color(theme))
             case .none:
                 Color.clear
             default:
-                let filled = [TaskPriority.high: 3, .normal: 2, .low: 1][priority] ?? 0
-                HStack(alignment: .bottom, spacing: 1.5) {
-                    ForEach(1...3, id: \.self) { bar in
-                        RoundedRectangle(cornerRadius: 1).fill(theme.text.opacity(bar <= filled ? 0.75 : 0.2))
-                            .frame(width: 2.5, height: CGFloat(2 + bar * 3))
-                    }
-                }
+                // The faint bars show how far below the top level it is.
+                ZStack {
+                    LucideIcon(.signalHigh).opacity(0.22)
+                    LucideIcon(priority.symbol)
+                }.foregroundStyle(theme.text.opacity(0.8))
             }
         }
-        .frame(width: 14, height: 14).help(priority.label)
+        .frame(width: 16, height: 16).help(priority.label)
         .accessibilityElement(children: .ignore).accessibilityLabel(priority.label)
     }
 }

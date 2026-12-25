@@ -109,7 +109,7 @@ struct TaskDetailEditor: View {
     private var header: some View {
         HStack(spacing: 10) {
             if !project.isEmpty { ProjectMark(name: project); Text(project).lineLimit(1) } else { Text(lane.label).lineLimit(1) }
-            Image(systemName: "chevron.right").font(Theme.symbol(.small, .semibold)).accessibilityHidden(true)
+            LucideIcon(.chevronRight, .small).accessibilityHidden(true)
             if isNew { Text("New task").foregroundStyle(theme.text) }
             else {
                 Button {
@@ -117,16 +117,16 @@ struct TaskDetailEditor: View {
                 } label: {
                     HStack(spacing: 6) {
                         Text(task.ticketID).monospacedDigit().foregroundStyle(theme.text)
-                        Image(systemName: "doc.on.doc").font(Theme.symbol(.small))
+                        LucideIcon(.copy, .small)
                     }.padding(.horizontal, 6).frame(height: Theme.Size.control).hoverHighlight(theme, cornerRadius: Theme.Radius.small)
                 }.buttonStyle(.flat).help("Copy ticket ID").accessibilityLabel("Copy ticket ID \(task.ticketID)")
             }
             Spacer()
-            ThemedDropdown(title: "Task editor options", theme: theme, symbol: "ellipsis", options: [
+            ThemedDropdown(title: "Task editor options", theme: theme, symbol: .ellipsis, options: [
                 DropdownOption("Close on outside click", selected: closeOnOutsideClick) { closeOnOutsideClick.toggle() }
             ])
             Button(action: requestClose) {
-                Image(systemName: "xmark").font(Theme.symbol(.regular)).foregroundStyle(theme.muted)
+                LucideIcon(.x).foregroundStyle(theme.muted)
                     .iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small)
             }.buttonStyle(.flat).help("Close").accessibilityLabel("Close task editor")
         }.font(Theme.font(.label)).foregroundStyle(theme.muted).padding(.leading, 28).padding(.trailing, 12).frame(height: Theme.Size.bar)
@@ -150,17 +150,17 @@ struct TaskDetailEditor: View {
                     })
                 }
                 property("List") {
-                    ThemedDropdown(title: "List", theme: theme, value: lane.label, symbol: "list.bullet",
+                    ThemedDropdown(title: "List", theme: theme, value: lane.label, symbol: .list,
                                    field: true, search: store.lanes.count > 7 ? "Find list" : nil, options: store.lanes.map { list in
-                        DropdownOption(list.label, "list.bullet", selected: list == lane) { lane = list }
+                        DropdownOption(list.label, .list, selected: list == lane) { lane = list }
                     })
                 }
                 property("Assignee") {
-                    suggestions("Assignee", symbol: "person", placeholder: "Unassigned", selection: $assignee,
+                    suggestions("Assignee", symbol: .user, placeholder: "Unassigned", selection: $assignee,
                                 values: store.tasks.compactMap(\.assignee))
                 }
                 property("Project") {
-                    suggestions("Project", symbol: "square.stack", placeholder: "No project", selection: $project,
+                    suggestions("Project", symbol: .layers, placeholder: "No project", selection: $project,
                                 values: store.tasks.compactMap(\.project))
                 }
                 property("Labels") { labelPicker }
@@ -173,7 +173,7 @@ struct TaskDetailEditor: View {
                         }), isPresented: $datePickerPresented, theme: theme)
                 }
                 property("Estimate") {
-                    ThemedDropdown(title: "Estimate", theme: theme, value: points(estimate), symbol: "chart.bar",
+                    ThemedDropdown(title: "Estimate", theme: theme, value: points(estimate), symbol: .chart,
                                    field: true, placeholder: estimate == 0, search: "Find points (0–100)",
                                    options: (0...100).map { value in
                         DropdownOption(points(value), selected: estimate == value) { estimate = value }
@@ -193,14 +193,14 @@ struct TaskDetailEditor: View {
         n == 0 ? "No estimate" : (n == 1 ? "1 point" : "\(n) points")
     }
 
-    private func suggestions(_ title: String, symbol: String, placeholder: String, selection: Binding<String>,
+    private func suggestions(_ title: String, symbol: Lucide, placeholder: String, selection: Binding<String>,
                              values: [String]) -> some View {
         let all = Set(values + [selection.wrappedValue]).filter { !$0.isEmpty }.sorted()
         let empty = selection.wrappedValue.isEmpty
         return ThemedDropdown(title: title, theme: theme, value: empty ? placeholder : selection.wrappedValue, symbol: symbol,
                               field: true, placeholder: empty, search: "Find or enter \(title.lowercased())",
                               add: { selection.wrappedValue = $0 }, options: [
-            DropdownOption(placeholder, "minus", selected: empty) { selection.wrappedValue = "" }
+            DropdownOption(placeholder, .minus, selected: empty) { selection.wrappedValue = "" }
         ] + all.map { name in
             DropdownOption(name, symbol, selected: selection.wrappedValue == name) { selection.wrappedValue = name }
         })
@@ -209,11 +209,11 @@ struct TaskDetailEditor: View {
     private var labelPicker: some View {
         let choices = Set(store.tasks.flatMap { $0.labels ?? [] } + labelValues).sorted()
         return ThemedDropdown(title: "Labels", theme: theme, value: labelValues.isEmpty ? "Add labels" : labelValues.joined(separator: ", "),
-                              symbol: "tag", field: true, placeholder: labelValues.isEmpty, search: "Find or add labels",
+                              symbol: .tag, field: true, placeholder: labelValues.isEmpty, search: "Find or add labels",
                               add: { labels = (labelValues + [$0]).joined(separator: ", ") }, multiple: true,
                               options: choices.map { name in
             let selected = labelValues.contains(name)
-            return DropdownOption(name, "tag", selected: selected) {
+            return DropdownOption(name, .tag, selected: selected) {
                 labels = (selected ? labelValues.filter { $0 != name } : labelValues + [name]).joined(separator: ", ")
             }
         })
@@ -223,17 +223,17 @@ struct TaskDetailEditor: View {
         let others = store.tasks.filter { $0.id != task.id }
         let parent = others.first { $0.id == parentID }
         property("Parent task") {
-            ThemedDropdown(title: "Parent task", theme: theme, value: parent.map(taskName) ?? "No parent", symbol: "arrow.turn.up.left",
+            ThemedDropdown(title: "Parent task", theme: theme, value: parent.map(taskName) ?? "No parent", symbol: .cornerUpLeft,
                            field: true, placeholder: parent == nil, search: "Find by title or ID", options: [
-                DropdownOption("No parent", "minus", selected: parentID == nil) { parentID = nil }
+                DropdownOption("No parent", .minus, selected: parentID == nil) { parentID = nil }
             ] + others.map { item in
                 DropdownOption(taskName(item), selected: parentID == item.id) { parentID = item.id }
             })
         }
         property("Blocked by") {
             ThemedDropdown(title: "Blocked by", theme: theme, value: blockedBy.isEmpty ? "No blockers" : "\(blockedBy.count) selected",
-                           symbol: "link", field: true, placeholder: blockedBy.isEmpty, search: "Find by title or ID",
-                           multiple: true, options: [DropdownOption("Clear blockers", "minus", enabled: !blockedBy.isEmpty) {
+                           symbol: .link, field: true, placeholder: blockedBy.isEmpty, search: "Find by title or ID",
+                           multiple: true, options: [DropdownOption("Clear blockers", .minus, enabled: !blockedBy.isEmpty) {
                 blockedBy.removeAll()
             }] + others.map { item in
                 DropdownOption(taskName(item), selected: blockedBy.contains(item.id)) {
@@ -251,7 +251,7 @@ struct TaskDetailEditor: View {
     private func taskName(_ item: TaskItem) -> String { item.ticketID + " · " + item.label }
     private func relatedTasks(_ items: [TaskItem]) -> some View {
         ForEach(items) { item in
-            Label(taskName(item), systemImage: item.done ? "checkmark.circle" : "circle")
+            Label(taskName(item), icon: item.done ? .circleCheck : .circle)
                 .font(Theme.font(.label)).foregroundStyle(theme.muted).lineLimit(2)
         }
     }
@@ -269,7 +269,7 @@ struct TaskDetailEditor: View {
         HStack(spacing: 12) {
             if !isNew {
                 Button(action: onDelete) {
-                    Image(systemName: "trash").foregroundStyle(theme.clay).iconButtonFrame().hoverHighlight(theme)
+                    LucideIcon(.trash).foregroundStyle(theme.clay).iconButtonFrame().hoverHighlight(theme)
                 }.buttonStyle(.flat).help("Delete task").accessibilityLabel("Delete task")
             }
             if let saveError { Text(saveError).font(Theme.font(.caption)).foregroundStyle(theme.clay).lineLimit(2) }

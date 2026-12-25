@@ -11,13 +11,13 @@ enum InlineFormat: String, CaseIterable {
         case .code: "Inline code"
         }
     }
-    var symbol: String {
+    var symbol: Lucide {
         switch self {
-        case .bold: "bold"
-        case .italic: "italic"
-        case .underline: "underline"
-        case .strike: "strikethrough"
-        case .code: "chevron.left.forwardslash.chevron.right"
+        case .bold: .bold
+        case .italic: .italic
+        case .underline: .underline
+        case .strike: .strikethrough
+        case .code: .code
         }
     }
     var key: NSAttributedString.Key { NSAttributedString.Key("FoglioInline-" + rawValue) }

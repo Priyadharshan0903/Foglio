@@ -5,7 +5,6 @@ designTokenTests()
 MainActor.assumeIsolated { themeTests() }
 MainActor.assumeIsolated { themeSurfaceTests() }
 MainActor.assumeIsolated { shortcutTests() }
-iconAlignmentTests()
 markdownTests()
 notesTests()
 MainActor.assumeIsolated { continuousEditorTests() }

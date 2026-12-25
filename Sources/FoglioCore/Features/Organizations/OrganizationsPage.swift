@@ -26,7 +26,7 @@ struct OrganizationsPage: View {
                         WorkspaceConnection(session: session)
                         Text("· Local server").font(Theme.font(.label)).foregroundStyle(theme.muted)
                         Button { session.message = nil; Task { await session.refresh() } } label: {
-                            Image(systemName: "arrow.clockwise").frame(width: 24, height: 24).hoverHighlight(theme)
+                            LucideIcon(.rotateCw).frame(width: 24, height: 24).hoverHighlight(theme)
                         }.buttonStyle(.flat).foregroundStyle(theme.accentDeep).modifier(SettingsFocus(theme: theme))
                             .accessibilityLabel("Refresh memberships").help("Refresh memberships").disabled(session.refreshing)
                     }
@@ -34,7 +34,7 @@ struct OrganizationsPage: View {
                 }
                 if session.organizations.isEmpty && session.connection == .connected {
                     SettingsCard("Personal", hint: "You haven’t joined an organization yet.", theme: theme) {
-                        Label("Your personal notes, tasks and calendar stay separate from teams.", systemImage: "lock")
+                        Label("Your personal notes, tasks and calendar stay separate from teams.", icon: .lock)
                             .font(Theme.font(.label)).foregroundStyle(theme.muted)
                     }
                 }
@@ -73,7 +73,7 @@ struct OrganizationsPage: View {
                             .accessibilityLabel("Invite someone to \(team.name)")
                     }
                     if session.activeTeam == team {
-                        Label("Active", systemImage: "checkmark.circle.fill")
+                        Label("Active", icon: .circleCheck)
                             .font(Theme.font(.label, .medium)).foregroundStyle(theme.accentDeep)
                     } else {
                         Button("Switch") { Task { await session.perform(.list, selecting: team.id) } }
@@ -99,7 +99,7 @@ struct OrganizationsPage: View {
             }
             if org.canManage {
                 Button { show(.team(org)) } label: {
-                    Label("Create team", systemImage: "plus").font(Theme.font(.label, .semibold))
+                    Label("Create team", icon: .plus).font(Theme.font(.label, .semibold))
                         .foregroundStyle(theme.accentDeep).padding(.vertical, 5)
                 }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme))
                     .accessibilityLabel("Create a team in \(org.name)")

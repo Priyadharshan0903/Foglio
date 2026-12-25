@@ -63,7 +63,7 @@ struct NoteEditor: View {
                             .disabled(folder == note.folder)
                     }
                 } label: {
-                    Label(note.folder.label, systemImage: "folder")
+                    Label(note.folder.label, icon: .folder)
                         .font(Theme.font(.label)).foregroundStyle(theme.muted)
                 }
                 .menuStyle(.borderlessButton).fixedSize()
@@ -79,7 +79,7 @@ struct NoteEditor: View {
                 .focused($titleFocused)
                 .onSubmit { controller.textView?.window?.makeFirstResponder(controller.textView) }
             if let pin = note.pin {
-                Label("Linked to \(pin)", systemImage: "link")
+                Label("Linked to \(pin)", icon: .link)
                     .font(Theme.font(.caption)).foregroundStyle(theme.muted)
             }
         }
@@ -115,10 +115,10 @@ struct NoteEditor: View {
             Divider()
             Button("Delete Note…", role: .destructive, action: onDelete)
         } label: {
-            Image(systemName: "ellipsis.circle").font(Theme.symbol(.large)).foregroundStyle(theme.muted)
+            LucideIcon(.circleEllipsis, .large).foregroundStyle(theme.muted)
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .help("Note options")
+        .help("Note options").accessibilityLabel("Note options")
     }
 
     private func setPin(_ pin: String?) {
