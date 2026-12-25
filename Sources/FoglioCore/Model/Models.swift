@@ -253,6 +253,9 @@ struct TaskItem: Identifiable, Equatable, Codable {
     var ticketID: String { ticketNumber.map { "\(ticketKey ?? "FOG")-\($0)" } ?? "" }
     var taskPriority: TaskPriority { priority ?? .none }
     var taskType: TaskType { type ?? .task }
+    /// Older tasks have no type, which already means a plain task, so nothing
+    /// is written into them until the type really changes.
+    mutating func setType(_ new: TaskType) { if new != taskType { type = new } }
     var summary: String { Note(body: meta).snippet }
     func matches(_ query: String) -> Bool {
         query.isEmpty || ([label, meta, ticketID, project ?? "", assignee ?? ""] + (labels ?? []))

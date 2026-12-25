@@ -64,19 +64,25 @@ struct TaskDetailEditor: View {
     private var valid: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && name.count <= 400
             && project.count <= 120 && assignee.count <= 120 && labelValues.count <= 20
-            && labelValues.allSatisfy { $0.utf8.count <= 80 }
+            && labelValues.allSatisfy { $0.utf8.count <= 80 } && subtaskTitle.count <= 400
     }
     private var validationHint: String {
         if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Enter a title to create the task." }
         if name.count > 400 { return "Keep the title within 400 characters." }
         if project.count > 120 || assignee.count > 120 { return "Project and assignee can each have 120 characters." }
+        if subtaskTitle.count > 400 { return "Keep the subtask within 400 characters." }
         return "Use up to 20 labels of 80 bytes each."
     }
+    private var subtaskTitle: String { newSubtask.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// Stories and bugs can be split up. A half-typed subtask keeps its field,
+    /// so changing the type cannot hide it.
+    private var takesSubtasks: Bool { !isNew && (type != .task || !newSubtask.isEmpty) }
     private var hasChanges: Bool {
         name != task.label || details != task.meta || statusID != store.status(for: task).id || lane != task.lane
             || type != task.taskType || priority != task.taskPriority || project != (task.project ?? "") || assignee != (task.assignee ?? "")
             || labelValues != (task.labels ?? []) || hasDueDate != (task.dueDate != nil)
             || (hasDueDate && dueDate != task.dueDate) || estimate != (task.estimate ?? 0) || parentID != task.parentID || blockedBy != Set(task.blockedBy ?? [])
+            || !subtaskTitle.isEmpty
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -258,10 +264,10 @@ struct TaskDetailEditor: View {
         }
         relatedTasks(others.filter { blockedBy.contains($0.id) })
     }
-    /// Stories and bugs can be split up. Subtasks saved under a plain task stay visible.
+    /// Subtasks saved under a plain task stay visible.
     @ViewBuilder private var subtasks: some View {
         let children = store.manuallyOrderedTasks.filter { $0.parentID == task.id }
-        if !children.isEmpty || (type != .task && !isNew) {
+        if !children.isEmpty || takesSubtasks {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text("Subtasks").font(Theme.font(.label, .medium)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
@@ -272,11 +278,11 @@ struct TaskDetailEditor: View {
                 ScrollView {
                     VStack(spacing: 0) { ForEach(children) { subtask($0) } }
                 }.frame(height: CGFloat(min(5, children.count)) * Theme.Size.row)
-                if type != .task && !isNew {
+                if takesSubtasks {
                     HStack(spacing: 2) {
                         LucideIcon(.plus).foregroundStyle(theme.muted).iconButtonFrame()
                         TextField("Add a subtask", text: $newSubtask).textFieldStyle(.plain).font(Theme.font(.body))
-                            .foregroundStyle(theme.text).onSubmit(addSubtask)
+                            .foregroundStyle(theme.text).onSubmit { addSubtask() }
                     }.frame(height: Theme.Size.row)
                 }
             }
@@ -348,12 +354,15 @@ struct TaskDetailEditor: View {
     private func finish() {
         if let next { onOpen(store.tasks.first { $0.id == next.id } ?? next) } else { onClose() }
     }
-    private func addSubtask() {
-        let title = newSubtask.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty, title.count <= 400 else { return }
-        store.clearPersistenceError()
-        store.addTask(TaskItem(label: title, lane: task.lane, project: project.nilIfEmpty, parentID: task.id))
-        if let error = store.persistenceError { saveError = "Could not save: " + error } else { newSubtask = "" }
+    /// Returns false when a typed subtask could not be saved.
+    @discardableResult private func addSubtask() -> Bool {
+        guard !subtaskTitle.isEmpty else { return true }
+        guard subtaskTitle.count <= 400 else { return false }
+        saveError = store.failure {
+            store.addTask(TaskItem(label: subtaskTitle, lane: task.lane, project: project.nilIfEmpty, parentID: task.id))
+        }
+        if saveError == nil { newSubtask = "" }
+        return saveError == nil
     }
     private func save() {
         guard valid else { nameFocused = true; return }
@@ -362,7 +371,7 @@ struct TaskDetailEditor: View {
         updated.meta = details.trimmingCharacters(in: .whitespacesAndNewlines)
         updated.lane = store.lanes.contains(lane) ? lane : store.defaultLane
         updated.priority = priority
-        updated.type = type
+        updated.setType(type)
         updated.project = project.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         updated.assignee = assignee.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         updated.labels = labelValues; updated.dueDate = hasDueDate ? dueDate : nil
@@ -377,6 +386,7 @@ struct TaskDetailEditor: View {
         else { store.update(updated) }
         store.setStatus(taskId: task.id, statusID: statusID)
         if let error = store.persistenceError { saveError = "Could not save: " + error; return }
+        guard addSubtask() else { return }
         finish()
     }
 }
