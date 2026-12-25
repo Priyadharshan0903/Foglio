@@ -170,6 +170,17 @@ func renderPagePreviewsIfRequested() {
     }
     page("timeline", .tasks) { state.taskLayout = .timeline }
     page("calendar", .calendar)
+    for backend in CalendarBackend.allCases {
+        let suite = "FoglioSetup-\(UUID())", defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let source = CalendarSource(defaults: defaults, cacheRoot: root.appendingPathComponent(suite))
+        if backend == .file { source.backend = .file; source.chooseImport(at: feed) } else if backend == .subscription { source.backend = backend }
+        render("calendar-setup-\(backend.rawValue)", width: 1240, height: 300, HStack(spacing: 0) {
+            ForEach([ThemeMode.light, .dark]) { mode in
+                CalendarSetup(calendar: source, theme: mode.theme).padding(20).frame(height: 300, alignment: .top).background(mode.theme.page)
+            }
+        })
+    }
     if environment["FOGLIO_PAGE_PREVIEW_LIVE"] != nil && only == "menus" {
         for mode in [ThemeMode.light, .midnight] {
             let theme = mode.theme
