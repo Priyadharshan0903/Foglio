@@ -67,13 +67,13 @@ func syncPullRequest(ctx context.Context, q *db.Queries, repositoryID, number in
 	if err != nil {
 		return err
 	}
-	only := pgtype.Int8{Int64: number, Valid: true}
+	repository, only := pgtype.Int8{Int64: repositoryID, Valid: true}, pgtype.Int8{Int64: number, Valid: true}
 	for _, teamID := range teams {
 		tasks, err := q.RemoveStaleLinks(ctx, db.RemoveStaleLinksParams{TeamID: teamID, RepositoryID: repositoryID, Number: number})
 		if err != nil {
 			return err
 		}
-		added, err := q.AddAutomaticLinks(ctx, db.AddAutomaticLinksParams{TeamID: teamID, RepositoryID: repositoryID, Number: only})
+		added, err := q.AddAutomaticLinks(ctx, db.AddAutomaticLinksParams{TeamID: teamID, RepositoryID: repository, Number: only})
 		if err != nil {
 			return err
 		}
@@ -262,7 +262,7 @@ func (g *GitHub) connectRepository(r *http.Request, q *db.Queries, actor pgtype.
 		return nil, err
 	}
 	if added == 1 {
-		tasks, err := q.AddAutomaticLinks(ctx, db.AddAutomaticLinksParams{TeamID: teamID, RepositoryID: id})
+		tasks, err := q.AddAutomaticLinks(ctx, db.AddAutomaticLinksParams{TeamID: teamID, RepositoryID: pgtype.Int8{Int64: id, Valid: true}})
 		if err != nil {
 			return nil, err
 		}
