@@ -24,7 +24,7 @@ enum TaskGrouping: String, CaseIterable, Identifiable {
         case .none: return []
         case .assignee:
             let names = Set(tasks.map { $0.assignee ?? "" })
-            return (names.filter { !$0.isEmpty }.sorted() + [""]).compactMap { name in group(.person(name)) { ($0.assignee ?? "") == name } }
+            return (names.filter { !$0.isEmpty }.sorted { $0.localizedStandardCompare($1) == .orderedAscending } + [""]).compactMap { name in group(.person(name)) { ($0.assignee ?? "") == name } }
         case .priority:
             return [.urgent, .high, .normal, .low, .none].compactMap { priority in group(.priority(priority)) { $0.taskPriority == priority } }
         case .story:

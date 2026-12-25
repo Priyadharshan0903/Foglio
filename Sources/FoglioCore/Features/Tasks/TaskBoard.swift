@@ -14,7 +14,8 @@ struct TaskBoard<Menu: View>: View {
     let onAddLane: () -> Void
     let onMoved: () -> Void
     let onError: (String?) -> Void
-    @ViewBuilder let menu: (TaskItem) -> Menu
+    /// The second argument is the cards in the same cell, which Move up and down stay within.
+    @ViewBuilder let menu: (TaskItem, [TaskItem]) -> Menu
     @State private var draggedID: UUID?
     @State private var draggedSize = CGSize(width: 300, height: 120)
     @State private var hover: TaskBoardDragHover?
@@ -55,6 +56,7 @@ struct TaskBoard<Menu: View>: View {
                 }
                 .padding(.horizontal, 5).padding(.bottom, 5).frame(width: width, height: height, alignment: .topLeading)
                 .background { laneShape(status) }
+                .onHover { point(at: status, inside: $0) }
                 .modifier(target(tasks, status: status, group: nil))
             }
             addLane
@@ -63,11 +65,14 @@ struct TaskBoard<Menu: View>: View {
 
     private func rows(width: CGFloat, height: CGFloat) -> some View {
         let groups = state.taskGrouping.groups(of: tasks, among: store.manuallyOrderedTasks)
+        let rowTasks = groups.flatMap(\.tasks)
+        let span = CGFloat(store.statuses.count) * (width + gap) - gap
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: gap) {
                 ForEach(store.statuses) { status in
-                    heading(status, count: tasks.filter { store.status(for: $0).id == status.id }.count)
+                    heading(status, count: rowTasks.filter { store.status(for: $0).id == status.id }.count)
                         .padding(.horizontal, 5).frame(width: width).background { laneShape(status) }
+                        .onHover { point(at: status, inside: $0) }
                 }
                 addLane
             }
@@ -76,6 +81,7 @@ struct TaskBoard<Menu: View>: View {
                     ForEach(groups) { group in
                         TaskGroupHeading(group: group, store: store, open: !collapsed.contains(group.value),
                                          toggle: { Motion.perform { collapsed.toggle(group.value) } }, onOpen: { state.openTask($0) })
+                            .frame(width: span, alignment: .leading)
                         if !collapsed.contains(group.value) {
                             HStack(alignment: .top, spacing: gap) {
                                 ForEach(store.statuses) { status in cell(group, status, width: width) }
@@ -110,12 +116,16 @@ struct TaskBoard<Menu: View>: View {
         LaneHeading(status: status, count: count) {
             HStack(spacing: -4) {
                 ThemedDropdown(title: "\(status.label) column options", theme: theme, symbol: .ellipsis, placeholder: true,
-                               options: laneOptions(status)).opacity(hoveredLane == status.id ? 1 : 0)
+                               concealed: hoveredLane != status.id, options: laneOptions(status))
                 Button { onCreate(status) } label: {
                     GlyphIcon(.plus).foregroundStyle(theme.muted).iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small)
                 }.buttonStyle(.flat).help("Add task to \(status.label)").accessibilityLabel("Add task to \(status.label)")
             }
-        }.onHover { inside in if inside { hoveredLane = status.id } else if hoveredLane == status.id { hoveredLane = nil } }
+        }
+    }
+
+    private func point(at status: TaskBoardStatus, inside: Bool) {
+        if inside { hoveredLane = status.id } else if hoveredLane == status.id { hoveredLane = nil }
     }
 
     private var addLane: some View {
@@ -145,7 +155,7 @@ struct TaskBoard<Menu: View>: View {
             }
             // Keep the native drag source mounted until AppKit ends its session,
             // but remove its occupied space immediately.
-            card(task).frame(height: task.id == draggedID ? 0 : nil)
+            card(task, peers: tasks).frame(height: task.id == draggedID ? 0 : nil)
                 .opacity(task.id == draggedID ? 0 : 1).clipped()
                 .padding(.bottom, task.id == draggedID ? 0 : 4)
                 .transition(.scale(scale: 0.96).combined(with: .opacity))
@@ -180,7 +190,7 @@ struct TaskBoard<Menu: View>: View {
         })
     }
 
-    private func card(_ task: TaskItem) -> some View {
+    private func card(_ task: TaskItem, peers: [TaskItem]) -> some View {
         Button { state.openTask(task) } label: {
             TaskCard(task: task, store: store, showsProject: state.taskProject == nil, shadows: state.appearance.shadows,
                      animateCompletion: completing.contains(task.id))
@@ -191,7 +201,7 @@ struct TaskBoard<Menu: View>: View {
                                    onLift: { draggedSize = $0 })
                     .accessibilityHidden(true)
             }
-            .contextMenu { menu(task) }.help("Open \(task.label)")
+            .contextMenu { menu(task, peers) }.help("Open \(task.label)")
             .anchorPreference(key: TaskCardBoundsKey.self, value: .bounds) { [task.id: $0] }
     }
 }
