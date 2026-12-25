@@ -9,16 +9,11 @@ struct TasksView: View {
     @FocusState private var laneFieldFocused: Bool
     @State private var pendingLaneDeletion: Lane?
     @State private var draggedTaskID: UUID?
-    @State private var draggedTaskSize = CGSize(width: 300, height: 120)
-    @State private var boardDragHover: TaskBoardDragHover?
     @State private var completingTaskIDs: Set<UUID> = []
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    private var reduceMotion: Bool { Motion.isReduced(systemReduceMotion) }
     @State private var collapsedStatuses: Set<String> = []
     @State private var managingStatuses = false
     @State private var renamingStatus: TaskBoardStatus?
-    @State private var hoveredLane: String?
-    @State private var columnMoveError: String?
+    @State private var moveError: String?
     @State private var sort: TaskSort = .manual
     private var projects: [String] { Array(Set(store.tasks.compactMap(\.project).filter { !$0.isEmpty })).sorted() }
     private var theme: Theme { state.theme }
@@ -66,9 +61,9 @@ struct TasksView: View {
         }
         .sheet(isPresented: $managingStatuses) { TaskStatusManager(store: store, theme: theme) }
         .sheet(item: $renamingStatus) { TaskStatusManager(store: store, theme: theme, renaming: $0) }
-        .alert("The column order was not saved", isPresented: Binding(get: { columnMoveError != nil }, set: { if !$0 { columnMoveError = nil } })) {
-            Button("OK") { columnMoveError = nil }
-        } message: { Text(columnMoveError ?? "") }
+        .alert("The move was not saved", isPresented: Binding(get: { moveError != nil }, set: { if !$0 { moveError = nil } })) {
+            Button("OK") { moveError = nil }
+        } message: { Text(moveError ?? "") }
         .confirmationDialog(pendingLaneDeletion.map { "Delete “\($0.label)”?" } ?? "",
                             isPresented: Binding(get: { pendingLaneDeletion != nil }, set: { if !$0 { pendingLaneDeletion = nil } }),
                             titleVisibility: .visible) {
@@ -116,7 +111,19 @@ struct TasksView: View {
                 ThemedDropdown(title: "Manage board", theme: theme, symbol: .ellipsis, options: managementOptions)
             }
             TaskFilterBar(state: state, tasks: pageTasks, filter: $filter, active: hasFilters || status != .all || sort != .manual,
-                          more: moreOptions, clear: clearFilters) {}
+                          more: moreOptions, clear: clearFilters) { compact in
+                if state.taskLayout == .board { groupMenu(compact: compact) }
+            }
+        }
+    }
+
+    private func groupMenu(compact: Bool) -> some View {
+        HStack(spacing: 8) {
+            if !compact { Text("Group by").font(Theme.font(.label)).foregroundStyle(theme.muted).fixedSize().accessibilityHidden(true) }
+            ThemedDropdown(title: "Group by", theme: theme, value: compact && state.taskGrouping == .none ? "Group" : state.taskGrouping.label, outlined: true,
+                           options: TaskGrouping.allCases.map { value in
+                DropdownOption(value.label, selected: value == state.taskGrouping) { state.taskGrouping = value }
+            }).fixedSize()
         }
     }
 
@@ -184,114 +191,13 @@ struct TasksView: View {
     }
 
     private func moveColumn(_ workflow: TaskBoardStatus, to index: Int) {
-        columnMoveError = store.failure { try store.updateStatus(id: workflow.id, position: index) }
+        moveError = store.failure { try store.updateStatus(id: workflow.id, position: index) }
     }
 
     private var board: some View {
-        GeometryReader { geometry in
-            // Start and end on whole columns even when extra statuses need scrolling.
-            let gap: CGFloat = 12, least = Theme.scaled(236)
-            let available = geometry.size.width - 2 * Theme.Size.gutter
-            let count = max(1, min(CGFloat(store.statuses.count), floor((available + gap) / (least + gap))))
-            let width = max(least, (available - gap * (count - 1)) / count)
-            ScrollView(.horizontal) {
-                HStack(alignment: .top, spacing: gap) {
-                    ForEach(store.statuses) { workflow in
-                        column(workflow, width: width, height: geometry.size.height - 28)
-                    }
-                    Button { managingStatuses = true } label: {
-                        GlyphIcon(.plus).foregroundStyle(theme.muted).iconButtonFrame()
-                            .background(theme.lane, in: RoundedRectangle(cornerRadius: Theme.Radius.small)).hoverHighlight(theme, cornerRadius: Theme.Radius.small)
-                    }.buttonStyle(.flat).help("Add a column").accessibilityLabel("Add a column")
-                }.padding(.top, 12).padding(.horizontal, Theme.Size.gutter)
-                    .background(TaskDragAutoScroll(isDragging: draggedTaskID != nil, axis: .horizontal)
-                        .allowsHitTesting(false).accessibilityHidden(true))
-            }
-        }
-    }
-
-    private func column(_ workflow: TaskBoardStatus, width: CGFloat, height: CGFloat) -> some View {
-        let tasks = visible.filter { store.status(for: $0).id == workflow.id }
-        let peers = tasks.filter { $0.id != draggedTaskID }
-        let ids = tasks.map(\.id)
-        let sourceInLane = draggedTaskID.map { ids.contains($0) } ?? false
-        let showsSlot = draggedTaskID != nil && (boardDragHover?.statusID == workflow.id ||
-            (boardDragHover == nil && sourceInLane))
-        let slot = draggedTaskID.map {
-            TaskLaneDragLayout.index(taskIDs: ids, sourceID: $0, placement: boardDragHover?.placement,
-                                     restoringSource: boardDragHover == nil)
-        } ?? 0
-        let beforeID = showsSlot && slot < peers.count ? peers[slot].id : nil
-        return VStack(alignment: .leading, spacing: 2) {
-            LaneHeading(status: workflow, count: tasks.count) {
-                HStack(spacing: 0) {
-                    ThemedDropdown(title: "\(workflow.label) column options", theme: theme, symbol: .ellipsis, placeholder: true,
-                                   concealed: hoveredLane != workflow.id, options: columnOptions(workflow))
-                    addButton(workflow)
-                }
-            }
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(tasks) { task in
-                        if showsSlot && task.id == beforeID {
-                            TaskDropPlaceholder(height: draggedTaskSize.height, theme: theme).padding(.bottom, 4)
-                        }
-                        // Keep the native drag source mounted until AppKit ends
-                        // its session, but remove its occupied space immediately.
-                        card(task).frame(height: task.id == draggedTaskID ? 0 : nil)
-                            .opacity(task.id == draggedTaskID ? 0 : 1).clipped()
-                            .padding(.bottom, task.id == draggedTaskID ? 0 : 4)
-                            .transition(.scale(scale: 0.96).combined(with: .opacity))
-                    }
-                    if showsSlot && beforeID == nil {
-                        TaskDropPlaceholder(height: draggedTaskSize.height, theme: theme).padding(.bottom, 4)
-                    }
-                    if tasks.isEmpty && !showsSlot && (hasFilters || status != .all) {
-                        Text("No matching tasks").font(Theme.font(.label)).foregroundStyle(theme.muted)
-                            .frame(maxWidth: .infinity, minHeight: 34)
-                    }
-                }.padding(.bottom, 8)
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: beforeID)
-                    // Drops already land in place, so only other changes animate.
-                    .animation(reduceMotion || draggedTaskID != nil ? nil : Motion.move, value: ids)
-                    .background(TaskDragAutoScroll(isDragging: draggedTaskID != nil)
-                        .allowsHitTesting(false).accessibilityHidden(true))
-            }
-            .anchorPreference(key: TaskColumnViewportKey.self, value: .bounds) { $0 }
-        }
-        .padding(.horizontal, 5).padding(.bottom, 5).frame(width: width, height: max(180, height), alignment: .topLeading)
-        .background {
-            let shape = RoundedRectangle(cornerRadius: Theme.Radius.control)
-            shape.fill(workflow.vivid(theme).opacity(state.appearance.laneTint * 0.3)).background(theme.lane, in: shape)
-        }
-        .onHover { inside in if inside { hoveredLane = workflow.id } else if hoveredLane == workflow.id { hoveredLane = nil } }
-        .modifier(TaskColumnDropTarget(taskIDs: ids, draggedID: draggedTaskID, theme: theme, onDrop: { id, placement in
-            if store.placeTask(taskId: id, statusID: workflow.id, relativeTo: placement?.anchorID,
-                               after: placement?.after ?? false) { sort = .manual }
-        }, onHover: { placement in
-            guard let draggedTaskID else { return }
-            let index = TaskLaneDragLayout.index(taskIDs: ids, sourceID: draggedTaskID, placement: placement)
-            let hover = TaskBoardDragHover(statusID: workflow.id,
-                placement: TaskLaneDragLayout.placement(at: index, taskIDs: ids, sourceID: draggedTaskID))
-            if boardDragHover != hover { boardDragHover = hover }
-        }, onExit: {
-            if boardDragHover?.statusID == workflow.id { boardDragHover = nil }
-        }))
-    }
-
-    private func card(_ task: TaskItem) -> some View {
-        Button { state.openTask(task) } label: {
-            TaskCard(task: task, store: store, showsProject: state.taskProject == nil, shadows: state.appearance.shadows,
-                     animateCompletion: completingTaskIDs.contains(task.id))
-        }.buttonStyle(.flat)
-            .overlay {
-                TaskCardDragSource(taskID: task.id, onOpen: { state.openTask(task) },
-                                   onDragChanged: { draggedTaskID = $0; if $0 == nil { boardDragHover = nil } },
-                                   onLift: { draggedTaskSize = $0 })
-                    .accessibilityHidden(true)
-            }
-            .contextMenu { taskActions(task) }.help("Open \(task.label)")
-            .anchorPreference(key: TaskCardBoundsKey.self, value: .bounds) { [task.id: $0] }
+        TaskBoard(state: state, store: store, tasks: visible, filtered: hasFilters || status != .all, completing: completingTaskIDs,
+                  laneOptions: columnOptions, onCreate: create, onAddLane: { managingStatuses = true }, onMoved: { sort = .manual },
+                  onError: { moveError = $0 }) { taskActions($0, cell: $1) }
     }
 
     private func addButton(_ workflow: TaskBoardStatus) -> some View {
@@ -373,9 +279,10 @@ struct TasksView: View {
         }.frame(maxWidth: .infinity).padding(.top, 120)
     }
 
-    @ViewBuilder private func taskActions(_ task: TaskItem) -> some View {
+    /// A board passes the card's cell, as a grouped status spans several rows.
+    @ViewBuilder private func taskActions(_ task: TaskItem, cell: [TaskItem]? = nil) -> some View {
         Button("Open task…") { state.openTask(task) }
-        let peers = visible.filter { store.status(for: $0).id == store.status(for: task).id }
+        let peers = cell ?? visible.filter { store.status(for: $0).id == store.status(for: task).id }
         if let index = peers.firstIndex(where: { $0.id == task.id }) {
             Button("Move up") { place(task.id, beside: peers[index - 1], after: false) }.disabled(index == 0)
             Button("Move down") { place(task.id, beside: peers[index + 1], after: true) }.disabled(index == peers.count - 1)

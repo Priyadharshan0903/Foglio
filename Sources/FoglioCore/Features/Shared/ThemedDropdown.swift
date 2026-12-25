@@ -86,7 +86,7 @@ struct ThemedDropdown: View {
                     Text(value).font(Theme.font(.label, .medium)).lineLimit(1)
                         .truncationMode(.tail)
                     if field { Spacer(minLength: 0) }
-                    if !outlined { GlyphIcon(.chevronDown, .small).foregroundStyle(theme.muted) }
+                    if !outlined || symbol == nil { GlyphIcon(.chevronDown, .small).foregroundStyle(theme.muted) }
                 }
             }
             .foregroundStyle(tint ?? (placeholder ? theme.muted : theme.text))
