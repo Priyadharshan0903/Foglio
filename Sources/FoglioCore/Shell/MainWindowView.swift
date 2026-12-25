@@ -42,6 +42,12 @@ struct MainWindowView: View {
             .padding([.vertical, .trailing], 8)
         }
         .background(theme.chrome)
+        .accessibilityHidden(state.searching)
+        .overlay {
+            if state.searching {
+                SearchPalette(state: state, store: store, teamActive: teamActive, workspaces: workspaceResults)
+            }
+        }
         // The page runs to the top of the window, so the native window
         // controls sit in the sidebar instead of a separate title bar.
         .ignoresSafeArea(.container, edges: .top)
@@ -54,6 +60,25 @@ struct MainWindowView: View {
                              onDelete: { state.deleteTask(presentation.task, in: store); state.taskEdit = nil })
         }
         .onChange(of: state.searchFocusRequests) { _, _ in searchFocused = true }
+    }
+
+    private var workspaceResults: [SearchResult] {
+        #if FOGLIO_DEV
+        guard let workspaces, !workspaces.busy else { return [] }
+        let personal = workspaces.activeTeam == nil ? [] : [
+            SearchResult(id: "workspace-personal", group: "Switch workspace", title: "Personal", detail: "On this Mac",
+                         mark: .symbol("person"), action: .switchWorkspace { workspaces.usePersonal() })
+        ]
+        return personal + workspaces.organizations.flatMap { organization in
+            organization.teams.filter { $0 != workspaces.activeTeam }.map { team in
+                SearchResult(id: "workspace-\(team.id)", group: "Switch workspace", title: team.name, detail: organization.name,
+                             mark: .symbol("person.2"),
+                             action: .switchWorkspace { Task { await workspaces.perform(.list, selecting: team.id) } })
+            }
+        }
+        #else
+        return []
+        #endif
     }
 
     private func undoBar(_ task: TaskItem) -> some View {
@@ -75,15 +100,6 @@ struct MainWindowView: View {
             Spacer(minLength: 12)
             if [.notes, .tasks].contains(state.section) {
                 searchField
-            } else {
-                Button {
-                    state.section = .notes
-                    state.searchFocusRequests += 1
-                } label: {
-                    Label("Search notes", systemImage: "magnifyingglass")
-                        .font(Typo.sans(12)).foregroundStyle(theme.muted)
-                }
-                .buttonStyle(.flat)
             }
         }
         .padding(.leading, 20).padding(.trailing, 10)
@@ -141,14 +157,14 @@ struct MainWindowView: View {
             cursorPushed = inside
             if inside { NSCursor.iBeam.push() } else { NSCursor.pop() }
         }
-        .help("Search this section (⌘F)")
+        .help("Filter this page (⌘F)")
     }
 
     private var searchPlaceholder: String {
         switch state.section {
-        case .notes: state.showingDeletedNotes ? "Search deleted notes…" : "Search notes…"
-        case .tasks: "Search tasks…"
-        default: "Search notes…"
+        case .notes: state.showingDeletedNotes ? "Filter deleted notes" : "Filter notes"
+        case .tasks: "Filter tasks"
+        default: "Filter"
         }
     }
 

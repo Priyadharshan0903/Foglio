@@ -1,0 +1,113 @@
+import SwiftUI
+
+/// Search over the window (⌘K). Only typing or a library change searches again,
+/// because the highlighted row lives in `SearchPanel`.
+struct SearchPalette: View {
+    let state: AppState
+    let store: Store
+    let teamActive: Bool
+    /// Other workspaces to switch to. Empty outside Foglio Dev.
+    let workspaces: [SearchResult]
+    @State private var query = ""
+    private var theme: Theme { state.theme }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Color.black.opacity(theme.isDark ? 0.45 : 0.22).contentShape(Rectangle())
+                .onTapGesture { state.searching = false }.accessibilityHidden(true)
+            SearchPanel(query: $query, theme: theme,
+                        results: SearchIndex.results(for: query, in: store, teamActive: teamActive, workspaces: workspaces),
+                        choose: choose, close: { state.searching = false })
+                .padding(.top, 88)
+        }
+        .tint(theme.accentDeep)
+    }
+
+    private func choose(_ result: SearchResult) {
+        state.searching = false
+        switch result.action {
+        case .openTask(let task): state.openTask(task)
+        case .openNote(let note): state.openNote(note)
+        case .openPage(let section): state.search = ""; state.taskProject = nil; state.section = section
+        case .newTask(let quick): state.createTask(in: store, quick: quick)
+        case .newNote: state.openNote(store.newNote(in: .scratch), startWriting: true)
+        case .quickNote: state.openQuickNote(in: store)
+        case .switchWorkspace(let run): run()
+        }
+    }
+}
+
+/// The search field and its results, with the row the arrow keys are on.
+private struct SearchPanel: View {
+    @Binding var query: String
+    let theme: Theme
+    let results: [SearchResult]
+    let choose: (SearchResult) -> Void
+    let close: () -> Void
+    @State private var cursor = 0
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").foregroundStyle(theme.muted)
+                TextField("Search or type a new task", text: $query).textFieldStyle(.plain).focused($focused)
+                    .onSubmit(chooseCurrent)
+                    .onChange(of: query) { _, _ in cursor = 0 }
+            }
+            .font(Typo.sans(14.5)).foregroundStyle(theme.text).padding(.horizontal, 16).frame(height: 48)
+            Divider().overlay(theme.line)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(results.enumerated()), id: \.element.id) { index, result in
+                            if index == 0 || results[index - 1].group != result.group {
+                                Text(result.group).font(Typo.sans(11, .medium)).foregroundStyle(theme.muted)
+                                    .padding(.horizontal, 10).padding(.top, index == 0 ? 4 : 12).padding(.bottom, 4)
+                                    .accessibilityAddTraits(.isHeader)
+                            }
+                            row(result, active: index == cursor) { choose(result) }
+                                .id(result.id).onHover { if $0 { cursor = index } }
+                        }
+                    }.padding(8)
+                }
+                .frame(maxHeight: 430).fixedSize(horizontal: false, vertical: true)
+                .onChange(of: cursor) { _, next in if results.indices.contains(next) { proxy.scrollTo(results[next].id) } }
+            }
+        }
+        .frame(width: 580)
+        .background(theme.raised).clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(theme.line) }
+        .shadow(theme.shadowFloat)
+        .onKeyPress(keys: [.upArrow, .downArrow]) { key in
+            guard !results.isEmpty else { return .handled }
+            cursor = (cursor + (key.key == .downArrow ? 1 : -1) + results.count) % results.count
+            return .handled
+        }
+        .onExitCommand(perform: close)
+        .accessibilityElement(children: .contain).accessibilityLabel("Search").accessibilityAddTraits(.isModal)
+        .onAppear { focused = true }
+    }
+
+    private func chooseCurrent() {
+        guard results.indices.contains(cursor) else { return }
+        choose(results[cursor])
+    }
+
+    private func row(_ result: SearchResult, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                switch result.mark {
+                case .symbol(let name): Image(systemName: name).font(.system(size: 12)).foregroundStyle(theme.muted).frame(width: 16)
+                case .status(let status): StatusMark(status: status)
+                }
+                Text(result.title).font(Typo.sans(13)).foregroundStyle(theme.text).lineLimit(1)
+                Spacer(minLength: 12)
+                Text(result.shortcut.isEmpty ? result.detail : result.shortcut)
+                    .font(Typo.sans(11.5)).monospacedDigit().foregroundStyle(theme.muted).lineLimit(1)
+            }
+            .padding(.horizontal, 10).frame(height: 32)
+            .background(active ? theme.selected : .clear, in: RoundedRectangle(cornerRadius: 6))
+        }.buttonStyle(.flat).accessibilityAddTraits(active ? .isSelected : [])
+    }
+}

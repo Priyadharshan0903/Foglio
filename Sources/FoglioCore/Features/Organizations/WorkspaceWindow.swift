@@ -138,15 +138,21 @@ struct WorkspaceSwitcher: View {
             Divider()
             Button("Manage organizations…", action: session.manageOrganizations)
         } label: {
-            HStack(spacing: 7) {
-                VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 9) {
+                Group {
+                    if let team = session.activeTeam { Text(team.name.prefix(1).uppercased()).font(Typo.sans(11, .semibold)) }
+                    else { Image(systemName: "person.fill").font(.system(size: 10)) }
+                }
+                .foregroundStyle(theme.text).frame(width: 24, height: 24)
+                .background(theme.selected, in: RoundedRectangle(cornerRadius: 6)).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(Typo.sans(13, .semibold)).foregroundStyle(theme.text)
                     Text(subtitle).font(Typo.sans(11)).foregroundStyle(theme.muted)
                 }.lineLimit(1)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 10)).foregroundStyle(theme.muted)
             }.padding(.horizontal, 9).padding(.vertical, 7)
-                .background(theme.selected, in: RoundedRectangle(cornerRadius: 7)).contentShape(Rectangle())
+                .hoverHighlight(theme, cornerRadius: 6)
         }
         .menuStyle(.button).buttonStyle(.flat).menuIndicator(.hidden)
         .disabled(session.busy).accessibilityLabel("Switch workspace").accessibilityValue("\(title), \(subtitle)")

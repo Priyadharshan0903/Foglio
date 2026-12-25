@@ -137,7 +137,8 @@ struct TodayView: View {
                 title("Recent notes") {
                     Button("Quick note") { state.openQuickNote(in: store) }.buttonStyle(.secondaryAction)
                 }
-                HStack(alignment: .top, spacing: 10) {
+                // Fixed columns, so a single note keeps the size of a card.
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: columns), spacing: 10) {
                     ForEach(Array(notes)) { note in
                         Button { state.openNote(note) } label: {
                             VStack(alignment: .leading, spacing: 5) {

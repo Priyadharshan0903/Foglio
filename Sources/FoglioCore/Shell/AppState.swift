@@ -27,6 +27,11 @@ enum Section: String, CaseIterable, Identifiable {
     }
 
     static let primaryItems: [Section] = [.today, .tasks, .notes, .calendar]
+
+    /// Teams have no calendar.
+    static func primaryItems(teamActive: Bool) -> [Section] {
+        primaryItems.filter { $0 != .calendar || !teamActive }
+    }
 }
 
 struct TaskPresentation: Identifiable {
@@ -37,8 +42,10 @@ struct TaskPresentation: Identifiable {
 
 @Observable
 final class AppState {
+    /// Going to a page closes search, however the page was opened.
     var section: Section = .today {
         didSet {
+            if searching { searching = false }
             if showingDeletedNotes {
                 showingDeletedNotes = false
             }
@@ -63,11 +70,13 @@ final class AppState {
     func openTask(_ task: TaskItem) { taskEdit = TaskPresentation(task: task, isNew: false) }
 
     @MainActor
-    func createTask(in store: Store, status: TaskBoardStatus? = nil, lane: Lane? = nil, priority: TaskPriority? = nil) {
+    func createTask(in store: Store, status: TaskBoardStatus? = nil, lane: Lane? = nil, priority: TaskPriority? = nil,
+                    quick: QuickTask? = nil) {
         guard let status = status ?? store.statuses.first(where: { $0.id == "todo" }) ?? store.statuses.first else { return }
-        taskEdit = TaskPresentation(task: TaskItem(lane: lane ?? store.defaultLane, done: status.category == .done,
+        taskEdit = TaskPresentation(task: TaskItem(label: quick?.title ?? "", lane: lane ?? store.defaultLane, done: status.category == .done,
                                                    workflow: status.category, statusID: status.id,
-                                                   priority: priority, project: section == .tasks ? taskProject : nil), isNew: true)
+                                                   priority: quick?.priority ?? priority, project: section == .tasks ? taskProject : nil,
+                                                   dueDate: quick?.dueDate), isNew: true)
     }
 
     @MainActor
@@ -129,6 +138,7 @@ final class AppState {
         quickNoteId = defaults.string(forKey: quickNoteKey).flatMap(UUID.init(uuidString:)) ?? UUID()
         taskEdit = nil
         deletedTask = nil
+        searching = false
         if section != .tasks { section = .today }
     }
 
@@ -147,7 +157,10 @@ final class AppState {
         didSet { defaults.set(closeTaskOnOutsideClick, forKey: "closeTaskOnOutsideClick") }
     }
 
-    /// Bumped to ask the window to put the caret in the search field (⌘K).
+    /// The search palette (⌘K).
+    var searching = false
+
+    /// Bumped to ask the window to put the caret in the page's filter field (⌘F).
     var searchFocusRequests = 0
 
     /// Selected event on the Calendar day timeline.

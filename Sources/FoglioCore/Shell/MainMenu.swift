@@ -12,7 +12,9 @@ enum MainMenu {
         onQuickCapture: @escaping () -> Void,
         onNewNote: @escaping () -> Void,
         onTasks: @escaping () -> Void,
+        onFind: @escaping () -> Void,
         onSearch: @escaping () -> Void,
+        onSection: @escaping (Int) -> Void,
         onSettings: @escaping () -> Void,
         onToggleSource: @escaping () -> Void
     ) {
@@ -58,7 +60,8 @@ enum MainMenu {
         editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editMenu.addItem(.separator())
-        editMenu.addItem(action(title: "Find…", key: "f", modifiers: .command, handler: onSearch))
+        editMenu.addItem(action(title: "Find…", key: "f", modifiers: .command, handler: onFind))
+        editMenu.addItem(action(title: "Search Everything…", key: "f", modifiers: [.command, .shift], handler: onSearch))
         editMenu.addItem(action(title: "Insert Link…", key: "k", modifiers: .command) {
             if let editor = NSApp.keyWindow?.firstResponder as? NoteTextView {
                 if ![.codeBlock, .literal].contains(editor.currentStyle) { editor.onLinkRequest?() }
@@ -71,7 +74,11 @@ enum MainMenu {
         // MARK: View
         let viewItem = NSMenuItem()
         let viewMenu = NSMenu(title: "View")
-        viewMenu.addItem(action(title: "Tasks", key: "t", modifiers: [.command, .shift], handler: onTasks))
+        for (index, section) in Section.primaryItems.enumerated() {
+            viewMenu.addItem(action(title: section.label, key: "\(index + 1)", modifiers: .command) { onSection(index) })
+        }
+        viewMenu.addItem(.separator())
+        viewMenu.addItem(action(title: "Show Tasks", key: "t", modifiers: [.command, .shift], handler: onTasks))
         viewMenu.addItem(
             action(title: "Markdown Source", key: "m", modifiers: [.command, .shift], handler: onToggleSource)
         )

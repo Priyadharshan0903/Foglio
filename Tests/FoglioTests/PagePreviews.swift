@@ -47,6 +47,7 @@ func renderPagePreviewsIfRequested() {
     }
 
     page("today", .today)
+    page("search", .today) { state.searching = true }
     page("notes", .notes)
     page("board", .tasks) { state.taskLayout = .board }
     page("list", .tasks) { state.taskLayout = .list }

@@ -297,8 +297,10 @@ struct SettingsView: View {
             ])
             shortcutCard("In Foglio", rows: [
                 ("New note", "⌘N"),
-                ("Find in the current section", "⌘F"),
-                ("Insert link in the editor", "⌘K"),
+                ("Search everything", "⌘K or ⇧⌘F"),
+                ("Filter the current page", "⌘F"),
+                ("Go to a page", "⌘1 to ⌘4"),
+                ("Insert link while writing a note", "⌘K"),
                 ("Open settings", "⌘,"),
                 ("Save task changes", "⌘⇧Return"),
                 ("Minimize window", "⌘M"),
