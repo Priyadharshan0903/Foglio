@@ -60,7 +60,6 @@ struct ThemedDatePicker: View {
             .help("Choose a due date")
             .popover(isPresented: $isPresented, arrowEdge: .leading) {
                 ThemedDateCalendar(selection: $selection, theme: theme, onClose: { isPresented = false })
-                    .presentationBackground(theme.surface)
             }
     }
 }
@@ -112,7 +111,7 @@ struct ThemedDateCalendar: View {
                     .buttonStyle(.flat).modifier(DatePickerFocus(theme: theme)).disabled(selection == nil)
                     .opacity(selection == nil ? 0.45 : 1)
             }
-        }.padding(16).frame(width: 292).background(theme.surface)
+        }.padding(16).frame(width: 292).popoverSurface(theme)
             .tint(theme.accentDeep).preferredColorScheme(theme.isDark ? .dark : .light)
             .onExitCommand(perform: onClose)
             .onAppear { focusedDay = dates.calendar.startOfDay(for: selection ?? today) }

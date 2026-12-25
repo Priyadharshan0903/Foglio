@@ -61,7 +61,6 @@ struct ThemedDropdown: View {
             .popover(isPresented: $presented, arrowEdge: .bottom) {
                 DropdownPanel(title: title, theme: theme, search: search, add: add, multiple: multiple,
                               options: options, close: { presented = false })
-                    .presentationBackground(theme.raised)
             }
     }
 }
@@ -145,7 +144,7 @@ struct DropdownPanel: View {
             }
         }
         .font(Typo.sans(12.5)).foregroundStyle(theme.text).padding(7).frame(width: search == nil ? 234 : 284)
-        .background(theme.raised).tint(theme.accentDeep).preferredColorScheme(theme.isDark ? .dark : .light)
+        .popoverSurface(theme).tint(theme.accentDeep).preferredColorScheme(theme.isDark ? .dark : .light)
         .focusable(search == nil).focused($listening).focusEffectDisabled()
         .onAppear {
             cursor = choices.firstIndex(where: { $0.selected && $0.enabled }) ?? choices.firstIndex(where: \.enabled) ?? 0

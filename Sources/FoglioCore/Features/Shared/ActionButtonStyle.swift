@@ -1,6 +1,10 @@
 import SwiftUI
 
 /// The two button weights used across pages. One primary action per view.
+///
+/// Drawn from the palette over glass rather than with the system's glass
+/// button styles. Those take on the surrounding accent in active windows and
+/// turn grey in inactive ones, which left labels unreadable.
 struct ActionButtonStyle: ButtonStyle {
     var primary = false
     @Environment(\.theme) private var theme
@@ -8,15 +12,30 @@ struct ActionButtonStyle: ButtonStyle {
     @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-        configuration.label
-            .font(Typo.sans(12, primary ? .semibold : .medium)).lineLimit(1)
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        configuration.label.font(Typo.sans(12, primary ? .semibold : .medium)).lineLimit(1)
             .foregroundStyle(primary ? theme.onAccent : theme.text)
             .padding(.horizontal, 11).frame(height: 28)
-            .background(primary ? theme.accent : hovering ? theme.hover : .clear, in: shape)
-            .overlay { if primary { shape.fill(Color.black.opacity(hovering ? 0.08 : 0)) } else { shape.strokeBorder(theme.line) } }
-            .contentShape(shape).opacity(!enabled ? 0.45 : configuration.isPressed ? 0.7 : 1)
+            .background {
+                shape.fill(primary ? theme.accent : theme.raised)
+                shape.fill(primary ? Color.black.opacity(hovering ? 0.08 : 0) : hovering ? theme.hover : .clear)
+                shape.strokeBorder(primary ? .clear : theme.line)
+            }
+            .controlGlass(in: shape)
+            .contentShape(shape).opacity(!enabled ? 0.45 : configuration.isPressed ? 0.75 : 1)
             .onHover { hovering = $0 }
+            .motion(Motion.fade, value: hovering)
+    }
+}
+
+private extension View {
+    /// Adds the system's edge light and press response around a filled control.
+    @ViewBuilder func controlGlass(in shape: RoundedRectangle) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) { glassEffect(.regular.interactive(), in: shape) } else { self }
+        #else
+        self
+        #endif
     }
 }
 

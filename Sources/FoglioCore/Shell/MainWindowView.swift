@@ -13,6 +13,8 @@ struct MainWindowView: View {
 
     /// Fixed while open, so saving a dragged width can't move the divider.
     @State private var openingWidth: CGFloat?
+    /// Stays true while the palette returns to the sidebar.
+    @State private var paletteShown = false
 
     private var theme: Theme { state.theme }
 
@@ -39,9 +41,15 @@ struct MainWindowView: View {
                     }.padding(10).background(theme.accentSoft)
                 }
                 #endif
-                if let deleted = state.deletedTask { undoBar(deleted) }
-                content
+                content.transition(.opacity)
             }
+            .motion(Motion.fade, value: state.section)
+            .overlay(alignment: .bottom) {
+                if let deleted = state.deletedTask {
+                    undoBar(deleted).padding(20).transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .motion(value: state.deletedTask?.id)
             .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
             .background(theme.page)
             // The page runs to the top of the window, so the native window
@@ -54,8 +62,10 @@ struct MainWindowView: View {
         .onAppear { if openingWidth == nil { openingWidth = state.sidebarWidth } }
         .accessibilityHidden(state.searching)
         .overlay {
-            if state.searching {
-                SearchPalette(state: state, store: store, teamActive: teamActive, workspaces: workspaceResults)
+            if state.searching || paletteShown {
+                SearchPalette(state: state, store: store, teamActive: teamActive, workspaces: workspaceResults,
+                              onClosed: { paletteShown = false })
+                    .onAppear { paletteShown = true }
             }
         }
         .environment(\.theme, theme)
@@ -89,13 +99,14 @@ struct MainWindowView: View {
 
     private func undoBar(_ task: TaskItem) -> some View {
         HStack(spacing: 14) {
-            Text("Deleted “\(task.label)”").foregroundStyle(theme.text).lineLimit(1)
-            Spacer()
+            Text("Deleted “\(task.label)”").foregroundStyle(theme.text).lineLimit(1).frame(maxWidth: 320, alignment: .leading)
             Button("Undo") { store.addTask(task); state.deletedTask = nil }.foregroundStyle(theme.accentDeep)
-            Button("Dismiss") { state.deletedTask = nil }.foregroundStyle(theme.muted)
+            Button { state.deletedTask = nil } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .medium)) }
+                .foregroundStyle(theme.muted).help("Dismiss").accessibilityLabel("Dismiss")
         }
-        .buttonStyle(.flat).font(Typo.sans(12.5)).padding(.horizontal, 20).frame(height: 36).background(theme.track)
-        .overlay(alignment: .bottom) { Rectangle().fill(theme.line).frame(height: 1) }
+        .buttonStyle(.flat).font(Typo.sans(12.5, .medium)).padding(.horizontal, 16).frame(height: 40)
+        .fixedSize().glassPanel(theme, cornerRadius: 20)
+        .accessibilityElement(children: .contain)
     }
 
     // MARK: - Header

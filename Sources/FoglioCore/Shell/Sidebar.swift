@@ -46,7 +46,10 @@ struct Sidebar: View {
                 .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(theme.line) }
                 .hoverHighlight(theme, cornerRadius: 7)
             }
-            .buttonStyle(.flat).padding(.bottom, 10).help("Search tasks, notes and commands")
+            .buttonStyle(.flat)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { state.searchAnchor = $0 }
+            .opacity(state.searching ? 0 : 1)
+            .padding(.bottom, 10).help("Search tasks, notes and commands")
             ForEach(Section.primaryItems(teamActive: teamActive)) { item in
                 row(item.label, count: item == .tasks ? openTasks.count : 0,
                     active: state.section == item && (item != .tasks || state.taskProject == nil),
@@ -111,7 +114,7 @@ struct Sidebar: View {
             .padding(.horizontal, 9).frame(height: 30)
             .background {
                 // One highlight that slides between rows.
-                if active { RoundedRectangle(cornerRadius: 7).fill(theme.selected).matchedGeometryEffect(id: "row", in: selection) }
+                if active { Color.clear.selectionHighlight(theme, in: selection) }
             }
             .hoverHighlight(theme, cornerRadius: 7, active: !active)
         }
