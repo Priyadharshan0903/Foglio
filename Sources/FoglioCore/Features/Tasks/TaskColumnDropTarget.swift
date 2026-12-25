@@ -8,6 +8,8 @@ struct TaskDropPlacement: Equatable {
 
 struct TaskBoardDragHover: Equatable {
     let statusID: String
+    /// The row, on a grouped board.
+    var group: TaskGroup.Value?
     let placement: TaskDropPlacement?
 }
 
