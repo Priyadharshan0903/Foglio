@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A choice in the pane beside a page. Its options take the place of the count
-/// while the pointer is over the row.
+/// while the pointer is over the row or they have keyboard focus.
 struct SideRow: View {
     let label: String
     let icon: Glyph
@@ -10,10 +10,11 @@ struct SideRow: View {
     var options: [DropdownOption] = []
     let action: () -> Void
     @State private var hovering = false
+    @FocusState private var optionsFocused: Bool
     @Environment(\.theme) private var theme
 
     var body: some View {
-        let showsOptions = hovering && !options.isEmpty
+        let showsOptions = (hovering || optionsFocused) && !options.isEmpty
         Button(action: action) {
             HStack(spacing: 9) {
                 GlyphIcon(icon).foregroundStyle(active ? theme.text : theme.muted)
@@ -30,7 +31,11 @@ struct SideRow: View {
         .buttonStyle(.flat)
         .accessibilityLabel(count == 0 ? label : "\(label), \(count)").accessibilityAddTraits(active ? .isSelected : [])
         .overlay(alignment: .trailing) {
-            if showsOptions { ThemedDropdown(title: "\(label) options", theme: theme, symbol: .ellipsis, options: options).padding(.trailing, 1) }
+            if !options.isEmpty {
+                ThemedDropdown(title: "\(label) options", theme: theme, symbol: .ellipsis, options: options)
+                    .focused($optionsFocused).padding(.trailing, 1)
+                    .opacity(showsOptions ? 1 : 0).allowsHitTesting(showsOptions).accessibilityHidden(false)
+            }
         }
         .onHover { hovering = $0 }
     }
