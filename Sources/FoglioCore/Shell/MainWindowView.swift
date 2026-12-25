@@ -31,8 +31,8 @@ struct MainWindowView: View {
                                                 max: AppState.sidebarWidths.max)
         } detail: {
             VStack(spacing: 0) {
-                // Today and Tasks draw their own, with figures and views in it.
-                if ![.today, .tasks].contains(state.section) { header }
+                // These draw their own, with figures and views in it.
+                if ![.today, .tasks, .calendar].contains(state.section) { header }
                 #if FOGLIO_DEV
                 if let workspaces, let message = workspaces.message, state.section != .settings {
                     HStack {

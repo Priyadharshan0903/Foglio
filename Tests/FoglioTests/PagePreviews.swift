@@ -169,7 +169,8 @@ func renderPagePreviewsIfRequested() {
         try! store.setProjectLogo("Letterpress", from: file)
     }
     page("timeline", .tasks) { state.taskLayout = .timeline }
-    page("calendar", .calendar)
+    page("calendar", .calendar) { state.calendarScope = .week }
+    page("calendar-day", .calendar) { state.calendarScope = .day }
     for backend in CalendarBackend.allCases {
         let suite = "FoglioSetup-\(UUID())", defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -270,18 +271,31 @@ private func showLive(_ window: NSWindow) {
 
 @MainActor
 enum PageFixture {
-    /// Five meetings around the current time, so a next one always exists.
+    /// Today's five meetings, so a next one always exists, and a working week
+    /// around them with two calendars and some overlaps.
     static var meetings: String {
         let stamp = DateFormatter()
         stamp.dateFormat = "yyyyMMdd'T'HHmmss"
-        let start = Calendar.current.startOfDay(for: Clock.now())
-        let rows: [(Double, Double, String)] = [(9.5, 0.5, "Stand-up"), (11, 1.5, "Design review"), (14, 1, "Supplier call"),
-                                                (22, 1, "Planning"), (23, 0.75, "Launch check")]
-        let events = rows.map { hour, length, title in
-            let begin = start.addingTimeInterval(hour * 3600)
-            return "BEGIN:VEVENT\r\nUID:\(title)\r\nDTSTART:\(stamp.string(from: begin))\r\nDTEND:\(stamp.string(from: begin.addingTimeInterval(length * 3600)))\r\nSUMMARY:\(title)\r\nLOCATION:https://meet.google.com/abc-defg-hij\r\nEND:VEVENT\r\n"
-        }
-        return "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" + events.joined() + "END:VCALENDAR\r\n"
+        let calendar = CalendarPeriod.calendar, today = calendar.startOfDay(for: Date()), monday = CalendarSource.week(containing: today).start
+        func day(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset, to: monday)! }
+        let fixed: [(Date, Double, Double, String, String)] = [
+            (today, 9.5, 0.5, "Stand-up", "Studio"), (today, 11, 1.5, "Design review", "Studio"), (today, 14, 1, "Supplier call", "Letterpress"),
+            (today, 22, 1, "Planning", "Studio"), (today, 23, 0.75, "Launch check", "Studio")]
+        let week: [(Date, Double, Double, String, String)] = [
+            (day(0), 9.5, 0.5, "Stand-up", "Studio"), (day(0), 10, 1, "Sprint planning", "Studio"), (day(0), 14, 1.5, "Paper samples", "Letterpress"),
+            (day(1), 9.5, 0.5, "Stand-up", "Studio"), (day(1), 11, 2, "Photography", "Studio"), (day(1), 12, 1, "Printer visit", "Letterpress"),
+            (day(2), 9.5, 0.5, "Stand-up", "Studio"), (day(2), 13, 1, "Homepage copy", "Studio"), (day(2), 15.5, 1, "Budget check", "Personal"),
+            (day(3), 10, 1.5, "Client presentation", "Studio"), (day(3), 15, 1, "Proof approval", "Letterpress"),
+            (day(4), 10, 1, "Catalogue review", "Studio"), (day(5), 11, 1, "Market stall", "Personal"),
+            (day(-6), 10, 1, "Kick-off", "Studio"), (day(9), 13, 1, "Returns policy", "Studio"), (day(10), 9, 1, "Delivery", "Letterpress")
+        ].filter { $0.0 != today }
+        return Dictionary(grouping: fixed + week, by: \.4).sorted { $0.key < $1.key }.map { name, rows in
+            let events = rows.map { day, hour, length, title, _ in
+                let begin = calendar.date(byAdding: .minute, value: Int(hour * 60), to: day)!
+                return "BEGIN:VEVENT\r\nUID:\(title)\r\nDTSTART:\(stamp.string(from: begin))\r\nDTEND:\(stamp.string(from: begin.addingTimeInterval(length * 3600)))\r\nSUMMARY:\(title)\r\nLOCATION:https://meet.google.com/abc-defg-hij\r\nEND:VEVENT\r\n"
+            }
+            return "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-CALNAME:\(name)\r\n" + events.joined() + "END:VCALENDAR\r\n"
+        }.joined()
     }
 
     static func fill(_ store: Store) {
