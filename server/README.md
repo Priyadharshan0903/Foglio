@@ -80,7 +80,21 @@ gh webhook forward --repo=OWNER/TEST-REPO --events=pull_request,pull_request_rev
 
 Leave the last command running, then open or edit a pull request in that repository. Forwarding adds a temporary webhook to the repository and is for development only. It covers repository webhooks, not GitHub App events. Browse the result in the `github_pull_requests` table with `make dev-db`.
 
-The server currently stores events for every repository that signs with the secret. Limiting them to repositories connected to a team, and linking pull requests to tasks, is tracked in [#21](https://github.com/Priyadharshan0903/Foglio/issues/21).
+### Link pull requests to tasks
+
+An owner or admin connects a repository to a team they belong to. A pull request is then linked to a task when its title, description or branch contains the ticket ID, such as `PLAT-42` or `feature/plat-42-search`. Linked pull requests are part of each task as `pullRequests`, and a change to one sends the task in the change feed again.
+
+| Method and path | Access | Result |
+| --- | --- | --- |
+| `GET /v1/teams/{team}/repositories` | Team members | Connected repositories. |
+| `POST /v1/teams/{team}/repositories` | Owners and admins on the team | Send `{"repository":"owner/name"}`. Pull requests already received are linked. |
+| `DELETE /v1/teams/{team}/repositories/{repository}` | Owners and admins on the team | Disconnect by GitHub's numeric ID and remove its links. |
+| `POST /v1/teams/{team}/tasks/{task}/pull-requests` | Team members | Link by URL. |
+| `DELETE /v1/teams/{team}/tasks/{task}/pull-requests/{repository}/{number}` | Team members | Unlink. Later events do not add it again. |
+
+The last two need an `Idempotency-Key` header, like other task writes. Links never move a task to another column.
+
+Connect a repository only after Foglio has received a pull request event from it. The server stores events from every repository that signs with the secret and does not check who owns a repository, so keep this to local development until [#53](https://github.com/Priyadharshan0903/Foglio/issues/53) is done. Pull requests received before migration `00007` are linked after their next event.
 
 ## Team tasks and changes
 

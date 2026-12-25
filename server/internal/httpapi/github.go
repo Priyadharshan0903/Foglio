@@ -33,6 +33,7 @@ type pullRequestEvent struct {
 	PullRequest struct {
 		Number    int64      `json:"number"`
 		Title     string     `json:"title"`
+		Body      string     `json:"body"`
 		URL       string     `json:"html_url"`
 		State     string     `json:"state"`
 		Draft     bool       `json:"draft"`
@@ -128,6 +129,14 @@ func saveDelivery(ctx context.Context, pool *pgxpool.Pool, delivery pgtype.UUID,
 			return err
 		}
 		pr := e.PullRequest
+		if err := q.LockRepository(ctx, e.Repository.ID); err != nil {
+			return err
+		}
+		key := db.GetPullRequestParams{RepositoryID: e.Repository.ID, Number: pr.Number}
+		before, err := q.GetPullRequest(ctx, key)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
 		merged := pgtype.Timestamptz{}
 		if pr.MergedAt != nil {
 			merged = pgtype.Timestamptz{Time: *pr.MergedAt, Valid: true}
@@ -136,16 +145,23 @@ func saveDelivery(ctx context.Context, pool *pgxpool.Pool, delivery pgtype.UUID,
 			RepositoryID: e.Repository.ID, Number: pr.Number, Repository: e.Repository.FullName,
 			Title: pr.Title, Url: pr.URL, HeadRef: pr.Head.Ref, State: pr.State, Draft: pr.Draft,
 			MergedAt: merged, UpdatedAt: pgtype.Timestamptz{Time: pr.UpdatedAt, Valid: true},
+			TicketRefs: ticketRefs(pr.Title, pr.Body, pr.Head.Ref),
 		}); err != nil {
 			return err
 		}
-		if name != "pull_request_review" || !e.decidesReview() {
-			return nil
+		if name == "pull_request_review" && e.decidesReview() {
+			if err := q.SaveReview(ctx, db.SaveReviewParams{
+				ID: e.Review.ID, RepositoryID: e.Repository.ID, Number: pr.Number, ReviewerID: e.Review.User.ID,
+				State: e.Review.State, SubmittedAt: pgtype.Timestamptz{Time: e.Review.SubmittedAt, Valid: true},
+			}); err != nil {
+				return err
+			}
 		}
-		return q.SaveReview(ctx, db.SaveReviewParams{
-			ID: e.Review.ID, RepositoryID: e.Repository.ID, Number: pr.Number, ReviewerID: e.Review.User.ID,
-			State: e.Review.State, SubmittedAt: pgtype.Timestamptz{Time: e.Review.SubmittedAt, Valid: true},
-		})
+		after, err := q.GetPullRequest(ctx, key)
+		if err != nil {
+			return err
+		}
+		return syncPullRequest(ctx, q, e.Repository.ID, pr.Number, before != after)
 	})
 }
 

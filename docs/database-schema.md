@@ -2,7 +2,7 @@
 
 PostgreSQL 17 stores **who can access each team** and the pull request changes GitHub reports. It also has team tasks and notes for the [sync API](../server/README.md#team-tasks-and-changes), which the Mac app does not use yet. Foglio Dev still saves task boards, notes and attachments in separate libraries on each Mac. A team membership gives access to that workspace. Shared task and note storage is tracked in [#18](https://github.com/Priyadharshan0903/Foglio/issues/18) and [#20](https://github.com/Priyadharshan0903/Foglio/issues/20).
 
-Run `make dev-db` from the repository root, then [open the live schema in Adminer](http://127.0.0.1:8790/?pgsql=postgres&username=foglio&db=foglio&ns=public&schema=). See [local login and example queries](local-development.md#browse-postgresql). The diagram below follows the [Goose migrations](../server/internal/database/migrations) through `00006`. The extra `goose_db_version` table in Adminer tracks migrations.
+Run `make dev-db` from the repository root, then [open the live schema in Adminer](http://127.0.0.1:8790/?pgsql=postgres&username=foglio&db=foglio&ns=public&schema=). See [local login and example queries](local-development.md#browse-postgresql). The diagram below follows the [Goose migrations](../server/internal/database/migrations) through `00007`. The extra `goose_db_version` table in Adminer tracks migrations.
 
 ## Tables and relationships
 
@@ -33,6 +33,10 @@ erDiagram
     users |o--o{ changes : actor
     teams ||--o{ notes : contains
     notes |o--o{ notes : "conflict copy"
+    teams ||--o{ team_repositories : connects
+    team_repositories ||--o{ task_pull_requests : allows
+    tasks ||--o{ task_pull_requests : has
+    github_pull_requests ||--o{ task_pull_requests : "linked to"
 
     users {
         uuid id PK
@@ -100,6 +104,7 @@ erDiagram
         boolean draft
         timestamptz merged_at "nullable"
         timestamptz updated_at
+        text_array ticket_refs
     }
     github_reviews {
         bigint id PK
@@ -157,6 +162,21 @@ erDiagram
         timestamptz updated_at
         timestamptz trashed_at "nullable"
     }
+    team_repositories {
+        uuid team_id PK, FK
+        bigint repository_id PK
+        uuid connected_by FK "nullable"
+        timestamptz connected_at
+    }
+    task_pull_requests {
+        uuid team_id PK, FK
+        uuid task_id PK, FK
+        bigint repository_id PK, FK
+        bigint number PK, FK
+        text source "automatic, manual, unlinked"
+        uuid changed_by FK "nullable"
+        timestamptz changed_at
+    }
     changes {
         uuid team_id PK, FK
         bigint seq PK
@@ -204,7 +224,11 @@ The webhook saves the delivery ID and the change it caused in one transaction. A
 
 - `github_pull_requests` keeps the newest snapshot of each pull request. Deliveries can arrive out of order, so a snapshot with an older `updated_at` is ignored. If two share the same second, closed wins over open.
 - `github_reviews` keeps each approval, change request and dismissal. A plain comment leaves the reviewer's earlier decision in place. A dismissed review stays dismissed.
-- `repository_id` and `reviewer_id` are GitHub's numeric IDs. They have no foreign key to Foglio users or teams. Connecting repositories to teams and pull requests to tasks is tracked in [#21](https://github.com/Priyadharshan0903/Foglio/issues/21).
+- `repository_id` and `reviewer_id` are GitHub's numeric IDs. They have no foreign key to Foglio users or teams.
+- `ticket_refs` holds the ticket IDs found in the title, description and branch. The description itself is not stored.
+- `team_repositories` decides which teams can link and see a repository's pull requests. Removing a row removes its links.
+- `task_pull_requests` keeps an `unlinked` row after someone removes a link, so a later event does not add it again.
+- The `pull_request_summaries` view works out the state and review result shown on a task.
 
 ### Team tasks and changes
 

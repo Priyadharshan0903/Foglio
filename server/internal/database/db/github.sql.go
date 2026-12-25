@@ -39,12 +39,12 @@ func (q *Queries) RecordGitHubDelivery(ctx context.Context, arg RecordGitHubDeli
 
 const savePullRequest = `-- name: SavePullRequest :exec
 INSERT INTO github_pull_requests AS p
-    (repository_id, number, repository, title, url, head_ref, state, draft, merged_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+    (repository_id, number, repository, title, url, head_ref, state, draft, merged_at, updated_at, ticket_refs)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 ON CONFLICT (repository_id, number) DO UPDATE SET
     repository = excluded.repository, title = excluded.title, url = excluded.url,
     head_ref = excluded.head_ref, state = excluded.state, draft = excluded.draft,
-    merged_at = excluded.merged_at, updated_at = excluded.updated_at
+    merged_at = excluded.merged_at, updated_at = excluded.updated_at, ticket_refs = excluded.ticket_refs
 WHERE (excluded.updated_at, excluded.state = 'closed') >= (p.updated_at, p.state = 'closed')
 `
 
@@ -59,6 +59,7 @@ type SavePullRequestParams struct {
 	Draft        bool
 	MergedAt     pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
+	TicketRefs   []string
 }
 
 // Deliveries can arrive out of order, so an older snapshot never replaces a newer
@@ -75,6 +76,7 @@ func (q *Queries) SavePullRequest(ctx context.Context, arg SavePullRequestParams
 		arg.Draft,
 		arg.MergedAt,
 		arg.UpdatedAt,
+		arg.TicketRefs,
 	)
 	return err
 }
