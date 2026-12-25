@@ -280,7 +280,7 @@ struct TaskDetailEditor: View {
         let parent = others.first { $0.id == parentID }
         // Offers stories and bugs, and keeps any other parent that is already set.
         let parents = others.filter { $0.taskType != .task || $0.id == parentID }
-        return ThemedDropdown(title: "Parent", theme: theme, value: parent.map(taskName) ?? "No parent", 
+        return ThemedDropdown(title: "Parent", theme: theme, value: parent.map(taskName) ?? "No parent",
                               image: parent?.taskType.image, field: true, placeholder: parent == nil, search: "Find a story or bug", options: [
             DropdownOption("No parent", .minus, selected: parentID == nil) { parentID = nil }
         ] + parents.map { item in
