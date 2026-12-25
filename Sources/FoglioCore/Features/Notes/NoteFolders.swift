@@ -18,7 +18,7 @@ struct NoteFolders: View {
     var body: some View {
         let counts = Dictionary(grouping: store.notes, by: \.folder).mapValues(\.count)
         VStack(alignment: .leading, spacing: 2) {
-            FolderRow(label: "All notes", icon: .files, count: store.notes.count, active: state.folderFilter == nil && !state.showingDeletedNotes) { state.showFolder(nil) }
+            SideRow(label: "All notes", icon: .files, count: store.notes.count, active: state.folderFilter == nil && !state.showingDeletedNotes) { state.showFolder(nil) }
             HStack {
                 Text("Folders").font(Theme.font(.label, .medium)).foregroundStyle(theme.muted).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 4)
@@ -35,7 +35,7 @@ struct NoteFolders: View {
                     if let edit, edit.folder == nil { nameField }
                 }
             }.scrollIndicators(.never)
-            FolderRow(label: "Recently deleted", icon: .trash, count: store.activeTrash().count, active: state.showingDeletedNotes) {
+            SideRow(label: "Recently deleted", icon: .trash, count: store.activeTrash().count, active: state.showingDeletedNotes) {
                 if !state.showingDeletedNotes { state.showingDeletedNotes = true }
             }.help("Notes deleted in the last \(Store.trashRetentionDays) days")
         }
@@ -51,7 +51,7 @@ struct NoteFolders: View {
 
     /// Notes of a deleted folder move to Scratch, so that one has to stay.
     private func row(_ folder: Folder, count: Int) -> some View {
-        FolderRow(label: folder.label, icon: .folder, count: count, active: state.folderFilter == folder && !state.showingDeletedNotes,
+        SideRow(label: folder.label, icon: .folder, count: count, active: state.folderFilter == folder && !state.showingDeletedNotes,
                   options: [DropdownOption("Rename…", .pencil) { rename(folder) }]
                     + (folder == .scratch ? [] : [DropdownOption("Delete folder…", .trash) { requestDelete(folder) }])) { state.showFolder(folder) }
             .contextMenu {
@@ -98,46 +98,6 @@ struct NoteFolders: View {
             if state.showingDeletedNotes { state.folderFilter = nil } else { state.showFolder(nil) }
         }
         store.deleteFolder(folder)
-    }
-}
-
-/// The options take the place of the count while the row is hovered or the
-/// button has focus. They stay mounted so keyboard and VoiceOver can reach them.
-private struct FolderRow: View {
-    let label: String
-    let icon: Glyph
-    let count: Int
-    let active: Bool
-    var options: [DropdownOption] = []
-    let action: () -> Void
-    @State private var hovering = false
-    @FocusState private var optionsFocused: Bool
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        let showsOptions = (hovering || optionsFocused) && !options.isEmpty
-        Button(action: action) {
-            HStack(spacing: 9) {
-                GlyphIcon(icon).foregroundStyle(active ? theme.text : theme.muted)
-                Text(label).font(Theme.font(.body, active ? .medium : .regular)).lineLimit(1)
-                Spacer(minLength: 4)
-                Text("\(count)").font(Theme.font(.caption)).monospacedDigit().foregroundStyle(theme.muted)
-                    .contentTransition(.numericText()).motion(value: count).opacity(showsOptions || count == 0 ? 0 : 1)
-            }
-            .foregroundStyle(active ? theme.text : theme.muted)
-            .padding(.horizontal, 9).frame(height: Theme.Size.row)
-            .background(active ? theme.selected : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
-            .hoverHighlight(theme, cornerRadius: Theme.Radius.control, active: !active)
-        }
-        .buttonStyle(.flat)
-        .accessibilityLabel("\(label), \(count)").accessibilityAddTraits(active ? .isSelected : [])
-        .overlay(alignment: .trailing) {
-            if !options.isEmpty {
-                ThemedDropdown(title: "\(label) options", theme: theme, symbol: .ellipsis, options: options)
-                    .focused($optionsFocused).opacity(showsOptions ? 1 : 0).allowsHitTesting(showsOptions).padding(.trailing, 1)
-            }
-        }
-        .onHover { hovering = $0 }
     }
 }
 

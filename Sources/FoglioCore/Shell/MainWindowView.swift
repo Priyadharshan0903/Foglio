@@ -31,7 +31,6 @@ struct MainWindowView: View {
                                                 max: AppState.sidebarWidths.max)
         } detail: {
             VStack(spacing: 0) {
-                if state.section == .settings { PageHeader(state.section.label) {}.overlay(alignment: .bottom) { PageLine() } }
                 #if FOGLIO_DEV
                 if let workspaces, let message = workspaces.message, state.section != .settings {
                     HStack {

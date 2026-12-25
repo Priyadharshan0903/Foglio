@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
-/// A focused page for each preference group, with navigation that stays visible.
+/// A page for each group of preferences, beside the list of pages.
 struct SettingsView: View {
     @Bindable var state: AppState
     let store: Store
@@ -24,21 +24,17 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            navigation
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(pane.title).font(Theme.font(.title, .medium)).foregroundStyle(theme.text)
-                            .accessibilityAddTraits(.isHeader)
-                        Text(pane.subtitle).font(Theme.font(.body)).foregroundStyle(theme.muted)
-                    }
-                    page
-                }.frame(maxWidth: 780, alignment: .leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(32)
-            }.id(pane).frame(maxWidth: .infinity, maxHeight: .infinity)
-        }.background(theme.page).tint(theme.accentDeep)
+        VStack(spacing: 0) {
+            PageHeader(pane.title, subtitle: pane.subtitle) {}.overlay(alignment: .bottom) { PageLine() }
+            HStack(alignment: .top, spacing: 0) {
+                navigation
+                Divider().overlay(theme.line)
+                ScrollView {
+                    page.frame(maxWidth: Theme.scaled(720)).frame(maxWidth: .infinity)
+                        .padding(.horizontal, Theme.Size.gutter).padding(.vertical, 24)
+                }.id(pane).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }.background(theme.page).tint(theme.accentDeep).environment(\.theme, theme)
             .preferredColorScheme(theme.isDark ? .dark : .light)
             #if FOGLIO_DEV
             .onChange(of: workspaces?.settingsRequest) { _, _ in pane = .organizations }
@@ -54,29 +50,10 @@ struct SettingsView: View {
     }
 
     private var navigation: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            ForEach(SettingsPane.allCases) { item in
-                let selected = pane == item
-                Button { pane = item } label: {
-                    HStack(spacing: 10) {
-                        GlyphIcon(item.symbol).frame(width: Theme.scaled(18))
-                        Text(item.title).font(Theme.font(.label, selected ? .semibold : .regular))
-                        Spacer(minLength: 0)
-                    }.foregroundStyle(selected ? theme.accentDeep : theme.muted)
-                        .padding(.horizontal, 12).frame(height: Theme.Size.row)
-                        .background(selected ? theme.accentSoft : .clear)
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
-                        .hoverHighlight(theme, cornerRadius: Theme.Radius.control, active: !selected)
-                }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme))
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-            Spacer()
-            HStack(spacing: 8) {
-                GlyphIcon(.circleCheck).foregroundStyle(theme.accentDeep)
-                Text("Preferences save automatically").font(Theme.font(.micro)).foregroundStyle(theme.muted)
-            }.padding(12).padding(.bottom, 10)
-        }.padding(.horizontal, 12).padding(.top, 16).frame(width: Theme.scaled(208)).frame(maxHeight: .infinity)
-            .overlay(alignment: .trailing) { Rectangle().fill(theme.line).frame(width: 1) }
+        VStack(spacing: 2) {
+            ForEach(SettingsPane.allCases) { item in SideRow(label: item.title, icon: item.symbol, active: pane == item) { pane = item } }
+        }
+        .padding(8).frame(width: Theme.scaled(190)).accessibilityElement(children: .contain).accessibilityLabel("Settings pages")
     }
 
     @ViewBuilder private var page: some View {
