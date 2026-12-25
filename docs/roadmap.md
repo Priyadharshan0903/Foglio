@@ -27,7 +27,7 @@ Start with the [local setup guide](local-development.md). For the next shared-bo
 | [#21 · M8 · Pull requests](https://github.com/Priyadharshan0903/Foglio/issues/21) | Foglio Dev shows linked pull requests on cards and in a task’s Development section. Owners connect GitHub in Settings → Integrations, and owners and admins turn on repositories for each team. | Follow [the setup guide](connect-github.md) with two people and verify PR linking, repeated deliveries and merge updates. |
 | [#22 · M9 · Mail delivery](https://github.com/Priyadharshan0903/Foglio/issues/22) | Pending | Configure a sending domain, verify delivery and handle bounces and complaints. |
 | [#23 · M10 · Release review](https://github.com/Priyadharshan0903/Foglio/issues/23) | Agent access remains limited to Personal. | Review permissions, rate limits and logs. Test backup restoration, monitoring and opt-in team agent access. Update release documentation. |
-| [#122 · Hosting](https://github.com/Priyadharshan0903/Foglio/issues/122) | The server runs only on each developer’s Mac. | Finish sign-in [#15](https://github.com/Priyadharshan0903/Foglio/issues/15) first. Then choose a host, serve the API over HTTPS and let the Mac app connect to it. |
+| [#122 · Hosting](https://github.com/Priyadharshan0903/Foglio/issues/122) | The server runs only on each developer’s Mac. It can check real sign-in tokens, but the Mac app cannot send one yet. | Finish sign-in [#15](https://github.com/Priyadharshan0903/Foglio/issues/15) first. Then deploy to Railway, serve the API over HTTPS and let the Mac app connect to it. |
 
 ## Desktop review checklist
 

@@ -31,7 +31,7 @@ func (q *Queries) AddOrganizationOwner(ctx context.Context, arg AddOrganizationO
 }
 
 const checkSchema = `-- name: CheckSchema :exec
-SELECT u.id, o.id, om.role, t.ticket_key, tm.team_id, ev.id, gd.id, pr.number, rv.id,
+SELECT u.name, o.id, om.role, t.ticket_key, tm.team_id, ev.id, gd.id, pr.number, rv.id,
     st.id, tk.id, tb.task_id, ch.seq, nt.id, tr.repository_id, tp.number,
     gi.id, gr.pulls_checked_at, go.org_id, ga.org_id
 FROM users u, organizations o, org_members om, teams t, team_members tm, team_invites ti, org_member_events ev,
@@ -102,17 +102,6 @@ func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) (pgtype.
 		arg.OrgID,
 		arg.UserID,
 	)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
-}
-
-const findDevice = `-- name: FindDevice :one
-SELECT id FROM users WHERE issuer = 'foglio-local-dev' AND subject = $1
-`
-
-func (q *Queries) FindDevice(ctx context.Context, subject string) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, findDevice, subject)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -288,17 +277,4 @@ func (q *Queries) RedeemInvite(ctx context.Context, tokenHash []byte) (RedeemInv
 	var i RedeemInviteRow
 	err := row.Scan(&i.OrgID, &i.TeamID)
 	return i, err
-}
-
-const registerDevice = `-- name: RegisterDevice :one
-INSERT INTO users (issuer, subject) VALUES ('foglio-local-dev', $1)
-ON CONFLICT (issuer, subject) DO UPDATE SET subject = excluded.subject
-RETURNING id
-`
-
-func (q *Queries) RegisterDevice(ctx context.Context, subject string) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, registerDevice, subject)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
 }

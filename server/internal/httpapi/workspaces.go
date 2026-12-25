@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -19,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
+	"github.com/Priyadharshan0903/Foglio/server/internal/signin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -64,21 +64,32 @@ type operation func(*http.Request, *db.Queries, pgtype.UUID) (any, error)
 type afterCommit func(context.Context) (any, error)
 
 // RegisterLocalWorkspaces is only for the loopback development stack. A random
-// installation secret stands in for sign-in. Never accept a client-supplied user ID.
-// Each body is read before the transaction starts, so a slow upload holds no locks.
+// installation secret stands in for sign-in.
 func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, github *GitHub, logger *slog.Logger) {
+	registerWorkspaces(mux, pool, github, localDevice, logger)
+}
+
+// RegisterWorkspaces serves the team routes to people who signed in. It refuses device keys.
+func RegisterWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, github *GitHub, people *signin.Verifier, logger *slog.Logger) {
+	registerWorkspaces(mux, pool, github, people.Check, logger)
+}
+
+// Never accept a client-supplied user ID. Each body is read before the transaction
+// starts, so a slow upload holds no locks.
+func registerWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, github *GitHub, who authenticate, logger *slog.Logger) {
 	handleUpTo := func(maxBody int64, route string, op operation) {
 		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("Content-Type", "application/json")
 			token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-			secret, err := hex.DecodeString(token)
-			if !ok || err != nil || len(secret) != 32 {
-				writeError(w, &apiError{401, "A local device credential is required."}, logger)
+			if !ok {
+				token = ""
+			}
+			person, err := who(r.Context(), token)
+			if err != nil {
+				writeError(w, err, logger)
 				return
 			}
-			hash := sha256.Sum256(secret)
-			subject := hex.EncodeToString(hash[:])
 			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 			if err != nil {
 				writeError(w, badInput, logger)
@@ -90,16 +101,13 @@ func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, github *Git
 			var response any
 			err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 				q := db.New(tx)
-				user, err := q.FindDevice(ctx, subject)
+				user, err := findUser(ctx, q, person, route)
 				if errors.Is(err, pgx.ErrNoRows) {
 					if route == "GET /v1/orgs" {
 						response = memberships{Organizations: []organization{}}
 						return nil
 					}
-					if route != "POST /v1/orgs" && route != "POST /v1/invites/accept" {
-						return forbidden
-					}
-					user, err = q.RegisterDevice(ctx, subject)
+					return forbidden
 				}
 				if err != nil {
 					return err
@@ -124,6 +132,7 @@ func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, github *Git
 		})
 	}
 	handle := func(route string, op operation) { handleUpTo(4096, route, op) }
+	handle("GET /v1/me", showProfile)
 	handle("GET /v1/orgs", func(r *http.Request, q *db.Queries, user pgtype.UUID) (any, error) {
 		return list(r.Context(), q, user, nil)
 	})
@@ -155,7 +164,13 @@ func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, github *Git
 
 func writeError(w http.ResponseWriter, err error, logger *slog.Logger) {
 	var problem *apiError
-	if !errors.As(err, &problem) {
+	if errors.Is(err, signin.ErrInvalid) {
+		logger.Info("sign-in refused", "reason", err)
+		problem = &apiError{401, "Your session has ended. Sign in again."}
+	} else if errors.Is(err, signin.ErrUnavailable) {
+		logger.Warn("sign-in could not be checked", "reason", err)
+		problem = &apiError{503, "Foglio can’t check your sign-in right now. Try again soon."}
+	} else if !errors.As(err, &problem) {
 		logger.Error("workspace request failed")
 		problem = &apiError{500, "Foglio could not complete this request. Refresh and try again."}
 	}

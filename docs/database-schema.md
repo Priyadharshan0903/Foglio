@@ -44,6 +44,7 @@ erDiagram
         text subject
         text email "nullable"
         timestamptz created_at
+        text name "nullable"
     }
     organizations {
         uuid id PK
@@ -190,7 +191,7 @@ erDiagram
 
 ## Follow one invitation
 
-1. A user is identified by the unique pair `(issuer, subject)`. Email is optional. Creating an organization makes that user its owner and joins them to the first team.
+1. A user is identified by the unique pair `(issuer, subject)`. Name and email are optional and only for display. Creating an organization makes that user its owner and joins them to the first team.
 2. A team belongs to one organization. The ticket key is unique within that organization. Two organizations can both have a `PLAT` team. `last_number` is the last ticket number given to a task, and `last_seq` is the team's latest change.
 3. An owner or admin who belongs to a team can issue a code. The database stores its 32-byte digest. A code expires after seven days and can be accepted once.
 4. Accepting the code creates any missing organization membership and grants access to the invited team. An existing organization role stays intact. Other teams require their own grants.

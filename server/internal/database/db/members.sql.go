@@ -46,9 +46,10 @@ func (q *Queries) ChangeOrgRole(ctx context.Context, arg ChangeOrgRoleParams) (i
 }
 
 const listOrgMembers = `-- name: ListOrgMembers :many
-SELECT m.user_id, m.role, m.joined_at, (m.user_id = viewer.user_id)::boolean AS is_current_user
+SELECT m.user_id, m.role, m.joined_at, (m.user_id = viewer.user_id)::boolean AS is_current_user, u.name, u.email
 FROM org_members viewer
 JOIN org_members m ON m.org_id = viewer.org_id
+JOIN users u ON u.id = m.user_id
 WHERE viewer.org_id = $1 AND viewer.user_id = $2
 ORDER BY m.joined_at, m.user_id
 `
@@ -63,6 +64,8 @@ type ListOrgMembersRow struct {
 	Role          string
 	JoinedAt      pgtype.Timestamptz
 	IsCurrentUser bool
+	Name          pgtype.Text
+	Email         pgtype.Text
 }
 
 func (q *Queries) ListOrgMembers(ctx context.Context, arg ListOrgMembersParams) ([]ListOrgMembersRow, error) {
@@ -79,6 +82,8 @@ func (q *Queries) ListOrgMembers(ctx context.Context, arg ListOrgMembersParams) 
 			&i.Role,
 			&i.JoinedAt,
 			&i.IsCurrentUser,
+			&i.Name,
+			&i.Email,
 		); err != nil {
 			return nil, err
 		}

@@ -29,3 +29,25 @@ func TestRejectInvalidConfig(t *testing.T) {
 		t.Fatal("unsupported command accepted")
 	}
 }
+
+func TestSignInFromEnv(t *testing.T) {
+	const issuer, audience = "https://accounts.example.com", "https://api.example.com"
+	for _, c := range []struct {
+		name, issuer, audience string
+		localDev, on, fails    bool
+	}{
+		{name: "not set up"},
+		{name: "local development", localDev: true},
+		{name: "set up", issuer: issuer, audience: audience, on: true},
+		{name: "no audience", issuer: issuer, fails: true},
+		{name: "no issuer", audience: audience, fails: true},
+		{name: "both kinds of identity", issuer: issuer, audience: audience, localDev: true, fails: true},
+	} {
+		t.Setenv("FOGLIO_SIGN_IN_ISSUER", c.issuer)
+		t.Setenv("FOGLIO_SIGN_IN_AUDIENCE", c.audience)
+		people, err := signInFromEnv(c.localDev)
+		if (people != nil) != c.on || (err != nil) != c.fails {
+			t.Errorf("%s: got %v, %v", c.name, people != nil, err)
+		}
+	}
+}

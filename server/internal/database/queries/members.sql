@@ -1,7 +1,8 @@
 -- name: ListOrgMembers :many
-SELECT m.user_id, m.role, m.joined_at, (m.user_id = viewer.user_id)::boolean AS is_current_user
+SELECT m.user_id, m.role, m.joined_at, (m.user_id = viewer.user_id)::boolean AS is_current_user, u.name, u.email
 FROM org_members viewer
 JOIN org_members m ON m.org_id = viewer.org_id
+JOIN users u ON u.id = m.user_id
 WHERE viewer.org_id = sqlc.arg(org_id) AND viewer.user_id = sqlc.arg(actor_id)
 ORDER BY m.joined_at, m.user_id;
 

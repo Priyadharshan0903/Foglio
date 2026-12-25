@@ -21,6 +21,7 @@ DerivedData/
 # Local team backend and Terraform state
 .env
 .env.*
+!.env.example
 server/foglio
 infra/.terraform/
 infra/*.tfstate*
