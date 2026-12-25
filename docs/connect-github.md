@@ -56,9 +56,13 @@ Put the task's ID, such as `TEST-1`, in any one of these. Capitals do not matter
 
 The pull request appears on the task's card and under **Development** in the task. You can also paste its link there.
 
-## 5. Get live updates
+## 5. Get updates
 
-GitHub cannot reach a server on your Mac, so the GitHub CLI has to forward each change. Without this step you can still turn a repository off and on to load its recent pull requests again.
+While the server is running, Foglio asks GitHub for changes every two to three minutes. You do not need to do anything.
+
+### Optional: instant updates
+
+GitHub cannot reach a server on your Mac. To see a change within seconds, let the GitHub CLI forward it.
 
 Install the [GitHub CLI](https://cli.github.com), then run this once:
 
@@ -78,7 +82,7 @@ gh webhook forward --repo=OWNER/REPO \
   --secret="$(sed -n 's/^GITHUB_WEBHOOK_SECRET=//p' .env)"
 ```
 
-This adds a temporary webhook to the repository. Changes made while it is stopped do not reach your Mac.
+This adds a temporary webhook to the repository. Pressing **Control-C** or closing the terminal tab stops it. Foglio finds changes made after that at its next check.
 
 ## Change or remove access
 
@@ -98,7 +102,7 @@ This adds a temporary webhook to the repository. Changes made while it is stoppe
 | Foglio keeps saying **Finish in your browser** | The last page was not confirmed. Choose **Cancel**, then **Connect GitHub** again. |
 | **You need to be an admin of every repository** | Share only repositories you administer, or ask an owner of the GitHub account. |
 | A repository is missing from the list | Choose **Manage on GitHub** and share it, then return to Foglio. |
-| A pull request does not appear | Check that its repository is on and that it contains the task's ID. Then turn the repository off and on. |
-| New changes do not appear | Check that forwarding is still running. |
+| A pull request does not appear | Check that its repository is on and that it contains the task's ID. Then wait three minutes. |
+| New changes take a few minutes | This is normal without forwarding. If you use forwarding, check that it is still running. |
 
 The [server guide](../server/README.md#connect-github) covers the settings, the API and a hosted server.
