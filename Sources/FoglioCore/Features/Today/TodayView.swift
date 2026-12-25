@@ -38,7 +38,10 @@ struct TodayView: View {
                     }
                     if wide {
                         ColumnLine()
-                        ScrollView { side(summary, events, now: context.date).padding(18) }.frame(width: Theme.scaled(276))
+                        ScrollView { side(summary, events, now: context.date).padding(.horizontal, Theme.Size.gutter).padding(.vertical, 24) }
+                            .frame(width: Theme.scaled(276))
+                            // A shape, for the same reason as ColumnLine.
+                            .background { Rectangle().fill(theme.track).accessibilityHidden(true) }
                     }
                 }
             }
@@ -62,23 +65,37 @@ struct TodayView: View {
     // MARK: - Focus
 
     private func focus(_ summary: TodaySummary, namesProjects: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        let groups = summary.focusGroups(limit: 10)
+        return VStack(alignment: .leading, spacing: 10) {
             title("Focus", count: summary.focus.count) { link("All tasks") { state.taskProject = nil; state.section = .tasks } }
-            if summary.focus.isEmpty {
-                Text("Nothing is due today or in progress.").font(Theme.font(.body)).foregroundStyle(theme.muted).padding(.vertical, 8)
+            VStack(alignment: .leading, spacing: 0) {
+                if summary.focus.isEmpty {
+                    Text("Nothing is due today or in progress.").font(Theme.font(.body)).foregroundStyle(theme.muted).padding(14)
+                }
+                ForEach(groups, id: \.reason) { group in
+                    if group.reason != groups.first?.reason { hairline }
+                    Text(group.reason.rawValue).font(Theme.font(.label, .medium)).foregroundStyle(theme.muted)
+                        .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: Theme.scaled(30), alignment: .leading)
+                        .background(theme.track).accessibilityAddTraits(.isHeader)
+                    hairline
+                    ForEach(group.tasks) { task in
+                        row(task, namesProject: namesProjects, pressing: group.reason != .started).transition(.opacity)
+                        if task.id != group.tasks.last?.id { hairline.padding(.horizontal, 14) }
+                    }
+                }
+                if summary.focus.count > 10 {
+                    hairline
+                    Text("\(summary.focus.count - 10) more in Tasks").font(Theme.font(.label)).foregroundStyle(theme.muted)
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                }
             }
-            ForEach(summary.focusGroups(limit: 10), id: \.reason) { group in
-                Text(group.reason.rawValue).font(Theme.font(.label)).foregroundStyle(theme.muted)
-                    .padding(.top, 8).accessibilityAddTraits(.isHeader)
-                ForEach(group.tasks) { task in row(task, namesProject: namesProjects).transition(.opacity) }
-            }
-            if summary.focus.count > 10 {
-                Text("\(summary.focus.count - 10) more in Tasks").font(Theme.font(.label)).foregroundStyle(theme.muted).padding(.vertical, 8)
-            }
+            .frame(maxWidth: .infinity, alignment: .leading).todayCard(theme)
         }
     }
 
-    private func row(_ task: TaskItem, namesProject: Bool) -> some View {
+    private var hairline: some View { Rectangle().fill(theme.lineSoft).frame(height: 1).accessibilityHidden(true) }
+
+    private func row(_ task: TaskItem, namesProject: Bool, pressing: Bool) -> some View {
         HStack(spacing: 4) {
             Button { Motion.perform { store.setDone(taskId: task.id, done: true) } } label: {
                 StatusMark(status: store.status(for: task)).frame(width: Theme.Size.control, height: Theme.Size.listRow)
@@ -97,12 +114,13 @@ struct TodayView: View {
                         }
                     }.frame(width: Theme.scaled(namesProject ? 120 : 18), alignment: .leading)
                     PriorityMark(priority: task.taskPriority)
-                    DueLabel(task: task).frame(width: Theme.scaled(46), alignment: .trailing)
+                    DueLabel(task: task).padding(.horizontal, 7).frame(height: Theme.scaled(22))
+                        .background(pressing ? theme.attention.opacity(0.11) : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))
+                        .frame(width: Theme.scaled(62), alignment: .trailing)
                 }.frame(height: Theme.Size.listRow)
             }.buttonStyle(.flat).help("Open task")
         }
-        .padding(.trailing, 8).hoverHighlight(theme, cornerRadius: Theme.Radius.control)
-        .overlay(alignment: .bottom) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
+        .padding(.trailing, 8).hoverHighlight(theme, cornerRadius: Theme.Radius.control).padding(.horizontal, 6)
     }
 
     // MARK: - Notes
@@ -116,23 +134,25 @@ struct TodayView: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: columns), spacing: 10) {
                     ForEach(Array(notes)) { note in
                         Button { state.openNote(note) } label: {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(note.displayTitle).font(Theme.font(.body, .semibold))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(origin(note)).font(Theme.font(.caption)).monospacedDigit().foregroundStyle(theme.muted).lineLimit(1)
+                                    .padding(.bottom, 2)
+                                Text(note.displayTitle).font(Theme.font(.document, .semibold))
                                     .foregroundStyle(theme.text).lineLimit(1)
                                 Text(note.snippet).font(Theme.font(.label)).foregroundStyle(theme.muted)
                                     .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
-                                Text("\(note.folder.label) · \(Calendar.current.isDateInToday(note.updatedAt) ? Clock.hhmm(note.updatedAt) : note.updatedAt.formatted(.dateTime.day().month(.abbreviated)))")
-                                    .font(Theme.font(.caption)).foregroundStyle(theme.muted).lineLimit(1).padding(.top, 5)
                             }
-                            .padding(13).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
-                            .overlay { RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(theme.line) }
-                            .hoverHighlight(theme)
-                        }.buttonStyle(.flat)
+                            .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                            .hoverHighlight(theme).todayCard(theme)
+                        }.buttonStyle(.flat).accessibilityLabel("\(note.displayTitle), \(origin(note)), \(note.snippet)")
                     }
                 }
             }
         }
+    }
+
+    private func origin(_ note: Note) -> String {
+        "\(note.folder.label) · \(Calendar.current.isDateInToday(note.updatedAt) ? Clock.hhmm(note.updatedAt) : note.updatedAt.formatted(.dateTime.day().month(.abbreviated)))"
     }
 
     private var empty: some View {
@@ -192,7 +212,7 @@ struct TodayView: View {
 
     private func title<Trailing: View>(_ text: String, count: Int = 0, @ViewBuilder trailing: () -> Trailing) -> some View {
         HStack(spacing: 7) {
-            Text(text).font(Theme.font(.body, .semibold)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
+            Text(text).font(Theme.font(.heading, .semibold)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
             if count > 0 { Text("\(count)").font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted).contentTransition(.numericText()) }
             Spacer()
             trailing()

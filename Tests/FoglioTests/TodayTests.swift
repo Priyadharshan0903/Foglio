@@ -66,6 +66,19 @@ func todayTests() {
         Check.expect(TimelineModel(tasks: [], now: now).groups.isEmpty, "no tasks makes an empty timeline")
     }
 
+    Check.suite("Today — the schedule highlights what is on, or what is next") {
+        func meeting(_ id: String, _ start: Double, _ end: Double) -> DayEvent {
+            DayEvent(id: id, title: id, start: now.addingTimeInterval(start * 60), end: now.addingTimeInterval(end * 60),
+                     location: "", organizer: "—", attendees: [], calendar: "Studio")
+        }
+        let past = meeting("past", -90, -30), on = meeting("on", -10, 20), overlap = meeting("overlap", -5, 40)
+        let ending = meeting("ending", -30, 0), next = meeting("next", 60, 90), later = meeting("later", 120, 150)
+        Check.equal(TodaySchedule.highlighted([past, next, later], now: now), ["next"], "the next meeting when nothing is on")
+        Check.equal(TodaySchedule.highlighted([past, on, overlap, next], now: now), ["on", "overlap"], "every meeting under way")
+        Check.equal(TodaySchedule.highlighted([ending, meeting("starting", 0, 30), next], now: now), ["starting"], "a meeting ends as the next begins")
+        Check.equal(TodaySchedule.highlighted([past], now: now), [], "nothing once the day is over")
+    }
+
     Check.suite("Title bar — double-click follows the system setting") {
         Check.equal(TitleBarArea.DoubleClick(preference: nil), .zoom, "zoom is the default")
         Check.equal(TitleBarArea.DoubleClick(preference: "Maximize"), .zoom, "maximize zooms")
