@@ -14,6 +14,8 @@ extension Theme {
     enum TextSize: CGFloat, CaseIterable {
         case micro = 10, caption = 11, label = 12, body = 13, document = 14, heading = 15, title = 22, display = 26
         var points: CGFloat { (rawValue * Appearance.current.textScale * 2).rounded() / 2 }
+        /// Large enough for a font with tight spacing.
+        var isDisplay: Bool { self == .title || self == .display }
     }
 
     enum IconSize: CGFloat, CaseIterable {

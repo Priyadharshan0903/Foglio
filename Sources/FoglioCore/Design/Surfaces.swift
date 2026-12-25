@@ -1,12 +1,11 @@
 import SwiftUI
 
 /// Surfaces and marks shared by every page, derived from the palette so every
-/// theme keeps the same hierarchy: window frame, page, card.
+/// theme keeps the same hierarchy: window frame, page, card, panel. Each step is
+/// lighter than the one below it, in dark themes too.
 extension Theme {
     /// The window frame and sidebar, one step behind the page.
-    var chrome: Color {
-        sidebar ?? Color(nsColor: NSColor(isDark ? desk : bg).blended(withFraction: isDark ? 0.38 : 0.28, of: NSColor(isDark ? bg : desk)) ?? NSColor(bg))
-    }
+    var chrome: Color { sidebar ?? desk }
     /// The page content sits on.
     var page: Color { isDark ? bg : surface }
     /// Cards and grouped rows on a page.
@@ -14,8 +13,9 @@ extension Theme {
     /// Neutral feedback, so the accent is left for the primary action.
     var hover: Color { text.opacity(isDark ? 0.06 : 0.05) }
     var selected: Color { text.opacity(isDark ? 0.10 : 0.08) }
-    /// Behind a board lane, strong enough to separate lanes without a border.
-    var lane: Color { text.opacity(isDark ? 0.04 : 0.05) }
+    /// Behind a board lane. It is darker than the page in every theme, so the
+    /// cards on it stand out. A lighter lane in a dark theme would hide them.
+    var lane: Color { isDark ? .black.opacity(0.45) : text.opacity(0.05) }
     /// Property columns and grouped headers.
     var track: Color { text.opacity(isDark ? 0.025 : 0.035) }
 }

@@ -14,11 +14,11 @@ enum Glass {
     /// How much of the palette lies over the glass. Each kind of surface has its
     /// own amount at the middle of the setting; busier text needs more.
     enum Film: Double {
-        case search = 0.3, control = 0.42, sidebar = 0.58, panel = 0.56, bar = 0.6, reading = 0.78, accent = 0.92
+        case search = 0.3, control = 0.42, sidebar = 0.7, panel = 0.56, bar = 0.6, reading = 0.78, accent = 0.96
         var opacity: Double {
             guard Glass.available else { return 1 }
             // An accent button keeps its color, because its label depends on it.
-            let reach = self == .accent ? 0.12 : 0.7
+            let reach = self == .accent ? 0.04 : 0.7
             return min(max(rawValue + (0.5 - Appearance.current.glassClarity) * reach, 0.05), 0.98)
         }
     }

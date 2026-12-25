@@ -10,6 +10,9 @@ struct Typeface: Codable, Hashable {
     init(from decoder: Decoder) throws { id = try decoder.singleValueContainer().decode(String.self) }
     func encode(to encoder: Encoder) throws { var container = encoder.singleValueContainer(); try container.encode(id) }
 
+    /// Inter Tight for titles and Geist for everything smaller, where Inter
+    /// Tight is too narrow to read comfortably.
+    static let foglio = Typeface(id: "foglio")
     static let interTight = Typeface(id: "inter-tight")
     static let geist = Typeface(id: "geist")
     static let geistMono = Typeface(id: "geist-mono")
@@ -20,6 +23,7 @@ struct Typeface: Codable, Hashable {
     var family: String? { id.hasPrefix("family:") ? String(id.dropFirst(7)) : nil }
     var label: String {
         switch self {
+        case .foglio: "Foglio"
         case .interTight: "Inter Tight"
         case .geist: "Geist"
         case .geistMono: "Geist Mono"
@@ -32,7 +36,7 @@ struct Typeface: Codable, Hashable {
 
     /// Fonts for text: the ones that come with the app or macOS, then everything
     /// installed that has letters.
-    static let text = [interTight, geist, system, serif] + installed { font in font.coveredCharacterSet.contains("a") && font.coveredCharacterSet.contains("R") }
+    static let text = [foglio, interTight, geist, system, serif] + installed { font in font.coveredCharacterSet.contains("a") && font.coveredCharacterSet.contains("R") }
     /// Fonts whose letters all have the same width.
     static let code = [geistMono, systemMono] + installed { $0.isFixedPitch }
 
@@ -52,7 +56,7 @@ private extension NSFontDescriptor.SymbolicTraits {
 /// Everything about the look that is chosen in Settings, apart from the theme
 /// and accent.
 struct Appearance: Codable, Equatable {
-    var interfaceFont = Typeface.interTight
+    var interfaceFont = Typeface.foglio
     /// Nil follows the interface font.
     var noteFont: Typeface?
     var codeFont = Typeface.geistMono
