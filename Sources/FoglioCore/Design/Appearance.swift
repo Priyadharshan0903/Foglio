@@ -10,6 +10,7 @@ struct Typeface: Codable, Hashable {
     init(from decoder: Decoder) throws { id = try decoder.singleValueContainer().decode(String.self) }
     func encode(to encoder: Encoder) throws { var container = encoder.singleValueContainer(); try container.encode(id) }
 
+    static let interTight = Typeface(id: "inter-tight")
     static let geist = Typeface(id: "geist")
     static let geistMono = Typeface(id: "geist-mono")
     static let system = Typeface(id: "system")
@@ -19,6 +20,7 @@ struct Typeface: Codable, Hashable {
     var family: String? { id.hasPrefix("family:") ? String(id.dropFirst(7)) : nil }
     var label: String {
         switch self {
+        case .interTight: "Inter Tight"
         case .geist: "Geist"
         case .geistMono: "Geist Mono"
         case .system: "San Francisco"
@@ -30,13 +32,13 @@ struct Typeface: Codable, Hashable {
 
     /// Fonts for text: the ones that come with the app or macOS, then everything
     /// installed that has letters.
-    static let text = [geist, system, serif] + installed { font in font.coveredCharacterSet.contains("a") && font.coveredCharacterSet.contains("R") }
+    static let text = [interTight, geist, system, serif] + installed { font in font.coveredCharacterSet.contains("a") && font.coveredCharacterSet.contains("R") }
     /// Fonts whose letters all have the same width.
     static let code = [geistMono, systemMono] + installed { $0.isFixedPitch }
 
     private static func installed(where suitable: (NSFont) -> Bool) -> [Typeface] {
         NSFontManager.shared.availableFontFamilies.filter { name in
-            !name.hasPrefix(".") && !name.hasPrefix("Geist")
+            !name.hasPrefix(".") && !name.hasPrefix("Geist") && name != "Inter Tight"
                 && NSFont(descriptor: NSFontDescriptor(fontAttributes: [.family: name]), size: 13).map { suitable($0) && !$0.fontDescriptor.symbolicTraits.contains(.classSymbolic) } == true
         }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map(Typeface.init(family:))
     }
@@ -50,7 +52,7 @@ private extension NSFontDescriptor.SymbolicTraits {
 /// Everything about the look that is chosen in Settings, apart from the theme
 /// and accent.
 struct Appearance: Codable, Equatable {
-    var interfaceFont = Typeface.geist
+    var interfaceFont = Typeface.interTight
     /// Nil follows the interface font.
     var noteFont: Typeface?
     var codeFont = Typeface.geistMono
@@ -63,7 +65,7 @@ struct Appearance: Codable, Equatable {
     /// Theme name, then color role. Each theme keeps its own changes.
     var colors: [String: [String: UInt32]] = [:]
     /// The corner of a button, in points. Other corners keep their proportion.
-    var cornerRadius = 7.0
+    var cornerRadius = 9.0
     /// Heights and padding, apart from the text itself.
     var spacing = 1.0
     var lineStrength = 1.0

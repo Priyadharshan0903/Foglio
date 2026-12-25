@@ -59,14 +59,17 @@ func themeTests() {
         defer { defaults.removePersistentDomain(forName: name); Appearance.current = Appearance() }
         let state = AppState(defaults: defaults)
         Check.expect(state.appearance == Appearance() && defaults.data(forKey: "appearance") == nil, "the default look is used until something is changed")
-        Check.equal(Theme.Size.control, 28, "controls keep their size by default")
-        let geist = Typo.sansNSFont(13).familyName
+        Check.equal(Theme.Size.control, 30, "controls keep their size by default")
+        Typo.registerBundledFonts()
+        let standard = Typo.sansNSFont(13).familyName
+        Check.equal(standard, "Inter Tight", "the default font comes with the app")
+        Check.equal([Typeface.geist, .geistMono].map { Typo.font($0, 13).familyName }, ["Geist", "Geist Mono"], "Geist can still be chosen")
         state.appearance.interfaceFont = .init(family: "Helvetica Neue")
         state.appearance.textScale = 1.3
         Check.equal(Typo.sansNSFont(13).familyName, "Helvetica Neue", "the interface uses the chosen font")
         Check.expect(NSFontManager.shared.weight(of: Typo.sansNSFont(13, .semibold)) > NSFontManager.shared.weight(of: Typo.sansNSFont(13)), "an installed font keeps its weights")
         Check.equal(Theme.TextSize.body.points, 17, "text grows with the chosen size")
-        Check.equal(Theme.Size.control, 36, "controls grow with their text")
+        Check.equal(Theme.Size.control, 39, "controls grow with their text")
         Check.equal((NoteDocument.attributes(for: .body, color: .black)[.font] as! NSFont).familyName, "Helvetica Neue", "notes follow the app font")
         state.appearance.noteFont = .serif; state.appearance.noteSize = 20; state.appearance.noteLineSpacing = 9
         let body = NoteDocument.attributes(for: .body, color: .black)
@@ -85,7 +88,7 @@ func themeTests() {
         Appearance.current = Appearance()
         let view = NoteTextView(frame: NSRect(x: 0, y: 0, width: 500, height: 400))
         view.textStorage?.setAttributedString(NoteDocument.decode(source, color: .labelColor))
-        Check.equal((view.textStorage!.attribute(.font, at: 0, effectiveRange: nil) as! NSFont).familyName, geist, "the default font is Geist")
+        Check.equal((view.textStorage!.attribute(.font, at: 0, effectiveRange: nil) as! NSFont).familyName, standard, "notes use the app font by default")
         Appearance.current.noteFont = .system; Appearance.current.noteSize = 18
         view.refreshParagraphs(); view.refreshInlineAppearance()
         Check.expect(NoteDocument.decode(source, color: .labelColor).string == view.string && (view.textStorage!.attribute(.font, at: view.string.utf16.count - 1, effectiveRange: nil) as! NSFont).pointSize > 16, "an open note takes the new size")
@@ -130,12 +133,12 @@ func themeTests() {
         Check.expect(Shade.contrast(Shade.hex(sidebar.text), 0x24312B) > 7 && Shade.contrast(Shade.hex(sidebar.muted), 0x24312B) > 4.5, "a dark sidebar in a light theme gets light text")
         state.appearance.cornerRadius = 0; state.appearance.spacing = 0.85; state.appearance.shadows = false; state.appearance.animations = false
         Check.expect(Theme.Radius.control == 0 && Theme.Radius.panel == 0, "corners can be square")
-        Check.equal(Theme.Size.row, 27, "rows can be closer together")
+        Check.equal(Theme.Size.row, 29, "rows can be closer together")
         Check.expect(state.theme.shadowFloat.color == .clear && Motion.isReduced(false), "shadows and animations can be turned off")
         state.appearance.noteSize = 18
         Check.expect(AppState(defaults: defaults).theme == state.theme, "a style is kept after a restart")
         state.appearance = state.appearance.withStandardStyle
-        Check.expect(state.theme == ThemeMode.light.theme(accent: .teal) && Theme.Radius.control == 7 && state.appearance.noteSize == 18, "restoring the style keeps the theme, accent and fonts")
+        Check.expect(state.theme == ThemeMode.light.theme(accent: .teal) && Theme.Radius.control == 9 && state.appearance.noteSize == 18, "restoring the style keeps the theme, accent and fonts")
         Check.expect(state.appearance.withStandardText == Appearance(), "restoring the text sizes resets the rest")
     }
     Check.suite("Themes — legibility with every accent") {

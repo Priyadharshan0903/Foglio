@@ -98,7 +98,7 @@ extension Theme {
             accent: Color(hex: tones.fill),
             onAccent: Color(hex: tones.label),
             accentDeep: Color(hex: tones.ink),
-            accentSoft: Color(hex: tones.fill, alpha: 0.16),
+            accentSoft: Color(hex: tones.fill, alpha: isDark ? 0.22 : 0.12),
             ok: Color(hex: ok),
             clay: Color(hex: clay),
             // The inverted card is the palette turned over: the ink becomes the
@@ -134,7 +134,7 @@ enum AccentColor: String, CaseIterable, Identifiable {
 
     var light: Tones {
         switch self {
-        case .blue: (0x2F62C9, 0xFFFFFF, 0x2754B0)
+        case .blue: (0x0B6DEB, 0xFFFFFF, 0x0A5CC7)
         case .indigo: (0x4F50C4, 0xFFFFFF, 0x4143A8)
         case .violet: (0x7446BE, 0xFFFFFF, 0x6239A5)
         case .pink: (0xB03A70, 0xFFFFFF, 0x972F5E)
@@ -148,7 +148,7 @@ enum AccentColor: String, CaseIterable, Identifiable {
 
     var dark: Tones {
         switch self {
-        case .blue: (0x7FA9F5, 0x14161A, 0xA3C2FA)
+        case .blue: (0x1F6FEB, 0xFFFFFF, 0x8DB9FF)
         case .indigo: (0x9C9DF2, 0x14161A, 0xB9BAF8)
         case .violet: (0xB597F0, 0x14161A, 0xCBB5F6)
         case .pink: (0xE88DB4, 0x14161A, 0xF1ADCA)
@@ -183,8 +183,8 @@ enum ThemeMode: String, CaseIterable, Identifiable {
     private func make(accent: AccentColor) -> Theme {
         switch self {
         case .light:
-            .make(isDark: false, desk: 0xDEE0E3, bg: 0xF3F4F6, surface: 0xFFFFFF, raised: 0xFFFFFF, field: 0xF4F5F7, codeBg: 0xF4F5F7,
-                  text: 0x1B1E23, muted: 0x646B75, accent: accent, ok: 0x3A7358, clay: 0xA2481F)
+            .make(isDark: false, desk: 0xF1F1F3, bg: 0xFBFBFC, surface: 0xFFFFFF, raised: 0xFFFFFF, field: 0xF6F6F8, codeBg: 0xF6F6F8,
+                  text: 0x101114, muted: 0x5E6169, accent: accent, ok: 0x3A7358, clay: 0xA2481F)
         case .paper:
             .make(isDark: false, desk: 0xE0DACE, bg: 0xF4F0E8, surface: 0xFCFAF5, raised: 0xFFFEFB, field: 0xF1ECE2, codeBg: 0xEFE9DD,
                   text: 0x27231D, muted: 0x6B6254, accent: accent, ok: 0x376E54, clay: 0xA2481F)

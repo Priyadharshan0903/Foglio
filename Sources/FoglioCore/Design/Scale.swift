@@ -24,20 +24,20 @@ extension Theme {
     /// Heights. Buttons, fields, tabs and menu rows are all `control`. They grow
     /// with the text inside them.
     enum Size {
-        static var control: CGFloat { scaled(28 * Appearance.current.spacing) }
-        static var row: CGFloat { scaled(32 * Appearance.current.spacing) }
-        static var listRow: CGFloat { scaled(36 * Appearance.current.spacing) }
-        static var bar: CGFloat { scaled(44 * Appearance.current.spacing) }
+        static var control: CGFloat { scaled(30 * Appearance.current.spacing) }
+        static var row: CGFloat { scaled(34 * Appearance.current.spacing) }
+        static var listRow: CGFloat { scaled(40 * Appearance.current.spacing) }
+        static var bar: CGFloat { scaled(48 * Appearance.current.spacing) }
     }
 
     /// Corners. They keep their proportions when the setting changes.
     enum Radius {
-        private static func corner(_ radius: CGFloat) -> CGFloat { (radius * Appearance.current.cornerRadius / 7 * 2).rounded() / 2 }
-        static var small: CGFloat { corner(5) }
-        static var control: CGFloat { corner(7) }
-        static var card: CGFloat { corner(10) }
-        static var panel: CGFloat { corner(14) }
-        static var pill: CGFloat { corner(20) }
+        private static func corner(_ radius: CGFloat) -> CGFloat { (radius * Appearance.current.cornerRadius / 9 * 2).rounded() / 2 }
+        static var small: CGFloat { corner(6) }
+        static var control: CGFloat { corner(9) }
+        static var card: CGFloat { corner(13) }
+        static var panel: CGFloat { corner(18) }
+        static var pill: CGFloat { corner(24) }
     }
 }
 

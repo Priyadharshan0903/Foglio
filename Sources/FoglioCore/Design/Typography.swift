@@ -2,29 +2,30 @@ import SwiftUI
 import AppKit
 import CoreText
 
-/// The design is set in Geist / Geist Mono (Day Log.dc.html:12).
+/// The interface is set in Inter Tight and code in Geist Mono. Geist can be
+/// chosen in Settings.
 ///
-/// Google Fonts ships Geist only as **variable** fonts — one file per family
-/// carrying a `wght` axis, with no static `Geist-Medium.ttf` to ask for by name.
-/// So `Font.custom("Geist-SemiBold", …)` would silently fall back to the system
-/// face. Instead each weight is built as an instance of the variable font, and
-/// the family names are read out of the files at registration rather than
-/// guessed at.
+/// These are **variable** fonts: one file per family carrying a `wght` axis,
+/// with no static `InterTight-Medium.ttf` to ask for by name. So
+/// `Font.custom("InterTight-SemiBold", …)` would silently fall back to the
+/// system face. Instead each weight is built as an instance of the variable
+/// font, and the family names are read out of the files at registration rather
+/// than guessed at.
 ///
 /// If the files are missing the whole thing degrades to the system face, so the
 /// app still builds and runs without them.
 enum Typo {
-    private static var sansFamily: String?
-    private static var monoFamily: String?
+    private static let files: [Typeface: String] = [.interTight: "InterTight", .geist: "Geist", .geistMono: "GeistMono"]
+    private static var families: [Typeface: String] = [:]
 
     /// The OpenType `wght` axis, four-char code 'wght'.
     private static let weightAxis = 0x77676874 as CFNumber
 
-    static var geistAvailable: Bool { sansFamily != nil }
+    static var bundledAvailable: Bool { families.count == files.count }
 
     static func registerBundledFonts() {
-        sansFamily = register("Geist")
-        monoFamily = register("GeistMono")
+        families = files.compactMapValues(register)
+        fonts = [:]
     }
 
     /// Registers one font file and returns the family name it declares.
@@ -53,9 +54,9 @@ enum Typo {
     /// What the loader actually resolved — used to confirm the bundled faces are
     /// in use rather than a silent system fallback.
     static func describeResolved() -> String {
-        let names = [sansFamily ?? "nil", monoFamily ?? "nil"]
+        let names = families.values.sorted()
         let weights: [CGFloat] = [400, 500, 600]
-        let postscript = sansFamily.map { family in
+        let postscript = families[.interTight].map { family in
             weights.map { w -> String in
                 let d = CTFontDescriptorCreateWithAttributes([
                     kCTFontFamilyNameAttribute: family,
@@ -96,8 +97,8 @@ enum Typo {
     private static func make(_ face: Typeface, _ size: CGFloat, _ weight: Font.Weight) -> NSFont {
         let system = NSFont.systemFont(ofSize: size, weight: nativeWeight(weight))
         switch face {
-        case .geist: return sansFamily.map { bundled($0, size, weight) } ?? system
-        case .geistMono: return monoFamily.map { bundled($0, size, weight) } ?? .monospacedSystemFont(ofSize: size, weight: nativeWeight(weight))
+        case .interTight, .geist: return families[face].map { bundled($0, size, weight) } ?? system
+        case .geistMono: return families[face].map { bundled($0, size, weight) } ?? .monospacedSystemFont(ofSize: size, weight: nativeWeight(weight))
         case .systemMono: return .monospacedSystemFont(ofSize: size, weight: nativeWeight(weight))
         case .serif: return system.fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: size) } ?? system
         default:
@@ -118,7 +119,7 @@ enum Typo {
         return CTFontCreateWithFontDescriptor(descriptor, size, nil) as NSFont
     }
 
-    /// The design only ever uses 400/500/600 (`Geist:wght@400;500;600`).
+    /// Pages only use 400, 500 and 600.
     private static func axisValue(_ weight: Font.Weight) -> CGFloat {
         switch weight {
         case .bold, .heavy, .black: 700
