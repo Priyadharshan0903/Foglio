@@ -8,6 +8,8 @@ struct TaskDropPlacement: Equatable {
 
 struct TaskBoardDragHover: Equatable {
     let statusID: String
+    /// The row, on a grouped board.
+    var group: TaskGroup.Value?
     let placement: TaskDropPlacement?
 }
 
@@ -171,17 +173,19 @@ struct TaskColumnDropTarget: ViewModifier {
 }
 
 /// Stateless rendering also allows native previews of a simulated hover session.
+/// The ring is an overlay so a lane's own background and border cannot hide it.
 struct TaskColumnDropDecoration: ViewModifier {
     let active: Bool
     let insertionY: CGFloat
     let theme: Theme
     func body(content: Content) -> some View {
         content
-            // The highlight reaches into the gap between lanes, clear of the cards.
-            .background {
-                let shape = RoundedRectangle(cornerRadius: Theme.Radius.card)
-                shape.fill(active ? theme.accentSoft : .clear)
-                    .overlay { shape.strokeBorder(active ? theme.accentDeep : .clear) }.padding(-5)
+            .background { RoundedRectangle(cornerRadius: Theme.Radius.card).fill(active ? theme.accentSoft : .clear) }
+            .overlay {
+                if active {
+                    RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(theme.accentDeep, lineWidth: 1.5)
+                        .allowsHitTesting(false)
+                }
             }
             .overlay {
                 if active {

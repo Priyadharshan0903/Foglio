@@ -179,7 +179,7 @@ struct TaskTimeline: View {
                 .overlay { shape.strokeBorder(color.opacity(item.task.done ? 0.25 : 0.55)) }
                 .frame(width: CGFloat(item.days) * day - 4, height: Theme.scaled(20))
         }
-        .buttonStyle(.flat).tracksTaskFrame(item.id, in: state).padding(.leading, CGFloat(item.start) * day + 2)
+        .buttonStyle(.flat).padding(.leading, CGFloat(item.start) * day + 2)
         .help("\(item.task.label)\nDue \(item.due.formatted(date: .long, time: .omitted))")
         .accessibilityLabel("\(item.task.label), due \(item.due.formatted(date: .long, time: .omitted))")
         .motion(value: item.start).motion(value: item.days)

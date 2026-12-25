@@ -27,17 +27,6 @@ func (q *Queries) AddBlockers(ctx context.Context, arg AddBlockersParams) error 
 	return err
 }
 
-const addDefaultStatuses = `-- name: AddDefaultStatuses :exec
-INSERT INTO statuses (team_id, id, name, category, position) VALUES
-    ($1, 'backlog', 'Backlog', 'backlog', 0), ($1, 'todo', 'To do', 'todo', 1),
-    ($1, 'in_progress', 'In progress', 'inProgress', 2), ($1, 'done', 'Done', 'done', 3)
-`
-
-func (q *Queries) AddDefaultStatuses(ctx context.Context, teamID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, addDefaultStatuses, teamID)
-	return err
-}
-
 const clearBlockers = `-- name: ClearBlockers :exec
 DELETE FROM task_blocks WHERE team_id = $1 AND task_id = $2
 `

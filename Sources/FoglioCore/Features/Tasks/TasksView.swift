@@ -4,30 +4,28 @@ struct TasksView: View {
     @Bindable var state: AppState
     let store: Store
     @State private var status: TaskStatus = .all
-    @State private var selectedList: Lane?
+    @State private var filter = TaskFilter()
     @State private var laneEdit: LaneEdit?
     @FocusState private var laneFieldFocused: Bool
     @State private var pendingLaneDeletion: Lane?
     @State private var draggedTaskID: UUID?
-    @State private var draggedTaskSize = CGSize(width: 300, height: 120)
-    @State private var boardDragHover: TaskBoardDragHover?
     @State private var completingTaskIDs: Set<UUID> = []
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    private var reduceMotion: Bool { Motion.isReduced(systemReduceMotion) }
+    @State private var collapsedStatuses: Set<String> = []
     @State private var managingStatuses = false
     @State private var renamingStatus: TaskBoardStatus?
-    @State private var columnMoveError: String?
-    @State private var selectedPriority: TaskPriority?
-    @State private var selectedType: TaskType?
+    @State private var moveError: String?
     @State private var sort: TaskSort = .manual
     private var projects: [String] { Array(Set(store.tasks.compactMap(\.project).filter { !$0.isEmpty })).sorted() }
     private var theme: Theme { state.theme }
-    private var scopedTasks: [TaskItem] {
-        store.manuallyOrderedTasks.filter { (state.taskProject == nil || $0.project == state.taskProject) && (selectedPriority == nil || $0.taskPriority == selectedPriority)
-            && (selectedType == nil || $0.taskType == selectedType) }
+    private var selectedList: Lane? {
+        get { filter.list }
+        nonmutating set { filter.list = newValue }
     }
+    /// The page's tasks before filtering.
+    private var pageTasks: [TaskItem] { store.manuallyOrderedTasks.filter { state.taskProject == nil || $0.project == state.taskProject } }
+    private var scopedTasks: [TaskItem] { pageTasks.filter(filter.matches) }
     private var visible: [TaskItem] {
-        sort.ordered(TaskListQuery.filtered(scopedTasks, status: status, list: selectedList, search: state.search, preservingOrder: sort == .manual))
+        sort.ordered(TaskListQuery.filtered(scopedTasks, status: status, list: nil, search: state.search, preservingOrder: sort == .manual))
     }
 
     var body: some View {
@@ -57,14 +55,15 @@ struct TasksView: View {
             catch { return }
             completingTaskIDs.removeAll()
         }
+        .onChange(of: pageTasks) { _, tasks in filter.prune(to: tasks) }
         .onChange(of: store.lanes) { _, lanes in
             if let selectedList, !lanes.contains(selectedList) { self.selectedList = nil }
         }
         .sheet(isPresented: $managingStatuses) { TaskStatusManager(store: store, theme: theme) }
         .sheet(item: $renamingStatus) { TaskStatusManager(store: store, theme: theme, renaming: $0) }
-        .alert("The column order was not saved", isPresented: Binding(get: { columnMoveError != nil }, set: { if !$0 { columnMoveError = nil } })) {
-            Button("OK") { columnMoveError = nil }
-        } message: { Text(columnMoveError ?? "") }
+        .alert("The move was not saved", isPresented: Binding(get: { moveError != nil }, set: { if !$0 { moveError = nil } })) {
+            Button("OK") { moveError = nil }
+        } message: { Text(moveError ?? "") }
         .confirmationDialog(pendingLaneDeletion.map { "Delete “\($0.label)”?" } ?? "",
                             isPresented: Binding(get: { pendingLaneDeletion != nil }, set: { if !$0 { pendingLaneDeletion = nil } }),
                             titleVisibility: .visible) {
@@ -77,19 +76,18 @@ struct TasksView: View {
     }
 
     private var counts: [TaskStatus: Int] {
-        TaskListQuery.counts(scopedTasks, list: selectedList, search: state.search)
+        TaskListQuery.counts(scopedTasks, list: nil, search: state.search)
     }
     /// A project is a page of its own, so it is not counted or cleared here.
-    private var hasFilters: Bool {
-        selectedList != nil || selectedPriority != nil || selectedType != nil || !state.search.isEmpty
-    }
+    private var hasFilters: Bool { !filter.isEmpty || !state.search.isEmpty }
     private func clearFilters() {
-        selectedList = nil
-        selectedPriority = nil
-        selectedType = nil
+        filter = TaskFilter()
         state.search = ""
         status = .all
         sort = .manual
+    }
+    private func createTask(status: TaskBoardStatus? = nil) {
+        state.createTask(in: store, status: status, lane: selectedList, priority: filter.priorities.single, type: filter.kinds.single?.type)
     }
 
     private var header: some View {
@@ -102,7 +100,7 @@ struct TasksView: View {
                         .help("Project logo").accessibilityLabel("Logo for \(project)")
                 }
             } actions: {
-                Button { state.createTask(in: store, lane: selectedList, priority: selectedPriority, type: selectedType) } label: {
+                Button { createTask() } label: {
                     Label("New task", icon: .plus)
                 }.buttonStyle(.primaryAction)
             }
@@ -110,14 +108,26 @@ struct TasksView: View {
                 PageTabs(selection: $state.taskLayout, tabs: [(.board, "Board", .columns), (.list, "List", .list), (.timeline, "Timeline", .gantt)])
                     .accessibilityLabel("Task view")
                 Spacer(minLength: 0)
-                PageFilterField(state: state, placeholder: "Filter tasks")
-                ThemedDropdown(title: "Filter and sort", theme: theme, value: "Filter", symbol: .listFilter, outlined: true, options: filterOptions).fixedSize()
                 ThemedDropdown(title: "Manage board", theme: theme, symbol: .ellipsis, options: managementOptions)
+            }
+            TaskFilterBar(state: state, tasks: pageTasks, filter: $filter, active: hasFilters || status != .all || sort != .manual,
+                          more: moreOptions, clear: clearFilters) { compact in
+                if state.taskLayout == .board { groupMenu(compact: compact) }
             }
         }
     }
 
-    private var filterOptions: [DropdownOption] {
+    private func groupMenu(compact: Bool) -> some View {
+        HStack(spacing: 8) {
+            if !compact { Text("Group by").font(Theme.font(.label)).foregroundStyle(theme.muted).fixedSize().accessibilityHidden(true) }
+            ThemedDropdown(title: "Group by", theme: theme, value: compact && state.taskGrouping == .none ? "Group" : state.taskGrouping.label, outlined: true,
+                           options: TaskGrouping.allCases.map { value in
+                DropdownOption(value.label, selected: value == state.taskGrouping) { state.taskGrouping = value }
+            }).fixedSize()
+        }
+    }
+
+    private var moreOptions: [DropdownOption] {
         [
             .submenu("Show", TaskStatus.allCases.map { value in
                 DropdownOption("\(value.label) (\(counts[value, default: 0]))", selected: status == value) { status = value }
@@ -125,12 +135,6 @@ struct TasksView: View {
             .submenu("Project", [DropdownOption("All projects", selected: state.taskProject == nil) { state.taskProject = nil }] + projects.map { value in
                 DropdownOption(value, image: ProjectMark.image(value, store: store), selected: value == state.taskProject) { state.taskProject = value }
             }, symbol: .layers),
-            .submenu("Type", [DropdownOption("Any type", selected: selectedType == nil) { selectedType = nil }] + TaskType.allCases.map { type in
-                DropdownOption(type.label, image: type.image, selected: type == selectedType) { selectedType = type }
-            }, symbol: .shapes),
-            .submenu("Priority", [DropdownOption("Any priority", selected: selectedPriority == nil) { selectedPriority = nil }] + TaskPriority.allCases.map { priority in
-                DropdownOption(priority.label, image: priority.image(theme), selected: priority == selectedPriority) { selectedPriority = priority }
-            }, symbol: .chart),
             .submenu("List", [DropdownOption("All lists", selected: selectedList == nil) { selectedList = nil }] + store.lanes.map { lane in
                 DropdownOption(lane.label, selected: selectedList == lane) { selectedList = lane }
             }, symbol: .list),
@@ -141,13 +145,11 @@ struct TasksView: View {
         ]
     }
 
-    /// Everything that hides or reorders tasks, so none of it is only in a menu.
-    /// The project is already the page's title.
+    /// Choices from the More menu, so none of them is only in a menu. The other
+    /// filters show their own state, and the project is the page's title.
     private var activeFilters: [(label: String, clear: () -> Void)] {
         var filters: [(String, () -> Void)] = []
         if status != .all { filters.append((status.label, { status = .all })) }
-        if let selectedType { filters.append((selectedType.label, { self.selectedType = nil })) }
-        if let selectedPriority { filters.append((selectedPriority.label, { self.selectedPriority = nil })) }
         if let selectedList { filters.append((selectedList.label, { self.selectedList = nil })) }
         if sort != .manual { filters.append(("Sorted by \(sort.label.lowercased())", { sort = .manual })) }
         return filters
@@ -158,8 +160,6 @@ struct TasksView: View {
         if !filters.isEmpty {
             FlowLayout(spacing: 6) {
                 ForEach(filters, id: \.label) { filter in FilterChip(label: filter.label, clear: filter.clear) }
-                Button("Clear all") { clearFilters() }.buttonStyle(.flat)
-                    .font(Theme.font(.label, .medium)).foregroundStyle(theme.accentDeep).frame(height: FilterChip.height).padding(.horizontal, 4)
             }
             .padding(.horizontal, Theme.Size.gutter).padding(.top, 12)
             .transition(.opacity)
@@ -191,136 +191,13 @@ struct TasksView: View {
     }
 
     private func moveColumn(_ workflow: TaskBoardStatus, to index: Int) {
-        columnMoveError = store.failure { try store.updateStatus(id: workflow.id, position: index) }
+        moveError = store.failure { try store.updateStatus(id: workflow.id, position: index) }
     }
 
     private var board: some View {
-        GeometryReader { geometry in
-            // Start and end on whole columns even when extra statuses need scrolling.
-            let gap: CGFloat = 12, least = Theme.scaled(226)
-            let available = geometry.size.width - 2 * Theme.Size.gutter
-            let count = max(1, min(CGFloat(store.statuses.count), floor((available + gap) / (least + gap))))
-            let width = max(least, (available - gap * (count - 1)) / count)
-            ScrollView(.horizontal) {
-                HStack(alignment: .top, spacing: gap) {
-                    ForEach(store.statuses) { workflow in
-                        column(workflow, width: width, height: geometry.size.height - 16)
-                    }
-                }.padding(.top, 16).padding(.horizontal, Theme.Size.gutter)
-                    .background(TaskDragAutoScroll(isDragging: draggedTaskID != nil, axis: .horizontal)
-                        .allowsHitTesting(false).accessibilityHidden(true))
-            }
-        }
-    }
-
-    private func column(_ workflow: TaskBoardStatus, width: CGFloat, height: CGFloat) -> some View {
-        let tasks = visible.filter { store.status(for: $0).id == workflow.id }
-        let peers = tasks.filter { $0.id != draggedTaskID }
-        let ids = tasks.map(\.id)
-        let sourceInLane = draggedTaskID.map { ids.contains($0) } ?? false
-        let showsSlot = draggedTaskID != nil && (boardDragHover?.statusID == workflow.id ||
-            (boardDragHover == nil && sourceInLane))
-        let slot = draggedTaskID.map {
-            TaskLaneDragLayout.index(taskIDs: ids, sourceID: $0, placement: boardDragHover?.placement,
-                                     restoringSource: boardDragHover == nil)
-        } ?? 0
-        let beforeID = showsSlot && slot < peers.count ? peers[slot].id : nil
-        return VStack(alignment: .leading, spacing: 10) {
-            StatusHeading(status: workflow, count: tasks.count, tint: state.appearance.laneTint) {
-                HStack(spacing: 0) {
-                    ThemedDropdown(title: "\(workflow.label) column options", theme: theme, symbol: .ellipsis, placeholder: true,
-                                   options: columnOptions(workflow))
-                    addButton(workflow)
-                }
-            }
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(tasks) { task in
-                        if showsSlot && task.id == beforeID {
-                            TaskDropPlaceholder(height: draggedTaskSize.height, theme: theme).padding(.bottom, 8)
-                        }
-                        // Keep the native drag source mounted until AppKit ends
-                        // its session, but remove its occupied space immediately.
-                        card(task).frame(height: task.id == draggedTaskID ? 0 : nil)
-                            .opacity(task.id == draggedTaskID ? 0 : 1).clipped()
-                            .padding(.bottom, task.id == draggedTaskID ? 0 : 8)
-                            .transition(.scale(scale: 0.96).combined(with: .opacity))
-                    }
-                    if showsSlot && beforeID == nil {
-                        TaskDropPlaceholder(height: draggedTaskSize.height, theme: theme).padding(.bottom, 8)
-                    }
-                    if tasks.isEmpty && !showsSlot && (hasFilters || status != .all) {
-                        Text("No matching tasks").font(Theme.font(.label)).foregroundStyle(theme.muted)
-                            .frame(maxWidth: .infinity, minHeight: 34)
-                    }
-                }.padding(.bottom, 8)
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: beforeID)
-                    // Drops already land in place, so only other changes animate.
-                    .animation(reduceMotion || draggedTaskID != nil ? nil : Motion.move, value: ids)
-                    .background(TaskDragAutoScroll(isDragging: draggedTaskID != nil)
-                        .allowsHitTesting(false).accessibilityHidden(true))
-            }
-            .anchorPreference(key: TaskColumnViewportKey.self, value: .bounds) { $0 }
-        }
-        .frame(width: width, height: max(180, height), alignment: .topLeading)
-        .modifier(TaskColumnDropTarget(taskIDs: ids, draggedID: draggedTaskID, theme: theme, onDrop: { id, placement in
-            if store.placeTask(taskId: id, statusID: workflow.id, relativeTo: placement?.anchorID,
-                               after: placement?.after ?? false) { sort = .manual }
-        }, onHover: { placement in
-            guard let draggedTaskID else { return }
-            let index = TaskLaneDragLayout.index(taskIDs: ids, sourceID: draggedTaskID, placement: placement)
-            let hover = TaskBoardDragHover(statusID: workflow.id,
-                placement: TaskLaneDragLayout.placement(at: index, taskIDs: ids, sourceID: draggedTaskID))
-            if boardDragHover != hover { boardDragHover = hover }
-        }, onExit: {
-            if boardDragHover?.statusID == workflow.id { boardDragHover = nil }
-        }))
-    }
-
-    private func card(_ task: TaskItem) -> some View {
-        Button { state.openTask(task) } label: {
-            let blocked = store.tasks.contains { (task.blockedBy ?? []).contains($0.id) && !$0.done }
-            let children = store.tasks.filter { $0.parentID == task.id }
-            let summary = task.summary, assignee = task.assignee ?? "", shape = RoundedRectangle(cornerRadius: Theme.Radius.card)
-            VStack(alignment: .leading, spacing: Theme.spaced(10)) {
-                HStack(spacing: 7) {
-                    TypeMark(type: task.taskType)
-                    Text(task.ticketID).font(Theme.font(.label, .medium)).monospacedDigit().foregroundStyle(theme.muted).lineLimit(1)
-                    Spacer(minLength: 0)
-                    DueLabel(task: task, chip: true).fixedSize()
-                }.frame(height: Theme.scaled(22))
-                VStack(alignment: .leading, spacing: 4) {
-                    TaskTitle(task: task, theme: theme, font: Theme.font(.document, .medium), lineLimit: 2,
-                              animateCompletion: completingTaskIDs.contains(task.id))
-                    if !summary.isEmpty { Text(summary).font(Theme.font(.body)).foregroundStyle(theme.muted).lineLimit(1) }
-                }
-                // Inside a project, its name is already in the page title.
-                if let project = task.project, !project.isEmpty, state.taskProject == nil { ProjectLabel(name: project, store: store) }
-                if !children.isEmpty { SubtaskProgress(done: children.filter(\.done).count, total: children.count) }
-                if task.taskPriority != .none || blocked || !assignee.isEmpty {
-                    Rectangle().fill(theme.lineSoft).frame(height: 1)
-                    HStack(spacing: 6) {
-                        if task.taskPriority != .none { PriorityChip(priority: task.taskPriority) }
-                        if blocked { TaskChip(text: "Blocked", symbol: .ban, color: theme.attention) }
-                        Spacer(minLength: 0)
-                        if !assignee.isEmpty { AssigneeMark(name: assignee, size: Theme.scaled(24)) }
-                    }.frame(height: Theme.scaled(24))
-                }
-            }
-            .padding(Theme.spaced(13)).frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.card, in: shape).overlay { shape.strokeBorder(theme.line) }
-            .shadow(color: .black.opacity(state.appearance.shadows ? 0.05 : 0), radius: 1, y: 1)
-            .hoverHighlight(theme, cornerRadius: Theme.Radius.card)
-        }.buttonStyle(.flat)
-            .tracksTaskFrame(task.id, in: state)
-            .overlay {
-                TaskCardDragSource(taskID: task.id, onOpen: { state.openTask(task) },
-                                   onDragChanged: { draggedTaskID = $0; if $0 == nil { boardDragHover = nil } },
-                                   onLift: { draggedTaskSize = $0 })
-                    .accessibilityHidden(true)
-            }
-            .contextMenu { taskActions(task) }.help("Open \(task.label)")
-            .anchorPreference(key: TaskCardBoundsKey.self, value: .bounds) { [task.id: $0] }
+        TaskBoard(state: state, store: store, tasks: visible, filtered: hasFilters || status != .all, completing: completingTaskIDs,
+                  laneOptions: columnOptions, onCreate: create, onAddLane: { managingStatuses = true }, onMoved: { sort = .manual },
+                  onError: { moveError = $0 }) { taskActions($0, cell: $1) }
     }
 
     private func addButton(_ workflow: TaskBoardStatus) -> some View {
@@ -330,91 +207,55 @@ struct TasksView: View {
         }.buttonStyle(.flat).help("Add task to \(workflow.label)").accessibilityLabel("Add task to \(workflow.label)")
     }
 
-    private func chip(_ text: String, symbol: Glyph? = nil, color: Color? = nil) -> some View {
-        HStack(spacing: 4) {
-            if let symbol { GlyphIcon(symbol, .small) }
-            Text(text).font(Theme.font(.caption)).lineLimit(1)
-        }
-        .foregroundStyle(color ?? theme.muted).padding(.horizontal, 6).frame(height: Theme.scaled(19))
-        .overlay { RoundedRectangle(cornerRadius: Theme.Radius.small).strokeBorder(theme.line) }
-    }
-
     private var list: some View {
         GeometryReader { geometry in
-            let wide = geometry.size.width >= 760
+            let columns = TaskTableColumn.fitting(geometry.size.width - 2 * Theme.Size.gutter, inProject: state.taskProject != nil)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
                     ForEach(store.statuses) { workflow in
                         let tasks = visible.filter { store.status(for: $0).id == workflow.id }
                         if !tasks.isEmpty {
                             SwiftUI.Section {
-                                // Keep row identities scoped to their status group so
-                                // moving a UUID refreshes its captured completion state.
-                                LazyVStack(alignment: .leading, spacing: 0) {
-                                    ForEach(tasks) { task in listRow(task, wide: wide) }
-                                }.padding(.bottom, 10)
+                                if !collapsedStatuses.contains(workflow.id) { listGroup(tasks, columns: columns) }
+                                Color.clear.frame(height: 14)
                             } header: { listHeader(workflow, count: tasks.count) }
                         }
                     }
                     if visible.isEmpty { emptyList }
-                }.padding(.horizontal, 11).padding(.bottom, 16)
+                }.padding(.horizontal, Theme.Size.gutter).padding(.vertical, 16)
             }
         }
+    }
+
+    private func listGroup(_ tasks: [TaskItem], columns: [TaskTableColumn]) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.control)
+        // Keep row identities scoped to their status group so moving a UUID
+        // refreshes its captured completion state.
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            TableHeader(columns: columns)
+            ForEach(tasks) { task in listRow(task, columns: columns, last: task.id == tasks.last?.id) }
+        }
+        .background(theme.card, in: shape).clipShape(shape).overlay { shape.strokeBorder(theme.line).allowsHitTesting(false) }
+        .padding(.top, 8).transition(.opacity)
     }
 
     private func listHeader(_ workflow: TaskBoardStatus, count: Int) -> some View {
-        HStack(spacing: 8) {
-            statusIcon(workflow)
-            Text(workflow.label).font(Theme.font(.body, .semibold)).foregroundStyle(theme.text)
-            Text("\(count)").font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted)
-            Spacer()
-            Button { create(in: workflow) } label: {
-                GlyphIcon(.plus).foregroundStyle(theme.muted)
+        let open = !collapsedStatuses.contains(workflow.id)
+        return StatusHeading(status: workflow, count: count, tint: state.appearance.laneTint) {
+            Button { Motion.perform { collapsedStatuses.formSymmetricDifference([workflow.id]) } } label: {
+                GlyphIcon(.chevronDown).foregroundStyle(theme.muted).rotationEffect(.degrees(open ? 0 : -90))
                     .iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small)
-            }.buttonStyle(.flat).help("Add task to \(workflow.label)").accessibilityLabel("Add task to \(workflow.label)")
-        }
-        .padding(.leading, 10).padding(.trailing, 6).frame(height: Theme.Size.row)
-        // Opaque beneath the tint, because rows scroll under a pinned header.
-        .background(theme.track, in: RoundedRectangle(cornerRadius: Theme.Radius.control)).background(theme.page)
-        .accessibilityElement(children: .contain)
+            }.buttonStyle(.flat).padding(.leading, -7).padding(.trailing, -5)
+                .help(open ? "Collapse" : "Expand").accessibilityLabel("\(open ? "Collapse" : "Expand") \(workflow.label)")
+        } actions: { addButton(workflow) }
     }
 
-    private func listRow(_ task: TaskItem, wide: Bool) -> some View {
-        let children = store.tasks.filter { $0.parentID == task.id }
-        let blocked = store.tasks.contains { (task.blockedBy ?? []).contains($0.id) && !$0.done }
-        return Button { state.openTask(task) } label: {
-            HStack(spacing: 10) {
-                PriorityMark(priority: task.taskPriority)
-                TypeMark(type: task.taskType)
-                Text(task.ticketID).font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted).lineLimit(1)
-                    .frame(minWidth: Theme.scaled(50), alignment: .leading).fixedSize()
-                statusIcon(store.status(for: task))
-                TaskTitle(task: task, theme: theme, font: Theme.font(.body, .medium), lineLimit: 1,
-                          animateCompletion: completingTaskIDs.contains(task.id)).layoutPriority(1)
-                if blocked { chip("Blocked", symbol: .ban, color: theme.attention).fixedSize() }
-                if !children.isEmpty { chip("\(children.filter(\.done).count) of \(children.count)", symbol: .listChecks).fixedSize() }
-                Spacer(minLength: 8)
-                if wide {
-                    ForEach((task.labels ?? []).prefix(2), id: \.self) { chip($0) }
-                    if store.lanes.count > 1 && selectedList == nil {
-                        Text(task.lane.label).font(Theme.font(.label)).foregroundStyle(theme.muted).lineLimit(1)
-                    }
-                    if let project = task.project, !project.isEmpty, state.taskProject == nil {
-                        ProjectLabel(name: project, store: store).frame(width: Theme.scaled(112), alignment: .leading)
-                    }
-                } else if let project = task.project, !project.isEmpty, state.taskProject == nil {
-                    ProjectMark(name: project, store: store).help(project)
-                        .accessibilityElement(children: .ignore).accessibilityLabel("Project \(project)")
-                }
-                Group { if let name = task.assignee, !name.isEmpty { AssigneeMark(name: name) } else { Color.clear } }
-                    .frame(width: 20, height: 20)
-                Group { if task.dueDate != nil { DueLabel(task: task) } else { Color.clear } }
-                    .frame(width: Theme.scaled(48), height: Theme.scaled(16), alignment: .trailing)
-            }
-            .padding(.horizontal, 10).frame(height: Theme.Size.listRow).hoverHighlight(theme, cornerRadius: Theme.Radius.control)
-            .overlay(alignment: .bottom) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
+    private func listRow(_ task: TaskItem, columns: [TaskTableColumn], last: Bool) -> some View {
+        Button { state.openTask(task) } label: {
+            TaskTableRow(task: task, columns: columns, store: store, showsProject: state.taskProject == nil,
+                         animateCompletion: completingTaskIDs.contains(task.id))
+                .overlay(alignment: .bottom) { if !last { Rectangle().fill(theme.lineSoft).frame(height: 1) } }
         }.buttonStyle(.flat)
-            .tracksTaskFrame(task.id, in: state)
             .overlay {
                 TaskCardDragSource(taskID: task.id, onOpen: { state.openTask(task) }, onDragChanged: { draggedTaskID = $0 })
                     .accessibilityHidden(true)
@@ -438,9 +279,10 @@ struct TasksView: View {
         }.frame(maxWidth: .infinity).padding(.top, 120)
     }
 
-    @ViewBuilder private func taskActions(_ task: TaskItem) -> some View {
+    /// A board passes the card's cell, as a grouped status spans several rows.
+    @ViewBuilder private func taskActions(_ task: TaskItem, cell: [TaskItem]? = nil) -> some View {
         Button("Open task…") { state.openTask(task) }
-        let peers = visible.filter { store.status(for: $0).id == store.status(for: task).id }
+        let peers = cell ?? visible.filter { store.status(for: $0).id == store.status(for: task).id }
         if let index = peers.firstIndex(where: { $0.id == task.id }) {
             Button("Move up") { place(task.id, beside: peers[index - 1], after: false) }.disabled(index == 0)
             Button("Move down") { place(task.id, beside: peers[index + 1], after: true) }.disabled(index == peers.count - 1)
@@ -457,8 +299,9 @@ struct TasksView: View {
             }
         }
         Menu("Set type") {
-            ForEach(TaskType.allCases) { type in
-                Button(type.label) { var updated = task; updated.type = type; store.update(updated) }.disabled(task.taskType == type)
+            ForEach(TaskKind.choices(subItems: task.kind.isSubItem)) { kind in
+                Button(kind.label) { var updated = task; updated.setType(kind.type); store.update(updated) }
+                    .disabled(task.kind == kind || (kind != .story && store.tasks.contains { $0.parentID == task.id }))
             }
         }
         Button("Copy ticket ID") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(task.ticketID, forType: .string) }
@@ -469,13 +312,12 @@ struct TasksView: View {
         Button("Delete task", role: .destructive) { delete(task) }
     }
 
-    private func statusIcon(_ workflow: TaskBoardStatus) -> some View { StatusMark(status: workflow) }
     private func place(_ id: UUID, beside task: TaskItem, after: Bool) {
         if store.placeTask(taskId: id, statusID: store.status(for: task).id, relativeTo: task.id,
                            after: after) { sort = .manual }
     }
     private func create(in workflow: TaskBoardStatus) {
-        state.createTask(in: store, status: workflow, lane: selectedList, priority: selectedPriority, type: selectedType)
+        createTask(status: workflow)
     }
     private func delete(_ task: TaskItem) { state.deleteTask(task, in: store) }
 

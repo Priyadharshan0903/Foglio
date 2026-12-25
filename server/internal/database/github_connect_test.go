@@ -34,8 +34,10 @@ type fakeGitHub struct {
 	key       *rsa.PrivateKey
 	challenge string
 	repos     []int
-	notAdmin  int
-	hidden    int
+	personal  bool
+	person    int
+	role      string
+	state     string
 	pulls     []object
 	reviews   map[string][]object
 	suspended bool
@@ -50,7 +52,7 @@ func newFakeGitHub(t *testing.T) *fakeGitHub {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fakeGitHub{key: key, repos: []int{7, 8}}
+	f := &fakeGitHub{key: key, repos: []int{7, 8}, person: 500, role: "admin", state: "active"}
 	f.Server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.Close)
 	return f
@@ -96,8 +98,7 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 		out := []object{}
 		for i := (page - 1) * 100; i < min(page*100, len(repos)); i++ {
-			out = append(out, object{"id": repos[i], "full_name": fmt.Sprintf("studio/repo%d", repos[i]), "private": repos[i] == 8,
-				"permissions": object{"admin": repos[i] != f.notAdmin}})
+			out = append(out, object{"id": repos[i], "full_name": fmt.Sprintf("studio/repo%d", repos[i]), "private": repos[i] == 8})
 		}
 		reply(object{"total_count": len(repos), "repositories": out})
 	}
@@ -116,7 +117,11 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 	case f.gone, strings.HasPrefix(path, "/app/") && !strings.HasPrefix(path, "/app/installations/70"):
 		w.WriteHeader(404)
 	case path == "/app/installations/70" && f.signedByApp(auth):
-		details := object{"account": object{"login": "studio", "type": "Organization"}}
+		account := object{"id": 500, "login": "studio", "type": "Organization"}
+		if f.personal {
+			account["type"] = "User"
+		}
+		details := object{"account": account}
 		if f.suspended {
 			details["suspended_at"] = "2026-01-01T10:00:00Z"
 		}
@@ -132,14 +137,14 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 			out = append(out, object{"id": id, "account": object{"login": fmt.Sprintf("account%d", id)}})
 		}
 		reply(object{"total_count": len(out), "installations": out})
-	case path == "/user/installations/70/repositories" && auth == "Bearer user-token":
-		var visible []int
-		for _, id := range f.repos {
-			if id != f.hidden {
-				visible = append(visible, id)
-			}
+	case path == "/user" && auth == "Bearer user-token":
+		reply(object{"id": f.person})
+	case path == "/user/memberships/orgs/studio" && auth == "Bearer user-token":
+		if f.role == "" {
+			w.WriteHeader(404)
+			return
 		}
-		list(visible)
+		reply(object{"state": f.state, "role": f.role})
 	case path == "/repos/studio/repo7/pulls" && auth == "Bearer installation-token" && r.URL.Query().Get("state") == "all":
 		reply(f.pulls)
 	case strings.HasSuffix(path, "/reviews") && auth == "Bearer installation-token":
@@ -292,8 +297,12 @@ func TestConnectGitHub(t *testing.T) {
 	try("wrong code", 70, "bad", 502, same, same)
 	try("someone else's installation", 71, "good", 400, same, same)
 	try("wrong proof", 70, "good", 502, func(f *fakeGitHub) { f.challenge = "other" }, same)
-	try("not an admin", 70, "good", 403, func(f *fakeGitHub) { f.notAdmin = 8 }, func(f *fakeGitHub) { f.notAdmin = 0 })
-	try("a repository this person cannot see", 70, "good", 403, func(f *fakeGitHub) { f.hidden = 8 }, func(f *fakeGitHub) { f.hidden = 0 })
+	// Repositories shared later skip any check, so someone who does not own the account cannot connect it.
+	owner := func(f *fakeGitHub) { f.role, f.state, f.personal, f.person = "admin", "active", false, 500 }
+	try("a member of the GitHub organization", 70, "good", 403, func(f *fakeGitHub) { f.role = "member" }, owner)
+	try("someone outside the GitHub organization", 70, "good", 403, func(f *fakeGitHub) { f.role = "" }, owner)
+	try("an owner who has not accepted yet", 70, "good", 403, func(f *fakeGitHub) { f.state = "pending" }, owner)
+	try("someone else's personal account", 70, "good", 403, func(f *fakeGitHub) { f.personal, f.person = true, 501 }, owner)
 	try("nothing shared", 70, "good", 400, func(f *fakeGitHub) { f.repos = nil }, func(f *fakeGitHub) { f.repos = []int{7, 8} })
 	try("suspended", 70, "good", 400, func(f *fakeGitHub) { f.suspended = true }, func(f *fakeGitHub) { f.suspended = false })
 	try("GitHub down", 70, "good", 502, func(f *fakeGitHub) { f.down = true }, func(f *fakeGitHub) { f.down = false })
@@ -529,11 +538,23 @@ func TestManyRepositories(t *testing.T) {
 	if n := len(strings.Fields(g.shared(t, "a"))); n != 250 {
 		t.Fatalf("%d repositories, want 250", n)
 	}
-	g.github.set(func(f *fakeGitHub) {
-		for i := range 1000 {
-			f.repos = append(f.repos, i+1000)
-		}
-	})
+	share := func(n int) {
+		g.github.set(func(f *fakeGitHub) {
+			f.repos = nil
+			for i := range n {
+				f.repos = append(f.repos, i+1)
+			}
+		})
+	}
+	share(1000)
+	g.connect(t, "a", g.org)
+	if n := len(strings.Fields(g.shared(t, "a"))); n != 1000 {
+		t.Fatalf("%d repositories, want 1000", n)
+	}
+	share(1001)
+	if problem := g.send(t, "a", "POST", g.org+"/refresh", "", 400)["message"].(string); !strings.Contains(problem, "1,000") {
+		t.Fatalf("refreshing too many repositories says %q", problem)
+	}
 	state := g.begin(t, "a", g.org)
 	g.pick(state, 70)
 	if rec := g.browse("GET", "/v1/github/callback?code=good&state="+state, nil); rec.Code != 400 || !strings.Contains(rec.Body.String(), "1,000") {
@@ -553,6 +574,21 @@ func TestGitHubConnectionDrops(t *testing.T) {
 	drop(1)
 	if rec := g.browse("POST", "/v1/github/confirm", form); rec.Code != 200 {
 		t.Fatalf("one dropped connection gave %d: %s", rec.Code, rec.Body)
+	}
+	// Trying again cannot help once the app is gone.
+	form = g.approve(t, g.begin(t, "a", g.org))
+	g.github.set(func(f *fakeGitHub) { f.gone = true })
+	if rec := g.browse("POST", "/v1/github/confirm", form); rec.Code != 400 || confirmToken.MatchString(rec.Body.String()) || !strings.Contains(rec.Body.String(), "isn’t sharing") {
+		t.Fatalf("an app removed before Connect gave %d: %s", rec.Code, rec.Body)
+	}
+}
+
+func TestConnectPersonalAccount(t *testing.T) {
+	g := newGitHubTeam(t)
+	g.github.set(func(f *fakeGitHub) { f.personal, f.role = true, "" })
+	g.connect(t, "a", g.org)
+	if got := g.shared(t, "a"); got != "studio[studio/repo7 studio/repo8]" {
+		t.Fatalf("shared %q", got)
 	}
 }
 

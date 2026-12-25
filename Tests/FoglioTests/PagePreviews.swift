@@ -4,15 +4,20 @@ import SwiftUI
 
 /// Every page in a light and a dark palette, with isolated fictional data.
 /// Set FOGLIO_PAGE_PREVIEWS to an output folder, and optionally
-/// FOGLIO_PAGE_PREVIEW_ONLY to a page name. FOGLIO_SAMPLE_LIBRARY writes the
-/// same content to an empty folder, for trying the app with sample data.
+/// FOGLIO_PAGE_PREVIEW_ONLY to a page name. FOGLIO_SAMPLE_LIBRARY writes a
+/// library with sample data to a new folder, for trying the app. With
+/// FOGLIO_SAMPLE_UPDATE it also adds missing sample data to an existing one.
 @MainActor
 func renderPagePreviewsIfRequested() {
     let environment = ProcessInfo.processInfo.environment
-    if let sample = environment["FOGLIO_SAMPLE_LIBRARY"], !FileManager.default.fileExists(atPath: sample) {
-        let store = Store(root: URL(fileURLWithPath: sample)); store.load()
-        PageFixture.fill(store); store.flushPendingSaves()
-        try! PageFixture.meetings.write(toFile: sample + "/meetings.ics", atomically: true, encoding: .utf8)
+    if let sample = environment["FOGLIO_SAMPLE_LIBRARY"] {
+        let new = !FileManager.default.fileExists(atPath: sample)
+        if new || environment["FOGLIO_SAMPLE_UPDATE"] != nil {
+            let store = Store(root: URL(fileURLWithPath: sample)); store.load()
+            if new { PageFixture.fill(store) }
+            try! SampleLibrary.add(to: store); store.flushPendingSaves()
+            try! PageFixture.meetings.write(toFile: sample + "/meetings.ics", atomically: true, encoding: .utf8)
+        }
     }
     guard let path = environment["FOGLIO_PAGE_PREVIEWS"] else { return }
     let only = environment["FOGLIO_PAGE_PREVIEW_ONLY"]
@@ -37,7 +42,7 @@ func renderPagePreviewsIfRequested() {
         let window = ActiveWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.contentView = host
-        host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.35)); host.layoutSubtreeIfNeeded()
+        host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.7)); host.layoutSubtreeIfNeeded()
         if environment["FOGLIO_PAGE_PREVIEW_LIVE"] != nil, let image = liveImage(of: window) {
             try! NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!
                 .write(to: output.appendingPathComponent(name + ".png"))
@@ -83,9 +88,43 @@ func renderPagePreviewsIfRequested() {
     page("search-board", .tasks) { state.taskLayout = .board; state.searching = true }
     page("notes", .notes)
     page("board", .tasks) { state.taskLayout = .board }
+    let sampleStore = Store(root: root.appendingPathComponent("sample")); sampleStore.load()
+    try! SampleLibrary.add(to: sampleStore)
+    func samplePage(_ name: String, width: CGFloat = 1440, height: CGFloat = 860) {
+        for mode in [ThemeMode.dark, .light] {
+            state.section = .tasks; state.taskLayout = .board; state.themeMode = mode
+            render("\(name)-\(mode.rawValue)", width: width, height: height, MainWindowView(state: state, store: sampleStore, calendar: calendar))
+        }
+    }
+    samplePage("sample-board")
+    samplePage("sample-compact", width: 900, height: 700)
+    for grouping in [TaskGrouping.story, .assignee] {
+        state.taskGrouping = grouping
+        samplePage("sample-group-\(grouping.rawValue)")
+    }
+    state.taskGrouping = .none
+    var chosen = TaskFilter(); chosen.people = ["Jonah"]; chosen.kinds = [.bug, .subBug]
+    render("sample-filters", width: 1000, height: 150, VStack(spacing: 0) {
+        ForEach([ThemeMode.light, .dark]) { mode in
+            TaskFilterBar(state: state, tasks: sampleStore.tasks, filter: .constant(chosen), active: true, more: [], clear: {}) { _ in }
+                .frame(height: 74, alignment: .top).background(mode.theme.page).environment(\.theme, mode.theme)
+        }
+    })
     page("editor", .tasks) {
         if let task = store.tasks.first(where: { !($0.blockedBy ?? []).isEmpty }) { state.openTask(task) }
     }
+    if let item = store.tasks.first(where: { $0.kind == .subBug }) { state.showRelatedTask(item) }
+    page("sub-item", .tasks)
+    if let task = store.tasks.first(where: { !($0.blockedBy ?? []).isEmpty }) { state.showRelatedTask(task) }
+    state.taskPlacement = .drawer
+    page("drawer", .tasks)
+    // Tall enough for every section under the description.
+    for mode in [ThemeMode.dark, .light] {
+        state.themeMode = mode
+        render("sections-\(mode.rawValue)", height: 1240, MainWindowView(state: state, store: store, calendar: calendar))
+    }
+    state.taskPlacement = .dialog; state.closeTask()
+    page("new-task", .tasks) { state.createTask(in: store) }
     state.closeTask()
     render("style-settings", width: 1000, height: 1360, SettingsView(state: state, store: store).environment(\.theme, state.theme))
     render("style-settings-compact", width: 648, height: 900, SettingsView(state: state, store: store).environment(\.theme, state.theme))
@@ -251,11 +290,21 @@ enum PageFixture {
             let task = TaskItem(label: row.0, lane: list, createdAt: day(row.7), priority: row.2, project: row.3,
                                 assignee: row.4, labels: [row.5], dueDate: row.6.map(day), estimate: 2,
                                 parentID: row.3 == "Studio launch" ? launch.id : nil,
-                                type: row.0.hasPrefix("Fix") ? .bug : row.0.hasPrefix("Update") ? .story : nil)
+                                type: row.0.hasPrefix("Fix") || row.0.hasPrefix("Approve") ? .bug : row.0.hasPrefix("Update") ? .story : nil)
             store.addTask(task); store.setStatus(taskId: task.id, statusID: row.1)
         }
         var blocked = store.tasks.first { $0.id == launch.id }!
         blocked.blockedBy = [store.tasks.first { $0.label.hasPrefix("Approve") }!.id]
+        blocked.relatedTo = [store.tasks.first { $0.label.hasPrefix("Order") }!.id]
+        let files = FileManager.default.temporaryDirectory.appendingPathComponent("foglio-samples-\(UUID())", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: files) }
+        try! FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
+        let photo = NSImage(size: NSSize(width: 160, height: 160), flipped: false) { rect in
+            NSGradient(starting: .systemOrange, ending: .systemPink)!.draw(in: rect, angle: 60); return true
+        }
+        try! photo.tiffRepresentation!.write(to: files.appendingPathComponent("Spring cover.tiff"))
+        try! Data("Product,Price\nPrint,24\n".utf8).write(to: files.appendingPathComponent("Final prices.csv"))
+        blocked.attachments = try! store.copyAttachments(["Spring cover.tiff", "Final prices.csv"].map { files.appendingPathComponent($0) })
         store.update(blocked)
         let studio = store.addFolder(named: "Studio")!
         for (title, body, folder, pin) in [

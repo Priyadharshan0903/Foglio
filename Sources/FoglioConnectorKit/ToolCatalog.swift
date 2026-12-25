@@ -47,7 +47,7 @@ public enum ToolCatalog {
     private static let body = string("Markdown content, including headings, lists, checklists, code, and tables.", max: 262144)
     private static let start = string("ISO 8601 date-time with a timezone offset, for example 2026-10-10T09:00:00+05:30.")
     private static let status = string("Status ID from task_statuses. Built-in IDs remain backlog, todo, in_progress, done.")
-    private static let type: JSON = ["type": "string", "enum": ["story", "task", "bug"], "description": "Kind of work. New tasks default to task."]
+    private static let type: JSON = ["type": "string", "enum": ["story", "task", "bug"], "description": "Kind of work. New tasks default to task. With a parent, a task is a subtask and a bug is a sub-bug; results name this in kind."]
     private static let page: [String: JSON] = [
         "query": string("Case-insensitive text search."),
         "limit": ["type": "integer", "minimum": 1, "maximum": 200],
@@ -65,8 +65,10 @@ public enum ToolCatalog {
             "labels": ["type": "array", "items": ["type": "string", "maxLength": 80], "maxItems": 20, "description": "Replace labels; [] clears them."],
             "due_date": string("ISO 8601 date-time with timezone; empty string clears the due date."),
             "type": type,
-            "parent_id": string("Parent task UUID or ticket ID; empty string clears the parent."),
+            "parent_id": string("UUID or ticket ID of the story this task or bug belongs to. Only a story can have sub-items, and a story has no parent. Empty string clears the parent."),
             "blocked_by": ["type": "array", "items": ["type": "string", "maxLength": 80], "maxItems": 20, "description": "Replace blocking task UUIDs or ticket IDs. [] clears. Circular dependencies are rejected."],
+            "related_to": ["type": "array", "items": ["type": "string", "maxLength": 80], "maxItems": 20, "description": "Replace related task UUIDs or ticket IDs. [] clears. The link shows on both tasks. Two tasks can have only one link."],
+            "duplicate_of": ["type": "array", "items": ["type": "string", "maxLength": 80], "maxItems": 20, "description": "Replace the UUIDs or ticket IDs of the tasks this one duplicates. [] clears. Two tasks can have only one link."],
             "estimate": ["type": "integer", "minimum": 0, "maximum": 100, "description": "Effort points; 0 clears the estimate."]]
         let taskFields = taskText.merging(["list": id, "status": status]) { _, n in n }
         let eventFields = ["title": title, "start": start, "end": start, "calendar_id": id,

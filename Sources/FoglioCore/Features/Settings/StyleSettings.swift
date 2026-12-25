@@ -24,7 +24,7 @@ struct StyleSettings: View {
             }
             slider("Spacing", hint: "The height of rows and buttons, and the room inside cards.", $state.appearance.spacing, in: Appearance.spacings, step: 0.05, format: percent)
             slider("Lines", hint: "How strong borders and dividers are.", $state.appearance.lineStrength, in: Appearance.lineStrengths, step: 0.25, format: percent)
-            slider("Heading tint", hint: "The status color behind each heading of the board and list.", $state.appearance.laneTint, in: Appearance.laneTints, step: 0.01) {
+            slider("Status tint", hint: "The status color behind board lanes and list headings.", $state.appearance.laneTint, in: Appearance.laneTints, step: 0.01) {
                 $0 == 0 ? "None" : percent($0)
             }
         }

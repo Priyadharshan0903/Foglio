@@ -103,7 +103,7 @@ struct TodayView: View {
             }.buttonStyle(.flat).help("Mark as done").accessibilityLabel("Mark \(task.label) as done")
             Button { state.openTask(task) } label: {
                 HStack(spacing: 10) {
-                    TypeMark(type: task.taskType)
+                    TypeMark(kind: task.kind)
                     Text(task.ticketID).font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted)
                         .frame(minWidth: Theme.scaled(48), alignment: .leading).fixedSize()
                     Text(task.label).font(Theme.font(.body, .medium)).foregroundStyle(theme.text).lineLimit(1).layoutPriority(1)
@@ -117,7 +117,7 @@ struct TodayView: View {
                 }.frame(height: Theme.Size.listRow)
             }.buttonStyle(.flat).help("Open task")
         }
-        .padding(.trailing, 8).hoverHighlight(theme, cornerRadius: Theme.Radius.control).tracksTaskFrame(task.id, in: state)
+        .padding(.trailing, 8).hoverHighlight(theme, cornerRadius: Theme.Radius.control)
         .overlay(alignment: .bottom) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
     }
 
@@ -188,7 +188,7 @@ struct TodayView: View {
                                     .lineLimit(2).multilineTextAlignment(.leading)
                                 Spacer(minLength: 0)
                             }.padding(.vertical, 5).hoverHighlight(theme, cornerRadius: Theme.Radius.small)
-                        }.buttonStyle(.flat).tracksTaskFrame(task.id, in: state).help("Open \(task.ticketID)")
+                        }.buttonStyle(.flat).help("Open \(task.ticketID)")
                     }
                 }
             }
