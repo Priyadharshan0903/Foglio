@@ -192,6 +192,9 @@ func createTask(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, error) 
 	if err != nil {
 		return nil, invalidReference(err)
 	}
+	if err := q.LinkNewTask(ctx, db.LinkNewTaskParams{TeamID: w.team, TaskID: w.entity}); err != nil {
+		return nil, err
+	}
 	return w.finishTask(ctx, f)
 }
 

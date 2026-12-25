@@ -104,7 +104,7 @@ The browser signs in to GitHub first. If the app is already installed, the perso
 
 ### Link pull requests to tasks
 
-An owner or admin connects a shared repository to a team they belong to. A pull request is then linked to a task when its title, description or branch contains the ticket ID, such as `PLAT-42` or `feature/plat-42-search`. Linked pull requests are part of each task as `pullRequests`, and a change to one sends the task in the change feed again.
+An owner or admin connects a shared repository to a team they belong to. A pull request is then linked to a task when its title, description or branch contains the ticket ID, such as `PLAT-42` or `feature/plat-42-search`. This also works when the pull request came before the task. Linked pull requests are part of each task as `pullRequests`, and a change to one sends the task in the change feed again.
 
 | Method and path | Access | Result |
 | --- | --- | --- |

@@ -63,6 +63,18 @@ WHERE t.id = sqlc.arg(team_id) AND p.repository_id = sqlc.arg(repository_id)
 ON CONFLICT DO NOTHING
 RETURNING task_id;
 
+-- name: LinkNewTask :exec
+-- For pull requests that named the ticket before the task existed.
+INSERT INTO task_pull_requests (team_id, task_id, repository_id, number, source)
+SELECT k.team_id, k.id, p.repository_id, p.number, 'automatic'
+FROM tasks k
+JOIN teams t ON t.id = k.team_id
+JOIN team_repositories tr ON tr.team_id = t.id
+JOIN github_pull_requests p ON p.repository_id = tr.repository_id
+WHERE k.team_id = sqlc.arg(team_id) AND k.id = sqlc.arg(task_id)
+  AND t.ticket_key || '-' || k.ticket_number = ANY(p.ticket_refs)
+ON CONFLICT DO NOTHING;
+
 -- name: RemoveStaleLinks :many
 DELETE FROM task_pull_requests l USING tasks k, teams t, github_pull_requests p
 WHERE l.team_id = sqlc.arg(team_id) AND l.repository_id = sqlc.arg(repository_id) AND l.number = sqlc.arg(number)
