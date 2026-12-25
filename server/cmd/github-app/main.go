@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html/template"
 	"io"
 	"net"
 	"net/http"
@@ -18,15 +17,13 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/Priyadharshan0903/Foglio/server/internal/webpage"
 )
 
 const server = "http://127.0.0.1:8788"
 
-var form = template.Must(template.New("form").Parse(`<!doctype html>
-<html lang="en"><meta charset="utf-8"><title>Foglio GitHub App</title>
-<style>:root{color-scheme:light dark}body{font:17px/1.5 system-ui;max-width:30rem;margin:18vh auto;padding:0 1.5rem}button{font:inherit;padding:.6rem 1.2rem}</style>
-<h1>Set up GitHub for Foglio</h1><p>GitHub will show the app’s name. Choose <b>Create GitHub App</b> there. It can only read pull requests, repository details and organization members.</p>
-<form method="post" action="https://github.com/settings/apps/new?state={{.State}}"><input type="hidden" name="manifest" value="{{.Manifest}}"><button>Continue to GitHub</button></form></html>`))
+const registerURL = "https://github.com/settings/apps/new?state="
 
 type registration struct {
 	Slug          string `json:"slug"`
@@ -67,7 +64,9 @@ func run(path string) error {
 	result := make(chan error, 1)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		form.Execute(w, map[string]string{"State": state, "Manifest": string(manifest)})
+		webpage.Render(w, webpage.Page{Title: "Set up GitHub for Foglio", Text: "GitHub will show the app’s name. Choose Create GitHub App there.",
+			Facts: []string{"It can only read pull requests, repository details and organization members.", "The keys are saved in .env on this Mac."},
+			Form:  &webpage.Form{Action: registerURL + state, Name: "manifest", Value: string(manifest), Button: "Continue to GitHub"}})
 	})
 	mux.HandleFunc("GET /done", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("state") != state {
@@ -75,11 +74,11 @@ func run(path string) error {
 			return
 		}
 		err := finish(r.Context(), path, saved, r.URL.Query().Get("code"))
-		message := "Done. Close this page and run make dev-backend."
+		page := webpage.Page{Kind: webpage.Done, Title: "The GitHub App is ready", Text: "Close this page and run make dev-backend."}
 		if err != nil {
-			message = "Setup failed. See the terminal."
+			page = webpage.Page{Kind: webpage.Problem, Title: "Setup failed", Text: "See the terminal for the reason."}
 		}
-		fmt.Fprintln(w, message)
+		webpage.Render(w, page)
 		select {
 		case result <- err:
 		default:
