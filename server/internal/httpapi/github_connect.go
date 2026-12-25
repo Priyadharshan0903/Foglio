@@ -293,10 +293,10 @@ var githubPage = template.Must(template.New("page").Parse(`<!doctype html>
 <style>:root{color-scheme:light dark}body{font:17px/1.5 system-ui;max-width:30rem;margin:18vh auto;padding:0 1.5rem}
 h1{font-size:1.6rem;line-height:1.2}button{font:inherit;font-weight:600;padding:.6rem 1.2rem;border:0;border-radius:.6rem;background:#3f64a8;color:#fff}</style>
 <h1>{{.Title}}</h1><p>{{.Text}}</p>
-{{if .Token}}<form method="post" action="/v1/github/confirm"><input type="hidden" name="token" value="{{.Token}}"><button>Connect</button></form>
+{{if .Token}}<form method="post" action="/v1/github/confirm"><input type="hidden" name="token" value="{{.Token}}"><button>{{or .Button "Connect"}}</button></form>
 <p>If you didn’t start this in Foglio, close this page.</p>{{end}}</html>`))
 
-type browserPage struct{ Title, Text, Token string }
+type browserPage struct{ Title, Text, Token, Button string }
 
 func showPage(w http.ResponseWriter, status int, page browserPage) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -424,7 +424,13 @@ func (g *GitHub) confirm(w http.ResponseWriter, r *http.Request) error {
 	}
 	found, err := g.app.Installation(ctx, id)
 	if err != nil {
-		return g.unreachable(err)
+		var problem *apiError
+		if err = g.unreachable(err); errors.As(err, &problem) {
+			// The token is still unused, so nobody has to start over in Foglio.
+			showPage(w, problem.status, browserPage{Title: "GitHub isn’t connected yet", Text: problem.Message, Token: r.PostForm.Get("token"), Button: "Try again"})
+			return nil
+		}
+		return err
 	}
 	err = pgx.BeginFunc(ctx, g.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)

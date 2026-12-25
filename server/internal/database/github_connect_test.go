@@ -37,6 +37,7 @@ type fakeGitHub struct {
 	suspended bool
 	gone      bool
 	down      bool
+	dropped   int
 }
 
 func newFakeGitHub(t *testing.T) *fakeGitHub {
@@ -80,6 +81,10 @@ func (f *fakeGitHub) signedByApp(header string) bool {
 func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 	f.lock.Lock()
 	defer f.lock.Unlock()
+	if f.dropped > 0 {
+		f.dropped--
+		panic(http.ErrAbortHandler)
+	}
 	auth := r.Header.Get("Authorization")
 	reply := func(v any) { json.NewEncoder(w).Encode(v) }
 	list := func(repos []int) {
@@ -450,5 +455,20 @@ func TestManyRepositories(t *testing.T) {
 	g.pick(state, 70)
 	if rec := g.browse("GET", "/v1/github/callback?code=good&state="+state, nil); rec.Code != 400 || !strings.Contains(rec.Body.String(), "1,000") {
 		t.Fatalf("too many repositories returned %d: %s", rec.Code, rec.Body)
+	}
+}
+
+func TestGitHubConnectionDrops(t *testing.T) {
+	g := newGitHubTeam(t)
+	drop := func(n int) { g.github.set(func(f *fakeGitHub) { f.dropped = n }) }
+	form := g.approve(t, g.begin(t, "a", g.org))
+	drop(99)
+	rec := g.browse("POST", "/v1/github/confirm", form)
+	if match := confirmToken.FindStringSubmatch(rec.Body.String()); rec.Code != 502 || match == nil || match[1] != form.Get("token") || !strings.Contains(rec.Body.String(), "Try again</button>") {
+		t.Fatalf("an unreachable GitHub gave %d: %s", rec.Code, rec.Body)
+	}
+	drop(1)
+	if rec := g.browse("POST", "/v1/github/confirm", form); rec.Code != 200 {
+		t.Fatalf("one dropped connection gave %d: %s", rec.Code, rec.Body)
 	}
 }

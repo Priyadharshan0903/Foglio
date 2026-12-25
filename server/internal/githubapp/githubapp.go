@@ -223,29 +223,23 @@ func (c *Client) appToken(now time.Time) (string, error) {
 	return unsigned + "." + encode(signature), err
 }
 
-// Errors carry only the status, because a response or URL can hold a secret.
+// Errors carry only the status or network problem, because a response or URL can hold a secret.
+// A dropped request is sent once more, except the sign-in code, which GitHub accepts only once.
+// It is the only request with a body.
 func (c *Client) send(ctx context.Context, method, address, token string, body, out any) error {
-	var payload io.Reader
+	var payload []byte
 	if body != nil {
-		data, err := json.Marshal(body)
-		if err != nil {
+		var err error
+		if payload, err = json.Marshal(body); err != nil {
 			return err
 		}
-		payload = bytes.NewReader(data)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, address, payload)
+	resp, err := c.request(ctx, method, address, token, payload)
+	if err != nil && body == nil && ctx.Err() == nil {
+		resp, err = c.request(ctx, method, address, token, payload)
+	}
 	if err != nil {
-		return errors.New("invalid GitHub request")
-	}
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "Foglio")
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return errors.New("could not reach GitHub")
+		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNotFound {
@@ -258,4 +252,23 @@ func (c *Client) send(ctx context.Context, method, address, token string, body, 
 		return errors.New("GitHub returned an unexpected response")
 	}
 	return nil
+}
+
+func (c *Client) request(ctx context.Context, method, address, token string, payload []byte) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, address, bytes.NewReader(payload))
+	if err != nil {
+		return nil, errors.New("invalid GitHub request")
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "Foglio")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := c.http.Do(req)
+	var failed *url.Error
+	if errors.As(err, &failed) {
+		return nil, fmt.Errorf("could not reach GitHub: %w", failed.Err)
+	}
+	return resp, err
 }
