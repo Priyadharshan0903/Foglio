@@ -30,6 +30,7 @@ const (
 var (
 	// ErrNotFound means the installation is gone, or this person cannot see it.
 	ErrNotFound = errors.New("not found on GitHub")
+	ErrRefused  = errors.New("GitHub returned status 403")
 	ErrTooMany  = errors.New("too many repositories")
 )
 
@@ -180,7 +181,8 @@ func (c *Client) Installations(ctx context.Context, userToken string) ([]Install
 
 // OwnsAccount reports whether this person owns the account that has the app, which for an
 // organization means being one of its owners. An owner decides what the account shares
-// later, so a repository added afterwards needs no new check.
+// later, so a repository added afterwards needs no new check. GitHub refuses to answer when
+// the app cannot read members, or when this person has to pass single sign-on first.
 func (c *Client) OwnsAccount(ctx context.Context, userToken string, i Installation) (bool, error) {
 	if !i.Organization {
 		var person struct {
@@ -349,6 +351,9 @@ func (c *Client) send(ctx context.Context, method, address, token string, body, 
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNotFound {
 		return ErrNotFound
+	}
+	if resp.StatusCode == http.StatusForbidden {
+		return ErrRefused
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return fmt.Errorf("GitHub returned status %d", resp.StatusCode)
