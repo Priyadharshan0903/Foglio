@@ -33,6 +33,14 @@ func taskWorkspaceTests() {
         try! store.setProjectLogo("Atlas", from: nil)
         Check.expect(store.projectLogoURL("Atlas") == nil && files().isEmpty, "removing a logo removes its copy")
         Check.expect(FileManager.default.fileExists(atPath: picture.path), "the chosen file is never touched")
+        try! store.setProjectLogo("Atlas", from: picture)
+        let kept = store.projectLogoURL("Atlas"), workspace = root.appendingPathComponent("task-workspace.json")
+        try! FileManager.default.removeItem(at: workspace)
+        try! FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
+        var failure: Error?
+        do { try store.setProjectLogo("Atlas", from: picture) } catch { failure = error }
+        Check.expect(failure?.localizedDescription.hasPrefix("Could not save") == true, "a logo that could not be saved says so")
+        Check.expect(store.projectLogoURL("Atlas") == kept && files().count == 1, "and the old logo stays")
         Check.equal(["Website refresh", "Foglio", "q3-launch plan", "日本語", "—"].map { ProjectMark.initials($0) }, ["WR", "FO", "QL", "日本", "#"], "avatars use the project's initials")
     }
     Check.suite("Ticket IDs — migration, restart, deletion, and import") {

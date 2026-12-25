@@ -1,8 +1,13 @@
 import AppKit
 
 enum ProjectLogoError: LocalizedError {
-    case unreadable
-    var errorDescription: String? { "This file could not be read as an image." }
+    case unreadable, notSaved(String)
+    var errorDescription: String? {
+        switch self {
+        case .unreadable: "This file could not be read as an image."
+        case .notSaved(let reason): "Could not save: " + reason
+        }
+    }
 }
 
 /// A small square copy of the chosen picture is kept with the library's
@@ -19,14 +24,14 @@ extension Store {
         var path: String?
         if let source {
             guard let png = Self.logo(from: source) else { throw ProjectLogoError.unreadable }
-            path = "attachments/\(UUID().uuidString).png"
-            let file = root.appendingPathComponent(path!)
+            let name = "attachments/\(UUID().uuidString).png", file = root.appendingPathComponent(name)
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try png.write(to: file, options: .atomic)
+            path = name
         }
         guard saveProjectLogo(project, path: path) else {
             if let path { try? FileManager.default.removeItem(at: root.appendingPathComponent(path)) }
-            return
+            throw ProjectLogoError.notSaved(persistenceError ?? "The library is not writable.")
         }
         if let previous { try? FileManager.default.removeItem(at: previous) }
     }
