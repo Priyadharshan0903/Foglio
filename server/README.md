@@ -42,7 +42,7 @@ Add versioned SQL files with Goose Up and Down sections in `internal/database/mi
 
 ## Membership model
 
-A user is identified by the pair of issuer and subject. Email can change. Roles belong to organization memberships. Teams have distinct ticket keys within each organization, and a team member must also belong to that team's organization. Removing an organization membership removes the associated team grants. Rejoining requires explicit team membership again.
+A user is identified by the pair of issuer and subject. Email can change. Roles belong to organization memberships. Teams have distinct ticket keys within each organization. A team created without one gets a free key from its name, such as `PLAT` or `PLAT2`. Keys are the prefix of ticket IDs, and a team member must also belong to that team's organization. Removing an organization membership removes the associated team grants. Rejoining requires explicit team membership again.
 
 The local Compose override enables `FOGLIO_LOCAL_DEV=1` on the API. This is a loopback-only development mode. Never enable it on a public or shared deployment. The client generates a random 32-byte credential and sends it as a hex bearer token. The server maps its SHA-256 digest to a device user and checks membership for each operation. A new device is registered on its first successful write. BizAuth sign-in is pending.
 
