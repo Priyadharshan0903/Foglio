@@ -206,7 +206,8 @@ struct Note: Identifiable, Equatable, Codable {
             (#"(\*\*|__)(.*?)\1"#, "$2"),
             (#"(?<![\w*])([*_])(.+?)\1(?![\w*])"#, "$2"),
             (#"~~(.*?)~~"#, "$1"),
-            (#"<u>(.*?)</u>"#, "$1"),
+            (#"<(u|mark)>(.*?)</\1>"#, "$2"),
+            (#"(?<![\w=])==(?=\S)(.+?)(?<=\S)==(?!=)"#, "$1"),
             (#"\x60([^\x60]+)\x60"#, "$1"),
             (#"^> "#, ""),
         ] { result = result.replacingOccurrences(of: pattern, with: replacement, options: .regularExpression) }

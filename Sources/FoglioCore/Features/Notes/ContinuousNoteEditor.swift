@@ -306,8 +306,9 @@ final class NoteTextView: NSTextView {
             if let marker = NoteDocument.prefixMatch("^(• |[☐☑][ \\t]|[0-9]{1,9}[.)] )", in: content.string) {
                 content.deleteCharacters(in: NSRange(location: 0, length: marker.utf16.count))
             }
-            let attrs = NoteDocument.attributes(for: style, color: ink)
-            for key in [NSAttributedString.Key.notePrefix, .noteInlineSource, .noteInlineCanonical,
+            let level = !style.isList || content.length == 0 ? 0 : content.attribute(.noteLevel, at: 0, effectiveRange: nil) as? Int ?? 0
+            let attrs = NoteDocument.attributes(for: style, color: ink, level: level)
+            for key in [NSAttributedString.Key.notePrefix, .noteLevel, .noteIndent, .noteInlineSource, .noteInlineCanonical,
                         .noteCodeID, .noteCodeFence, .noteCodeClose, .noteCodeBodyLines] {
                 content.removeAttribute(key, range: NSRange(location: 0, length: content.length))
             }
@@ -329,7 +330,7 @@ final class NoteTextView: NSTextView {
         let end = range.location + replacement.length
         setSelectedRange(multiline ? NSRange(location: range.location, length: max(0, replacement.length - (replacement.string.hasSuffix("\n") ? 1 : 0)))
                          : NSRange(location: max(range.location, min(end - tail, string.utf16.count)), length: 0))
-        typingAttributes = NoteDocument.attributes(for: style, color: ink)
+        typingAttributes = NoteDocument.attributes(for: style, color: ink, level: style.isList ? line(at: selectedRange().location).level : 0)
     }
 
     override func insertNewline(_ sender: Any?) {
@@ -349,6 +350,10 @@ final class NoteTextView: NSTextView {
             return
         }
         let marker = NoteDocument.prefixMatch("^(• |[☐☑][ \\t]|[0-9]{1,9}[.)] )", in: line)
+        if style.isList, line == marker, self.line(at: range.location).level > 0 {
+            nestSelection(by: -1)
+            return
+        }
         if style != .codeBlock, let marker, line == marker {
             replace(range, with: NSAttributedString(string: range.upperBound < ns.length ? "\n" : "",
                 attributes: NoteDocument.attributes(for: .body, color: ink)))
@@ -371,7 +376,8 @@ final class NoteTextView: NSTextView {
             prefix = "\(number + 1)\(separator) "
         default: prefix = ""
         }
-        var attrs = NoteDocument.attributes(for: nextStyle, color: ink)
+        var attrs = NoteDocument.attributes(for: nextStyle, color: ink, level: nextStyle.isList ? self.line(at: range.location).level : 0)
+        if nextStyle.isList, range.location < ns.length, let indent = textStorage?.attribute(.noteIndent, at: range.location, effectiveRange: nil) { attrs[.noteIndent] = indent }
         if nextStyle == .codeBlock, let storage = textStorage, range.location < storage.length {
             let previous = storage.attributes(at: range.location, effectiveRange: nil)
             for key in [NSAttributedString.Key.noteCodeID, .noteCodeFence, .noteCodeClose, .noteCodeBodyLines] { attrs[key] = previous[key] }
@@ -389,6 +395,7 @@ final class NoteTextView: NSTextView {
         if selection.length == 0, [.bullet, .numbered, .checklist].contains(currentStyle),
            let marker = NoteDocument.prefixMatch("^(• |[☐☑][ \\t]|[0-9]{1,9}[.)] )", in: line),
            selection.location == range.location + marker.utf16.count {
+            if self.line(at: range.location).level > 0 { nestSelection(by: -1); return }
             applyStyle(.body)
             setSelectedRange(NSRange(location: range.location, length: 0))
             return
@@ -404,10 +411,11 @@ final class NoteTextView: NSTextView {
 
     /// Structural edits keep a numbered run in sequence, retaining the first
     /// number and each line's delimiter. Opening a note never renumbers it.
-    private func renumberLists() {
+    func renumberLists() {
         guard let storage = textStorage else { return }
         var offset = 0
-        var next: Int?
+        // The number that comes next, for each level of the list.
+        var next: [Int?] = []
         let typing = typingAttributes
         while offset < storage.length {
             let ns = storage.string as NSString
@@ -417,11 +425,14 @@ final class NoteTextView: NSTextView {
             guard style == NoteStyle.numbered.rawValue,
                   let marker = NoteDocument.prefixMatch("^[0-9]{1,9}[.)] ", in: line),
                   let number = Int(marker.prefix(while: { $0.isNumber })) else {
-                next = nil
+                let isList = style.flatMap(NoteStyle.init)?.isList == true
+                next = isList ? Array(next.prefix(storage.attribute(.noteLevel, at: offset, effectiveRange: nil) as? Int ?? 0)) : []
                 offset = lineRange.upperBound
                 continue
             }
-            let expected = next ?? number
+            let level = storage.attribute(.noteLevel, at: offset, effectiveRange: nil) as? Int ?? 0
+            next = Array(next.prefix(level + 1)) + Array(repeating: nil, count: max(0, level + 1 - next.count))
+            let expected = next[level] ?? number
             let separator = marker.drop(while: { $0.isNumber }).first == ")" ? ")" : "."
             let updated = "\(expected)\(separator) "
             let delta = updated.utf16.count - marker.utf16.count
@@ -434,7 +445,7 @@ final class NoteTextView: NSTextView {
                     ? selection.location + delta : selection.location
                 setSelectedRange(NSRange(location: max(0, min(location, storage.length)), length: 0))
             }
-            next = expected + 1
+            next[level] = expected + 1
             offset = lineRange.upperBound + delta
         }
         typingAttributes = typing

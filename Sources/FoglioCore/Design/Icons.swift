@@ -46,6 +46,7 @@ enum Lucide: String, CaseIterable {
     case gantt = "chart-gantt"
     case hardDrive = "hard-drive"
     case heading
+    case highlighter
     case italic
     case keyboard
     case layers
@@ -53,6 +54,8 @@ enum Lucide: String, CaseIterable {
     case list
     case listChecks = "list-checks"
     case listFilter = "list-filter"
+    case listIndentDecrease = "list-indent-decrease"
+    case listIndentIncrease = "list-indent-increase"
     case listOrdered = "list-ordered"
     case listTodo = "list-todo"
     case lock
@@ -66,6 +69,7 @@ enum Lucide: String, CaseIterable {
     case plus
     case quote = "text-quote"
     case redo = "redo-2"
+    case removeFormatting = "remove-formatting"
     case rotateCw = "rotate-cw"
     case search
     case settings

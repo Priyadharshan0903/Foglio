@@ -30,7 +30,7 @@ extension NSAttributedString.Key {
 }
 
 enum NoteDocument {
-    static func attributes(for style: NoteStyle, color: NSColor) -> [NSAttributedString.Key: Any] {
+    static func attributes(for style: NoteStyle, color: NSColor, level: Int = 0) -> [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = 5
         let font: NSFont
@@ -56,8 +56,22 @@ enum NoteDocument {
             paragraph.lineSpacing = 6
             paragraph.defaultTabInterval = 32
         }
-        return [.font: font, .foregroundColor: color, .paragraphStyle: paragraph,
-                .noteStyle: style.rawValue]
+        var attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .paragraphStyle: paragraph,
+                                                    .noteStyle: style.rawValue]
+        if level > 0, style.isList {
+            let indent = CGFloat(level) * 24
+            paragraph.firstLineHeadIndent += indent
+            paragraph.headIndent += indent
+            paragraph.tabStops = paragraph.tabStops.map { NSTextTab(textAlignment: $0.alignment, location: $0.location + indent) }
+            attrs[.noteLevel] = level
+        }
+        return attrs
+    }
+
+    static func setLevel(_ level: Int, on text: NSMutableAttributedString, style: NoteStyle, color: NSColor) {
+        let all = NSRange(location: 0, length: text.length), attrs = attributes(for: style, color: color, level: level)
+        text.addAttribute(.paragraphStyle, value: attrs[.paragraphStyle]!, range: all)
+        if level > 0 { text.addAttribute(.noteLevel, value: level, range: all) } else { text.removeAttribute(.noteLevel, range: all) }
     }
 
     /// Preserve original prefixes (including numbering and checkbox case) so
@@ -66,8 +80,10 @@ enum NoteDocument {
         let lines = markdown.components(separatedBy: "\n")
         let result = NSMutableAttributedString(string: "")
         var index = 0
+        var nesting = ListNesting()
         while index < lines.count {
             let line = lines[index]
+            let level = nesting.level(of: line)
             let rich: NSAttributedString
             if line.hasPrefix("\u{0060}\u{0060}\u{0060}") || line.hasPrefix("~~~") {
                 let fence = line.prefix { $0 == line.first }
@@ -96,13 +112,28 @@ enum NoteDocument {
                     rich = decodeLines(tableLines.joined(separator: "\n"), color: color, baseURL: baseURL)
                 }
                 index = end
+            } else if let level, let first = line.first, first == " " || first == "\t" {
+                let indent = String(line.prefix { $0 == " " || $0 == "\t" })
+                let item = NSMutableAttributedString(attributedString: decodeLines(String(line.dropFirst(indent.count)), color: color, baseURL: baseURL))
+                let style = item.length > 0 ? item.attribute(.noteStyle, at: 0, effectiveRange: nil) as? String : nil
+                if let style = style.flatMap(NoteStyle.init), style.isList {
+                    setLevel(level, on: item, style: style, color: color)
+                    item.addAttribute(.noteIndent, value: indent, range: NSRange(location: 0, length: item.length))
+                    rich = item
+                } else { rich = decodeLines(line, color: color, baseURL: baseURL) }
+                index += 1
             } else {
                 rich = decodeLines(line, color: color, baseURL: baseURL)
                 index += 1
             }
             result.append(rich)
             if index < lines.count {
-                let attrs = rich.length > 0 ? rich.attributes(at: rich.length - 1, effectiveRange: nil) : attributes(for: .body, color: color)
+                var attrs = rich.length > 0 ? rich.attributes(at: rich.length - 1, effectiveRange: nil) : attributes(for: .body, color: color)
+                // A line break is never formatted, or a highlight would fill the rest of the line.
+                if InlineFormat.allCases.contains(where: { attrs[$0.key] != nil }) || attrs[.noteLink] != nil {
+                    for key in InlineFormat.allCases.map(\.key) + [.noteLink, .link] { attrs.removeValue(forKey: key) }
+                    attrs = InlineMarkdown.appearance(attrs)
+                }
                 result.append(NSAttributedString(string: "\n", attributes: attrs))
             }
         }
@@ -198,6 +229,8 @@ enum NoteDocument {
             let canonical = InlineMarkdown.encode(rich)
             let line = canonical == attrs[.noteInlineCanonical] as? String
                 ? (attrs[.noteInlineSource] as? String ?? canonical) : canonical
+            // Four spaces nest under both bullets and numbers.
+            let indent = attrs[.noteIndent] as? String ?? String(repeating: "    ", count: attrs[.noteLevel] as? Int ?? 0)
             switch style {
             case .title: return (prefix ?? "# ") + line
             case .heading: return (prefix ?? "## ") + line
@@ -220,7 +253,7 @@ enum NoteDocument {
                 }
                 return value
             case .bullet:
-                return line.hasPrefix("• ") ? (prefix ?? "- ") + line.dropFirst(2) : line
+                return line.hasPrefix("• ") ? indent + (prefix ?? "- ") + line.dropFirst(2) : line
             case .checklist:
                 guard prefixMatch("^[☐☑][ \\t]", in: line) != nil else { return line }
                 let checked = line.hasPrefix("☑")
@@ -230,7 +263,8 @@ enum NoteDocument {
                 } else {
                     marker = String((prefix ?? "- ").prefix(2)) + (checked ? "[x] " : "[ ] ")
                 }
-                return marker + line.dropFirst(2)
+                return indent + marker + line.dropFirst(2)
+            case .numbered: return prefixMatch("^[0-9]{1,9}[.)] ", in: line) != nil ? indent + line : line
             default: return line
             }
         }.joined(separator: "\n")

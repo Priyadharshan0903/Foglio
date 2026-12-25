@@ -2,7 +2,7 @@ import AppKit
 
 enum EditorCommand: String, CaseIterable {
     case body, heading1, heading2, heading3, heading4, bullet, numbered, checklist, quote
-    case codeBlock, divider, table, link, date, attachment, emoji, copyMarkdown
+    case codeBlock, divider, table, link, date, attachment, emoji, copyMarkdown, clearFormatting
     var label: String {
         switch self {
         case .body: "Body text"
@@ -22,6 +22,7 @@ enum EditorCommand: String, CaseIterable {
         case .attachment: "File or image"
         case .emoji: "Emoji"
         case .copyMarkdown: "Copy as Markdown"
+        case .clearFormatting: "Clear formatting"
         }
     }
 }
@@ -47,6 +48,7 @@ extension NoteTextView {
         case .underline: delimiter = "<u>"
         case .strike: delimiter = "~~"
         case .code: delimiter = "\u{0060}"
+        case .highlight: delimiter = "=="
         }
         if selection.length == 0 {
             var attrs = typingAttributes
@@ -63,6 +65,9 @@ extension NoteTextView {
             if value as? String == NoteStyle.codeBlock.rawValue || value as? String == NoteStyle.literal.rawValue { codeRanges.append(range) }
         }
         for range in codeRanges { replacement.removeAttribute(format.key, range: range) }
+        for (index, character) in replacement.string.utf16.enumerated() where character == 10 {
+            replacement.removeAttribute(format.key, range: NSRange(location: index, length: 1))
+        }
         restyle(replacement)
         replace(selection, with: replacement)
         setSelectedRange(selection)
@@ -73,7 +78,7 @@ extension NoteTextView {
         restyle(storage)
     }
 
-    private func restyle(_ text: NSMutableAttributedString) {
+    func restyle(_ text: NSMutableAttributedString) {
         var runs: [(NSRange, [NSAttributedString.Key: Any])] = []
         text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attrs, range, _ in
             runs.append((range, InlineMarkdown.appearance(attrs)))
@@ -125,6 +130,7 @@ extension NoteTextView {
             insertText(formatter.string(from: Date()), replacementRange: selectedRange())
         case .emoji: NSApp.orderFrontCharacterPalette(nil)
         case .attachment: chooseAttachments()
+        case .clearFormatting: clearFormatting()
         case .copyMarkdown:
             guard let storage = textStorage else { return }
             NSPasteboard.general.clearContents()
@@ -174,11 +180,26 @@ extension NoteTextView {
 
     func handleEditorKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        guard flags.contains(.command), !flags.contains(.option), !flags.contains(.control) else { return false }
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        if flags.isSuperset(of: [.command, .control]), !flags.contains(.option), !flags.contains(.shift) {
+            switch event.specialKey {
+            case .upArrow?: moveLines(up: true)
+            case .downArrow?: moveLines(up: false)
+            default: return false
+            }
+            return true
+        }
+        if flags.isSuperset(of: [.command, .option]), !flags.contains(.control), !flags.contains(.shift) {
+            let styles: [String: NoteStyle] = ["0": .body, "1": .title, "2": .heading, "3": .heading3, "4": .heading4]
+            guard let style = styles[key], ![.codeBlock, .literal].contains(currentStyle) else { return false }
+            applyStyle(style)
+            return true
+        }
+        guard flags.contains(.command), !flags.contains(.option), !flags.contains(.control) else { return false }
         if flags.contains(.shift) {
             switch key {
             case "s": toggleInline(.strike)
+            case "h": toggleInline(.highlight)
             case "7", "&": applyStyle(.checklist)
             case "8", "*": applyStyle(.bullet)
             case "9", "(": applyStyle(.numbered)
@@ -192,6 +213,7 @@ extension NoteTextView {
             case "i": toggleInline(.italic)
             case "u": toggleInline(.underline)
             case "e": toggleInline(.code)
+            case "\\": clearFormatting()
             case "k": if ![.codeBlock, .literal].contains(currentStyle) { onLinkRequest?() }
             case "\r": guard currentStyle == .checklist else { return false }; toggleChecklistAtCaret()
             default: return false
@@ -240,7 +262,7 @@ extension NoteTextView {
             pendingSlash = NSRange(location: range.location, length: 1)
             DispatchQueue.main.async { [weak self] in self?.showSlashMenu() }
         }
-        guard ["*", "_", "~", "\u{0060}", ")", ">"].contains(text), ![.literal, .codeBlock].contains(currentStyle),
+        guard ["*", "_", "~", "=", "\u{0060}", ")", ">"].contains(text), ![.literal, .codeBlock].contains(currentStyle),
               selection.location == range.upperBound || (selection.location == range.upperBound - 1 && ns.substring(with: NSRange(location: range.upperBound - 1, length: 1)) == "\n"),
               let storage = textStorage else { return }
         let length = ns.substring(with: range).trimmingCharacters(in: .newlines).utf16.count
