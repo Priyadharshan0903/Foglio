@@ -50,9 +50,7 @@ struct CalendarSetup: View {
     private var address: some View {
         HStack(spacing: 8) {
             TextField("Calendar address", text: $calendar.subscriptionURL, prompt: Text("https://calendar.google.com/calendar/ical/…/basic.ics").foregroundStyle(theme.muted))
-                .textFieldStyle(.plain).font(Theme.font(.label)).foregroundStyle(theme.text)
-                .padding(.horizontal, 10).frame(height: Theme.Size.control)
-                .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(theme.line) }
+                .font(Theme.font(.label)).inputField()
                 .onSubmit(reload)
             Button(calendar.isLoading ? "Loading…" : "Load", action: reload).buttonStyle(.primaryAction)
                 .disabled(calendar.isLoading || calendar.needsSetup)
