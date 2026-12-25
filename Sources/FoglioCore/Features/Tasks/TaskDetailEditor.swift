@@ -223,9 +223,7 @@ struct TaskDetailEditor: View {
                         propertyRows.padding(.horizontal, margin).padding(.bottom, 14)
                             .overlay(alignment: .bottom) { Rectangle().fill(theme.line).frame(height: 1) }
                     }
-                    RichTextEditor(id: task.id, markdown: $details, controller: controller, theme: theme, baseURL: store.root,
-                                   placeholder: "Add a description…", accessibilityName: "Task description", inset: margin)
-                        .frame(minHeight: Theme.scaled(260), maxHeight: .infinity)
+                    description.padding(.horizontal, margin).padding(.top, 4).padding(.bottom, 8)
                     subItems(wide: geometry.size.width >= Theme.scaled(660))
                     if !attachments.isEmpty {
                         section {
@@ -238,7 +236,7 @@ struct TaskDetailEditor: View {
                             LinkedItems(taskID: task.id, store: store, links: $links, adding: $linking, onOpen: { leave(for: $0) }, onError: { saveError = $0 })
                         }
                     }
-                }.frame(minHeight: geometry.size.height, alignment: .top)
+                }.frame(width: geometry.size.width, alignment: .leading).frame(minHeight: geometry.size.height, alignment: .top)
             }
             // Files dropped on the description itself are placed in its text.
             .dropDestination(for: URL.self) { files, _ in
@@ -249,6 +247,18 @@ struct TaskDetailEditor: View {
             } isTargeted: { dropping = $0 }
             .overlay { if dropping { Rectangle().strokeBorder(theme.accent, lineWidth: 2).allowsHitTesting(false) } }
         }
+    }
+
+    /// A raised box that grows with the text, so the page scrolls rather
+    /// than the description. Long text stays folded until Show more.
+    private var description: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+        return RichTextEditor(id: task.id, markdown: $details, controller: controller, theme: theme, baseURL: store.root,
+                              placeholder: "Add a description…", accessibilityName: "Task description", inset: 16,
+                              collapsedHeight: Theme.scaled(220), ground: theme.raised)
+            .background(theme.raised, in: shape)
+            .overlay { shape.strokeBorder(theme.line, lineWidth: 1).allowsHitTesting(false) }
+            .shadow(color: Appearance.current.shadows ? .black.opacity(theme.isDark ? 0.28 : 0.06) : .clear, radius: 6, y: 2)
     }
 
     private var properties: some View {
