@@ -49,8 +49,7 @@ struct TaskLinks: Equatable {
     /// This edit of `original`, made to links that may have changed since.
     func rebased(from original: TaskLinks, onto current: TaskLinks) -> TaskLinks {
         var result = current
-        let kept = ids.values.reduce(into: Set<UUID>()) { $0.formUnion($1) }
-        for id in original.ids.values.joined() where !kept.contains(id) { result.remove(id) }
+        for (kind, items) in original.ids { for id in items where !self[kind].contains(id) { result[kind].remove(id) } }
         for (kind, items) in ids { for id in items where !original[kind].contains(id) { result.set(kind, id) } }
         return result
     }
@@ -65,6 +64,9 @@ struct TaskLinks: Equatable {
         draft.relatedTo = sorted(self[.relatesTo])
         draft.duplicateOf = sorted(self[.duplicates])
 
+        let inverse = self[.blocks].union(self[.duplicatedBy])
+        guard !inverse.contains(draft.id) else { throw TaskRelationError.selfReference }
+        guard inverse.allSatisfy({ id in tasks.contains { $0.id == id } }) else { throw TaskRelationError.missingTask }
         var values = tasks.filter { $0.id != draft.id } + [draft], changed: [TaskItem] = []
         for index in values.indices where values[index].id != draft.id {
             var other = values[index]

@@ -49,7 +49,7 @@ struct LinkedItems: View {
             Text(kind.label).font(Theme.font(.label)).foregroundStyle(theme.muted)
             VStack(spacing: 0) {
                 ForEach(items) { item in
-                    row(item).overlay(alignment: .bottom) {
+                    row(item, in: kind).overlay(alignment: .bottom) {
                         if item.id != items.last?.id { Rectangle().fill(theme.lineSoft).frame(height: 1) }
                     }
                 }
@@ -57,7 +57,7 @@ struct LinkedItems: View {
         }.padding(.top, 4)
     }
 
-    private func row(_ item: TaskItem) -> some View {
+    private func row(_ item: TaskItem, in kind: TaskLinkKind) -> some View {
         HStack(spacing: 9) {
             Button { onOpen(item) } label: {
                 HStack(spacing: 9) {
@@ -71,7 +71,7 @@ struct LinkedItems: View {
             if item.taskPriority != .none { PriorityMark(priority: item.taskPriority) }
             if let name = item.assignee, !name.isEmpty { AssigneeMark(name: name) }
             StatusDropdown(item: item, store: store, onError: onError)
-            Button { Motion.perform { links.remove(item.id) } } label: {
+            Button { Motion.perform { links[kind].remove(item.id) } } label: {
                 GlyphIcon(.x, .small).foregroundStyle(theme.muted).iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small)
             }.buttonStyle(.flat).help("Remove the link").accessibilityLabel("Remove the link to \(item.ticketID)")
         }
