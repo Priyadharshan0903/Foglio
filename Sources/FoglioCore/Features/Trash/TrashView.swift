@@ -59,7 +59,7 @@ struct TrashView: View {
             Text("Their markdown files are removed from disk. This can't be undone.")
         }
         .confirmationDialog(
-            pendingDeletion.map { "Delete “\(title(of: $0))” now?" } ?? "",
+            pendingDeletion.map { "Delete “\($0.displayTitle)” now?" } ?? "",
             isPresented: Binding(
                 get: { pendingDeletion != nil },
                 set: { if !$0 { pendingDeletion = nil } }
@@ -130,7 +130,7 @@ struct TrashView: View {
     private func row(_ note: Note) -> some View {
         HStack(alignment: .top, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title(of: note))
+                Text(note.displayTitle)
                     .font(Theme.font(.body, .medium))
                     .foregroundStyle(theme.text)
                     .lineLimit(1)
@@ -212,10 +212,6 @@ struct TrashView: View {
         return Text(text)
             .font(Theme.code(.micro))
             .foregroundStyle(days <= 1 ? theme.clay : theme.muted)
-    }
-
-    private func title(of note: Note) -> String {
-        note.title.isEmpty ? "Untitled note" : note.title
     }
 
     private func dayLabel(_ date: Date) -> String {

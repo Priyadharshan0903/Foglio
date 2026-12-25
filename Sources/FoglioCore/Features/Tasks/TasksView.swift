@@ -273,15 +273,11 @@ struct TasksView: View {
 
     private var emptyList: some View {
         let filtered = hasFilters || status != .all
-        return VStack(spacing: 6) {
-            Text(filtered ? "No matching tasks" : "No tasks yet").font(Theme.font(.heading, .semibold)).foregroundStyle(theme.text)
-            Text(filtered ? "Change or clear the filters to see more." : "Add the first task to get started.")
-                .font(Theme.font(.body)).foregroundStyle(theme.muted)
-            Group {
-                if filtered { Button("Clear filters", action: clearFilters).buttonStyle(.secondaryAction) }
-                else { Button("New task") { state.createTask(in: store) }.buttonStyle(.primaryAction) }
-            }.padding(.top, 10)
-        }.frame(maxWidth: .infinity).padding(.top, 120)
+        return EmptyMessage(filtered ? "No matching tasks" : "No tasks yet",
+                            filtered ? "Change or clear the filters to see more." : "Add the first task to get started.") {
+            if filtered { Button("Clear filters", action: clearFilters).buttonStyle(.secondaryAction) }
+            else { Button("New task") { state.createTask(in: store) }.buttonStyle(.primaryAction) }
+        }.padding(.top, 120)
     }
 
     /// A board passes the card's cell, as a grouped status spans several rows.

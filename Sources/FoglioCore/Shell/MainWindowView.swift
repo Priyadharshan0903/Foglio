@@ -31,8 +31,7 @@ struct MainWindowView: View {
                                                 max: AppState.sidebarWidths.max)
         } detail: {
             VStack(spacing: 0) {
-                // These draw their own, with figures and views in it.
-                if ![.today, .tasks, .calendar].contains(state.section) { header }
+                if state.section == .settings || state.section == .notes && state.showingDeletedNotes { header }
                 #if FOGLIO_DEV
                 if let workspaces, let message = workspaces.message, state.section != .settings {
                     HStack {
@@ -118,7 +117,7 @@ struct MainWindowView: View {
     private var header: some View {
         PageHeader(state.section.label) {
             if state.section == .notes {
-                PageFilterField(state: state, placeholder: state.showingDeletedNotes ? "Filter deleted notes" : "Filter notes")
+                PageFilterField(state: state, placeholder: "Filter deleted notes")
             }
         }.overlay(alignment: .bottom) { PageLine() }
     }

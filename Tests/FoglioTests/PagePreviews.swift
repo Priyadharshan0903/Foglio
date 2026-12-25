@@ -87,6 +87,10 @@ func renderPagePreviewsIfRequested() {
     page("search", .today) { state.searching = true }
     page("search-board", .tasks) { state.taskLayout = .board; state.searching = true }
     page("notes", .notes)
+    page("notes-filter", .notes) { state.search = "nothing like this" }
+    page("notes-select", .notes) { state.search = ""; state.selectingNotes = true; state.noteSelection = Set(store.notes.prefix(2).map(\.id)) }
+    page("notes-deleted", .notes) { state.showingDeletedNotes = true }
+    state.section = .today; state.endNoteSelection()
     page("board", .tasks) { state.taskLayout = .board }
     let sampleStore = Store(root: root.appendingPathComponent("sample")); sampleStore.load()
     try! SampleLibrary.add(to: sampleStore)
@@ -355,5 +359,29 @@ enum PageFixture {
             ("Release checklist", "Freeze on Tuesday and publish on Wednesday.\n\n```swift\nlet pages = products.filter(\\.isReady)\npublish(pages)\n```", studio, nil),
             ("Launch plan", "Six product pages, one announcement and a mailing on the same day.\n\n## This week\n\n- [x] Agree the product list\n- [ ] Finish product pages\n    - [x] Copy\n    - [ ] Photography\n- [ ] Schedule the mailing\n\n## Order\n\n1. Product pages\n    1. Prices ==checked twice==\n    2. Stock levels\n2. Announcement\n    - Website\n    - Newsletter", studio, launch.label)
         ] { store.upsert(Note(title: title, body: body, folder: folder, pin: pin)) }
+        dateNotes(in: store, day: day)
+    }
+
+    /// Adds older and deleted notes. The store stamps every edit with the
+    /// present, so past dates arrive with an archive.
+    private static func dateNotes(in store: Store, day: (Int) -> Date) {
+        var archive = Exporter.archive(from: store)
+        let ages = ["Launch plan": 0, "Release checklist": 1, "Supplier call": 4, "Welcome to Foglio": 45]
+        for index in archive.notes.indices { if let age = ages[archive.notes[index].title] {
+            archive.notes[index].updatedAt = min(day(-age).addingTimeInterval(9.5 * 3600), Clock.now())
+        } }
+        let studio = Folder("Studio")
+        archive.notes += [
+            Note(title: "Photography brief", body: "Natural light, plain backgrounds, and one close view of each paper.", folder: studio, updatedAt: day(-6)),
+            Note(title: "Paper stock comparison", body: "The cotton sheet holds colour best. The recycled one ships sooner.", updatedAt: day(-16)),
+            Note(title: "Returns policy questions", body: "Who pays for the return label when an order arrives damaged?", folder: Folder("Operations"), updatedAt: day(-22))
+        ]
+        archive.folders = (archive.folders ?? []) + [Folder("Operations")]
+        archive.trash = [
+            Note(title: "Old mailing draft", body: "The first version of the spring announcement.", folder: studio, deletedAt: day(-1)),
+            Note(title: "Venue options", body: "Three rooms near the station, all free in March.", deletedAt: day(-6)),
+            Note(title: "Call with the framer", body: "Quoted per metre. Ask again in autumn.", folder: Folder("Operations"), deletedAt: day(-10))
+        ]
+        store.replaceAll(with: archive)
     }
 }

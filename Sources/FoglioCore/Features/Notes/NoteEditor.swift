@@ -34,7 +34,7 @@ struct NoteEditor: View {
         }
         .background(theme.surface)
         .onAppear {
-            if note.title.isEmpty && note.body.isEmpty { titleFocused = true }
+            if state.activeBlock != nil && note.title.isEmpty && note.body.isEmpty { titleFocused = true }
         }
         .onDisappear { store.flushPendingSaves() }
         .onChange(of: state.sourceMode) { _, _ in store.flushPendingSaves() }
@@ -130,7 +130,7 @@ struct NoteEditor: View {
         for block in checklist {
             guard case .todo(let text, false) = block, !text.isEmpty, !store.hasTask(labelled: text) else { continue }
             store.addTask(TaskItem(label: text, lane: store.defaultLane,
-                                  meta: "From \(note.title.isEmpty ? "Untitled note" : note.title)"))
+                                  meta: "From \(note.displayTitle)"))
         }
     }
 }

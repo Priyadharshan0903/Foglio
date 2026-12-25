@@ -126,7 +126,7 @@ func runSearchKeyboardTests() {
             }
             for (letter, code) in zip("proof", [35, 15, 31, 31, 3] as [UInt16]) { press(String(letter), code) }
             Check.equal((window.firstResponder as? NSTextView)?.string, "proof", "typing fills the field, opened from " + place)
-            press("\u{F701}", 125); press("\r", 36)
+            wait(); press("\u{F701}", 125); press("\r", 36)
             wait(2) { !state.searching && state.taskEdit != nil }
             Check.expect(!state.searching && state.taskEdit?.task.label == "Proof the menu", "the arrow and Return open the second result, from " + place)
             state.searching = false; state.closeTask()
