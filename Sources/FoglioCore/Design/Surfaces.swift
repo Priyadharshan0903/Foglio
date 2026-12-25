@@ -45,7 +45,7 @@ enum Mark: Int, CaseIterable {
     func soft(_ theme: Theme) -> Color { theme.isDark ? Color(hex: Shade.mix(Shade.hex(theme.surface), hex.tone, 0.28)) : Color(hex: hex.soft) }
     /// For images that look the same in every theme.
     var tile: (fill: NSColor, ink: NSColor, line: NSColor) {
-        (NSColor(Color(hex: Shade.mix(hex.soft, hex.tone, 0.45))), NSColor(Color(hex: Shade.mix(hex.ink, 0, 0.25))), NSColor(Color(hex: Shade.mix(hex.tone, hex.ink, 0.15))))
+        (NSColor(Color(hex: Shade.mix(hex.soft, hex.tone, 0.45))), NSColor(Color(hex: Shade.mix(hex.ink, 0, 0.25))), NSColor(Color(hex: Shade.mix(hex.tone, hex.ink, 0.4))))
     }
 
     /// A project keeps its colour between launches without storing anything.

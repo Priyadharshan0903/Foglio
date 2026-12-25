@@ -208,7 +208,7 @@ extension TaskKind {
         let mark = glyph?.image(.small), tile = self.mark.tile, outlined = isSubItem, ink = outlined ? tile.line : tile.ink
         let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
             let square = NSBezierPath(roundedRect: outlined ? rect.insetBy(dx: 0.75, dy: 0.75) : rect, xRadius: 3.5, yRadius: 3.5)
-            tile.fill.withAlphaComponent(outlined ? 0.25 : 1).setFill(); square.fill()
+            tile.fill.withAlphaComponent(outlined ? 0.14 : 1).setFill(); square.fill()
             if outlined { tile.line.setStroke(); square.lineWidth = 1.5; square.stroke() }
             guard let mark else {
                 ink.setFill()
