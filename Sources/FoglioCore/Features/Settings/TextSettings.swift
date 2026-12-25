@@ -80,7 +80,7 @@ struct SettingsSlider: View {
             Slider(value: steps, in: (range.lowerBound / step).rounded()...(range.upperBound / step).rounded()) { Text(title) }
                 .labelsHidden().tint(theme.accent).frame(width: 160).accessibilityValue(format(value))
             Text(format(value)).font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted)
-                .frame(width: Theme.scaled(48), alignment: .trailing)
+                .lineLimit(1).frame(minWidth: Theme.scaled(64), alignment: .trailing).fixedSize()
         }
     }
 }

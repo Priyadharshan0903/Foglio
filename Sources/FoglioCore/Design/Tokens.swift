@@ -98,7 +98,7 @@ extension Theme {
             accent: Color(hex: tones.fill),
             onAccent: Color(hex: tones.label),
             accentDeep: Color(hex: tones.ink),
-            accentSoft: Color(hex: tones.fill, alpha: isDark ? 0.22 : 0.12),
+            accentSoft: Color(hex: tones.fill, alpha: isDark ? 0.17 : 0.12),
             ok: Color(hex: ok),
             clay: Color(hex: clay),
             // The inverted card is the palette turned over: the ink becomes the
@@ -184,17 +184,17 @@ enum ThemeMode: String, CaseIterable, Identifiable {
     private func make(accent: AccentColor) -> Theme {
         switch self {
         case .light:
-            .make(isDark: false, desk: 0xECEEF2, bg: 0xF7F8FA, surface: 0xF7F8FA, raised: 0xFFFFFF, field: 0xF1F3F6, codeBg: 0xF1F3F6,
+            .make(isDark: false, desk: 0xE7EBF1, bg: 0xF3F5F8, surface: 0xF3F5F8, raised: 0xFFFFFF, field: 0xEBEEF2, codeBg: 0xEEF1F5,
                   text: 0x101114, muted: 0x5E6169, accent: accent, ok: 0x3A7358, clay: 0xA2481F)
         case .paper:
             .make(isDark: false, desk: 0xEFEADF, bg: 0xF6F2E9, surface: 0xF6F2E9, raised: 0xFFFDF8, field: 0xF1ECE1, codeBg: 0xEFE9DD,
                   text: 0x27231D, muted: 0x6B6254, accent: accent, ok: 0x376E54, clay: 0xA2481F)
         case .dark:
-            .make(isDark: true, desk: 0x0E1014, bg: 0x13151A, surface: 0x1A1D24, raised: 0x222630, field: 0x13151A, codeBg: 0x0E1014,
-                  text: 0xEAEBED, muted: 0x9297A0, accent: accent, ok: 0x7CC497, clay: 0xE0876A, invMuted: 0x5B6069)
+            .make(isDark: true, desk: 0x1A1C22, bg: 0x202229, surface: 0x26282F, raised: 0x2D3038, field: 0x1C1E24, codeBg: 0x1A1C22,
+                  text: 0xEAEBED, muted: 0x9CA1AA, accent: accent, ok: 0x7CC497, clay: 0xE0876A, invMuted: 0x5B6069)
         case .midnight:
-            .make(isDark: true, desk: 0x0A0E18, bg: 0x0F1422, surface: 0x171E2F, raised: 0x202940, field: 0x0F1422, codeBg: 0x0A0E18,
-                  text: 0xE4E9F2, muted: 0x8E99AE, accent: accent, ok: 0x7CC497, clay: 0xE0876A, invMuted: 0x565F70)
+            .make(isDark: true, desk: 0x141A29, bg: 0x1A2133, surface: 0x212A3E, raised: 0x283348, field: 0x161C2C, codeBg: 0x141A29,
+                  text: 0xE4E9F2, muted: 0x9AA4B8, accent: accent, ok: 0x7CC497, clay: 0xE0876A, invMuted: 0x565F70)
         }
     }
 

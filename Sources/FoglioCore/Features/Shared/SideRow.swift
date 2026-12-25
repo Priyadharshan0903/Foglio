@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// A choice in the pane beside a page. Its options take the place of the count
+/// A choice in the pane beside a page. The current one has a soft accent, a
+/// step quieter than the page selected in the sidebar. Its options take the place of the count
 /// while the pointer is over the row or they have keyboard focus.
 struct SideRow: View {
     let label: String
@@ -17,7 +18,7 @@ struct SideRow: View {
         let showsOptions = (hovering || optionsFocused) && !options.isEmpty
         Button(action: action) {
             HStack(spacing: 9) {
-                GlyphIcon(icon).foregroundStyle(active ? theme.text : theme.muted)
+                GlyphIcon(icon).foregroundStyle(active ? theme.accentDeep : theme.muted)
                 Text(label).font(Theme.font(.body, active ? .medium : .regular)).lineLimit(1)
                 Spacer(minLength: 4)
                 if count > 0 {
@@ -25,9 +26,9 @@ struct SideRow: View {
                         .contentTransition(.numericText()).motion(value: count).opacity(showsOptions ? 0 : 1)
                 }
             }
-            .foregroundStyle(active ? theme.text : theme.muted)
+            .foregroundStyle(active ? theme.accentDeep : theme.text)
             .padding(.horizontal, 9).frame(height: Theme.Size.row)
-            .background(active ? theme.selected : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
+            .background(active ? theme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
             .hoverHighlight(theme, cornerRadius: Theme.Radius.control, active: !active)
         }
         .buttonStyle(.flat)

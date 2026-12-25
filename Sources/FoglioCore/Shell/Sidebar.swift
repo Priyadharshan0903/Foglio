@@ -107,13 +107,14 @@ struct Sidebar: View {
                                     @ViewBuilder leading: () -> Leading) -> some View {
         Button(action: action) {
             HStack(spacing: 9) {
-                leading().foregroundStyle(active ? theme.text : theme.muted)
-                Text(label).font(Theme.font(.body, active ? .medium : .regular)).lineLimit(1)
+                leading().foregroundStyle(active ? theme.onAccent : theme.muted)
+                Text(label).font(Theme.font(.body, active ? .semibold : .regular)).lineLimit(1)
                 Spacer(minLength: 4)
-                if count > 0 { Text("\(count)").font(Theme.font(.caption)).monospacedDigit().foregroundStyle(theme.muted)
+                if count > 0 { Text("\(count)").font(Theme.font(.caption, active ? .semibold : .regular)).monospacedDigit()
+                    .foregroundStyle(active ? theme.onAccent.opacity(0.85) : theme.muted)
                     .contentTransition(.numericText()).motion(value: count) }
             }
-            .foregroundStyle(active ? theme.text : theme.muted)
+            .foregroundStyle(active ? theme.onAccent : theme.text)
             .padding(.horizontal, 9).frame(height: Theme.Size.row)
             .background {
                 if active { SidebarSelection(theme: theme).matchedGeometryEffect(id: "selection", in: selection) }
@@ -152,16 +153,11 @@ private struct SidebarSearch: View {
     }
 }
 
-/// The highlight that slides between rows. A sidebar color chosen in Settings
-/// can be dark in a light window, where glass would wash out the label.
+/// The highlight that slides between rows: the accent, so the current page is
+/// clear at a glance on any sidebar color.
 private struct SidebarSelection: View {
     let theme: Theme
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-        if theme.sidebar == nil {
-            Color.clear.glassControl(theme.isDark ? theme.selected : theme.raised, line: theme.lineSoft, film: .reading, in: shape)
-        } else {
-            shape.fill(theme.selected).overlay { shape.strokeBorder(theme.lineSoft) }
-        }
+        RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(theme.accent)
     }
 }

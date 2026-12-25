@@ -15,7 +15,7 @@ extension Theme {
     var selected: Color { text.opacity(isDark ? 0.10 : 0.08) }
     /// Behind a board lane. It is darker than the page in every theme, so the
     /// cards on it stand out. A lighter lane in a dark theme would hide them.
-    var lane: Color { isDark ? .black.opacity(0.45) : text.opacity(0.05) }
+    var lane: Color { isDark ? .black.opacity(0.24) : text.opacity(0.05) }
     /// Property columns and grouped headers.
     var track: Color { text.opacity(isDark ? 0.025 : 0.035) }
 }
