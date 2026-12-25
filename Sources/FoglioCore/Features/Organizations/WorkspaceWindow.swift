@@ -46,10 +46,12 @@ struct WorkspaceWelcome: View {
     var body: some View {
         VStack(spacing: 24) {
             if let form {
-                SettingsCard(form.title, hint: form.hint, theme: theme) {
-                    OrganizationForm(session: session, mode: form) {
-                        session.message = nil
-                        self.form = nil
+                SettingsCard(form.title, hint: form.hint) {
+                    SettingsBlock {
+                        OrganizationForm(session: session, mode: form) {
+                            session.message = nil
+                            self.form = nil
+                        }
                     }
                 }
             } else {
@@ -111,7 +113,7 @@ struct WorkspaceWelcome: View {
                 Spacer()
                 GlyphIcon(.chevronRight).foregroundStyle(theme.muted)
             }.padding(16).hoverHighlight(theme)
-        }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme)).disabled(session.busy)
+        }.buttonStyle(.flat).modifier(SettingsFocus()).disabled(session.busy)
     }
 }
 

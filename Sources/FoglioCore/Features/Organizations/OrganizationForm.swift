@@ -58,12 +58,12 @@ struct OrganizationForm: View {
             if let message = session.message { WorkspaceNotice(message: message) }
             HStack {
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-                    .buttonStyle(.flat).foregroundStyle(theme.muted).modifier(SettingsFocus(theme: theme))
+                    .buttonStyle(.flat).foregroundStyle(theme.muted).modifier(SettingsFocus())
                 Spacer()
                 if session.busy { ProgressView().controlSize(.small) }
                 Button(mode.title, action: submit)
                     .buttonStyle(OrganizationButton(theme: theme, primary: true))
-                    .modifier(SettingsFocus(theme: theme)).disabled(!valid)
+                    .modifier(SettingsFocus()).disabled(!valid)
                     .keyboardShortcut(.defaultAction)
             }.font(Theme.font(.body, .medium))
         }.disabled(session.busy).onAppear {

@@ -8,20 +8,22 @@ struct CalendarSetup: View {
     let theme: Theme
 
     var body: some View {
-        SettingsCard("Calendar source", hint: "Foglio reads your meetings without signing in to an account, so it also works where an admin blocks other apps.", theme: theme) {
-            SegmentedControl(title: "Calendar source", selection: $calendar.backend, options: CalendarBackend.allCases.map { ($0, $0.label) }, fills: true)
-            VStack(alignment: .leading, spacing: 12) {
-                note(calendar.backend.hint)
-                switch calendar.backend {
-                case .eventKit: access
-                case .subscription: address
-                case .file: file
+        SettingsCard("Calendar source", hint: "Foglio reads your meetings without signing in to an account, so it also works where an admin blocks other apps.") {
+            SettingsBlock {
+                SegmentedControl(title: "Calendar source", selection: $calendar.backend, options: CalendarBackend.allCases.map { ($0, $0.label) }, fills: true)
+                VStack(alignment: .leading, spacing: 12) {
+                    note(calendar.backend.hint)
+                    switch calendar.backend {
+                    case .eventKit: access
+                    case .subscription: address
+                    case .file: file
+                    }
                 }
-            }
-            if let status = calendar.status {
-                // What is still missing is a hint. Anything else is a problem.
-                Label(status, icon: calendar.needsSetup ? .circle : .triangleAlert).labelStyle(StatusLabel(quiet: calendar.needsSetup))
-                    .font(Theme.font(.label)).foregroundStyle(calendar.needsSetup ? theme.muted : theme.attention)
+                if let status = calendar.status {
+                    // What is still missing is a hint. Anything else is a problem.
+                    Label(status, icon: calendar.needsSetup ? .circle : .triangleAlert).labelStyle(StatusLabel(quiet: calendar.needsSetup))
+                        .font(Theme.font(.label)).foregroundStyle(calendar.needsSetup ? theme.muted : theme.attention)
+                }
             }
         }
         .frame(maxWidth: Theme.scaled(600)).environment(\.theme, theme)

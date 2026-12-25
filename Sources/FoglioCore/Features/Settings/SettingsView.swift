@@ -62,7 +62,7 @@ struct SettingsView: View {
         case .organizations:
             if let workspaces { OrganizationsPage(session: workspaces) }
         #endif
-        case .appearance: appearancePage
+        case .appearance: AppearanceSettings(state: state)
         case .text: TextSettings(state: state)
         case .workflow: workflowPage
         case .agents: agentsPage
@@ -71,93 +71,16 @@ struct SettingsView: View {
         }
     }
 
-    private var appearancePage: some View {
-        VStack(spacing: 20) {
-            SettingsCard("Theme", theme: theme) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12)], spacing: 12) {
-                    ForEach(ThemeMode.allCases) { themeSwatch($0) }
-                }.accessibilityElement(children: .contain).accessibilityLabel("Theme")
-            }
-            SettingsCard("Accent color", hint: "Used for main actions, links and the current date.", theme: theme) {
-                HStack(spacing: 10) {
-                    ForEach(AccentColor.allCases) { accentSwatch($0) }
-                    ColorPicker("Custom accent", selection: Binding { theme.accent } set: {
-                        if Shade.hex($0) != Shade.hex(theme.accent) { state.appearance.customAccent = Shade.hex($0) }
-                    },
-                                supportsOpacity: false).labelsHidden().help("Choose any color")
-                    Spacer(minLength: 12)
-                    Text(state.appearance.customAccent == nil ? state.accent.label : "Custom").font(Theme.font(.label)).foregroundStyle(theme.muted)
-                }.accessibilityElement(children: .contain).accessibilityLabel("Accent color")
-            }
-            StyleSettings(state: state)
-        }
-        .motion(Motion.fade, value: state.accent)
-    }
-
-    private func accentSwatch(_ accent: AccentColor) -> some View {
-        let selected = state.accent == accent && state.appearance.customAccent == nil
-        let palette = state.themeMode.theme(accent: accent)
-        return Button { state.accent = accent; state.appearance.customAccent = nil } label: {
-            Circle().fill(palette.accent).frame(width: 24, height: 24)
-                .overlay {
-                    if selected { GlyphIcon(.check, .small).foregroundStyle(palette.onAccent) }
-                }
-                .padding(4).overlay { Circle().strokeBorder(selected ? palette.accentDeep : .clear, lineWidth: 1.5) }
-                .contentShape(Circle())
-        }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme)).help(accent.label)
-            .accessibilityLabel(accent.label).accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func themeSwatch(_ mode: ThemeMode) -> some View {
-        let palette = state.theme(for: mode)
-        let selected = state.themeMode == mode
-        return Button { state.themeMode = mode } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 0) {
-                    VStack(spacing: 7) {
-                        Circle().fill(palette.accent).frame(width: 6, height: 6)
-                        RoundedRectangle(cornerRadius: 2).fill(palette.muted.opacity(0.5)).frame(width: 13, height: 3)
-                        RoundedRectangle(cornerRadius: 2).fill(palette.muted.opacity(0.3)).frame(width: 13, height: 3)
-                        Spacer(minLength: 0)
-                    }.padding(.vertical, 12).frame(width: 28).background(palette.field)
-                    VStack(alignment: .leading, spacing: 7) {
-                        bar(palette.text, width: 44)
-                        bar(palette.muted.opacity(0.7), width: 58)
-                        HStack(spacing: 5) {
-                            Circle().stroke(palette.accentDeep, lineWidth: 1).frame(width: 7, height: 7)
-                            bar(palette.muted, width: 35)
-                        }
-                        RoundedRectangle(cornerRadius: 3).fill(palette.accent).frame(width: 30, height: 8)
-                    }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                }.frame(height: 78).background(palette.surface).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
-                HStack {
-                    Text(mode.label).font(Theme.font(.caption, selected ? .semibold : .regular)).lineLimit(1)
-                    Spacer(minLength: 2)
-                    GlyphIcon(.circleCheck).foregroundStyle(theme.accentDeep)
-                        .opacity(selected ? 1 : 0)
-                }.foregroundStyle(theme.text)
-            }.padding(9).background(selected ? theme.accentSoft.opacity(0.6) : theme.field)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
-                .overlay { RoundedRectangle(cornerRadius: Theme.Radius.card).stroke(selected ? theme.accentDeep : theme.line, lineWidth: selected ? 1.5 : 1) }
-        }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme))
-            .accessibilityLabel(mode.label).accessibilityAddTraits(selected ? .isSelected : [])
-    }
-    private func bar(_ color: Color, width: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: 2).fill(color).frame(width: width, height: 3)
-    }
-
     private var workflowPage: some View {
-        VStack(spacing: 20) {
-            SettingsCard("Tasks", theme: theme) {
-                SettingsRow("Open tasks in", hint: "New tasks always open in a dialog.", theme: theme) {
+        VStack(spacing: 28) {
+            SettingsCard("Tasks") {
+                SettingsRow("Open tasks in", hint: "New tasks always open in a dialog.") {
                     ThemedDropdown(title: "Open tasks in", theme: theme, value: state.taskPlacement.label, outlined: true,
                                    options: TaskPlacement.allCases.map { place in
                         DropdownOption(place.label, selected: state.taskPlacement == place) { state.taskPlacement = place }
                     })
                 }
-                SettingsRow("Close on outside click", hint: "Close the task editor when clicking outside. Unsaved changes always ask for confirmation.", theme: theme) {
-                    Toggle("Close task on outside click", isOn: $state.closeTaskOnOutsideClick).labelsHidden().toggleStyle(SettingsSwitch(theme: theme))
-                }
+                SettingsToggle("Close on outside click", hint: "Clicking outside closes the task. Unsaved changes always ask first.", isOn: $state.closeTaskOnOutsideClick)
             }
         }
     }
@@ -171,28 +94,20 @@ struct SettingsView: View {
     }
 
     private var agentsPage: some View {
-        VStack(spacing: 20) {
-            SettingsCard("Access", hint: agentScope, theme: theme) {
-                HStack(spacing: 8) {
+        VStack(spacing: 28) {
+            SettingsCard("Access", hint: agentScope) {
+                SettingsBlock { HStack(spacing: 8) {
                     Circle().fill(state.agentConnectorEnabled ? theme.accent : theme.muted).frame(width: 7, height: 7)
                     Text(state.agentConnectorStatus).font(Theme.font(.label)).foregroundStyle(theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
-                }.padding(10).frame(maxWidth: .infinity, alignment: .leading).background(theme.field)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
-                SettingsRow("Allow connections", hint: "Let your agents read notes, tasks, and connected calendars.", theme: theme) {
-                    Toggle("Allow agents to connect", isOn: $state.agentConnectorEnabled).labelsHidden().toggleStyle(SettingsSwitch(theme: theme))
-                }
-                separator
-                SettingsRow("Allow changes", hint: "Let connected agents create and update workspace items.", theme: theme) {
-                    Toggle("Allow agents to make changes", isOn: $state.agentConnectorAllowEdits).labelsHidden()
-                        .toggleStyle(SettingsSwitch(theme: theme)).disabled(!state.agentConnectorEnabled)
-                }
+                } }
+                SettingsToggle("Allow connections", hint: "Let your agents read notes, tasks, and connected calendars.", isOn: $state.agentConnectorEnabled)
+                SettingsToggle("Allow changes", hint: "Let connected agents create and update workspace items.", isOn: $state.agentConnectorAllowEdits)
+                    .disabled(!state.agentConnectorEnabled)
             }
-            SettingsCard("Connect an agent", hint: "Copy a setup command or configuration into your agent's MCP settings.", theme: theme) {
+            SettingsCard("Connect an agent", hint: "Copy a setup command or configuration into your agent's MCP settings.") {
                 agentSetupRow("Codex", hint: "Run the command in Terminal.", button: "Copy Codex setup", value: AgentConnectorSetup.codexCommand)
-                separator
                 agentSetupRow("Claude Code", hint: "Run the command in Terminal.", button: "Copy Claude Code setup", value: AgentConnectorSetup.claudeCodeCommand)
-                separator
                 agentSetupRow("Claude Desktop", hint: "Add the configuration to your desktop MCP settings.", button: "Copy Claude Desktop config", value: AgentConnectorSetup.claudeConfiguration)
             }
             Label("Connections stay on this Mac. Calendar changes need a writable macOS calendar; calendar URLs and .ics files support reading.", icon: .lock)
@@ -201,14 +116,14 @@ struct SettingsView: View {
         }
     }
     private func agentSetupRow(_ title: String, hint: String, button: String, value: String) -> some View {
-        SettingsRow(title, hint: hint, theme: theme) {
+        SettingsRow(title, hint: hint) {
             let copied = copiedSetup == button
             Button { copyAgentSetup(button, value) } label: {
                 ZStack {
                     Label("Copy setup", icon: .copy).opacity(copied ? 0 : 1)
                     Label("Copied", icon: .check).opacity(copied ? 1 : 0)
                 }
-            }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme))
+            }.buttonStyle(.flat).modifier(SettingsFocus())
                 .font(Theme.font(.label, .medium)).foregroundStyle(theme.accentDeep)
                 .padding(.horizontal, 12).padding(.vertical, 8).background(theme.accentSoft)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control)).accessibilityLabel(copied ? "Copied to clipboard" : button)
@@ -217,31 +132,27 @@ struct SettingsView: View {
     }
 
     private var storagePage: some View {
-        VStack(spacing: 20) {
-            SettingsCard("Your library", hint: "Notes are saved as Markdown files you can read anywhere.", theme: theme) {
-                HStack(spacing: 24) {
+        VStack(spacing: 28) {
+            SettingsCard("Your library", hint: "Notes are saved as Markdown files you can read anywhere.") {
+                SettingsBlock { HStack(spacing: 24) {
                     libraryCount(store.notes.count, label: "Notes")
                     libraryCount(store.tasks.count, label: "Tasks")
                     libraryCount(store.folders.count, label: "Folders")
                     Spacer()
                 }
-                separator
                 Text(store.root.path).font(Theme.code(.micro)).foregroundStyle(theme.muted)
                     .textSelection(.enabled).lineLimit(3).help(store.root.path)
-                actionButton("Show in Finder", symbol: .folder) { NSWorkspace.shared.open(store.root) }
+                actionButton("Show in Finder", symbol: .folder) { NSWorkspace.shared.open(store.root) } }
             }
-            SettingsCard("Export & import", hint: "Keep a portable copy of your workspace.", theme: theme) {
-                SettingsRow("Export library", hint: "Save readable Markdown files and a complete Foglio archive, including attachments.", theme: theme) {
+            SettingsCard("Export & import", hint: "Keep a portable copy of your workspace.") {
+                SettingsRow("Export library", hint: "Save readable Markdown files and a complete Foglio archive, including attachments.") {
                     actionButton("Export…", symbol: .upload, primary: true, action: exportBundle)
                 }
-                separator
-                SettingsRow("Import library", hint: "Restore a Foglio archive. This replaces your current library, so export a backup first.", theme: theme) {
+                SettingsRow("Import library", hint: "Restore a Foglio archive. This replaces your current library, so export a backup first.") {
                     actionButton("Import…", symbol: .download, action: importBundle)
                 }
                 if let exportStatus {
-                    Text(exportStatus).font(Theme.font(.label)).foregroundStyle(theme.text)
-                        .textSelection(.enabled).padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(theme.field).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
+                    SettingsBlock { Text(exportStatus).font(Theme.font(.label)).foregroundStyle(theme.text).textSelection(.enabled) }
                 }
             }
         }
@@ -254,9 +165,9 @@ struct SettingsView: View {
     }
 
     private var shortcutsPage: some View {
-        VStack(spacing: 20) {
-            SettingsCard("New note shortcut", hint: "Works from anywhere while Foglio is running.", theme: theme) {
-                SettingsRow("Create a new note", hint: "Click the shortcut, then press your preferred keys. Include Command, Control, or Option. Press Esc to cancel.", theme: theme) {
+        VStack(spacing: 28) {
+            SettingsCard("New note shortcut", hint: "Works from anywhere while Foglio is running.") {
+                SettingsRow("Create a new note", hint: "Click the shortcut, then press your preferred keys. Include Command, Control, or Option. Press Esc to cancel.") {
                     Button {
                         recordingShortcut.toggle()
                     } label: {
@@ -266,7 +177,7 @@ struct SettingsView: View {
                             .background(recordingShortcut ? theme.accentSoft : theme.field)
                             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
                             .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).stroke(recordingShortcut ? theme.accentDeep : theme.line, lineWidth: 1) }
-                    }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme))
+                    }.buttonStyle(.flat).modifier(SettingsFocus())
                         .accessibilityLabel("Change new note shortcut")
                         .accessibilityValue(recordingShortcut ? "Recording. Press a key combination or Escape to cancel." : state.newNoteShortcut.display)
                 }
@@ -276,15 +187,15 @@ struct SettingsView: View {
                     }, onCancel: { recordingShortcut = false })
                         .frame(width: 0, height: 0).accessibilityHidden(true)
                 }
-                if let error = state.newNoteShortcutError {
+                SettingsBlock { if let error = state.newNoteShortcutError {
                     Text(error).font(Theme.font(.label)).foregroundStyle(theme.clay)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Button {
                     recordingShortcut = false
                     state.setNewNoteShortcut(.newNote)
-                } label: { HStack(spacing: 4) { Text("Reset to"); ShortcutLabel("⇧⌘N") } }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme))
-                    .font(Theme.font(.label)).foregroundStyle(theme.accentDeep)
+                } label: { HStack(spacing: 4) { Text("Reset to"); ShortcutLabel("⇧⌘N") } }.buttonStyle(.flat).modifier(SettingsFocus())
+                    .font(Theme.font(.label)).foregroundStyle(theme.accentDeep) }
             }
             shortcutCard("From anywhere", rows: [
                 ("New note", state.newNoteShortcut.display),
@@ -306,29 +217,23 @@ struct SettingsView: View {
         }
     }
     private func shortcutCard(_ title: String, rows: [(String, String)]) -> some View {
-        SettingsCard(title, theme: theme) {
-            VStack(spacing: 0) {
-                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                    HStack(spacing: 20) {
-                        Text(row.0).font(Theme.font(.label)).foregroundStyle(theme.text)
-                        Spacer()
-                        ShortcutLabel(row.1).font(Theme.code(.caption)).foregroundStyle(theme.accentDeep)
-                            .padding(.horizontal, 10).padding(.vertical, 6).background(theme.field)
-                            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
-                    }.padding(.vertical, 10)
-                    if index < rows.count - 1 { separator }
+        SettingsCard(title) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                SettingsRow(row.0) {
+                    ShortcutLabel(row.1).font(Theme.code(.caption)).foregroundStyle(theme.accentDeep)
+                        .padding(.horizontal, 10).padding(.vertical, 6).background(theme.field)
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
                 }
             }
         }
     }
 
-    private var separator: some View { Rectangle().fill(theme.lineSoft).frame(height: 1) }
     private func actionButton(_ title: String, symbol: Glyph, primary: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) { Label(title, icon: symbol).font(Theme.font(.label, .medium))
                 .foregroundStyle(primary ? theme.onAccent : theme.text)
                 .padding(.horizontal, 12).padding(.vertical, 8).background(primary ? theme.accent : theme.field)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
-        }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme))
+        }.buttonStyle(.flat).modifier(SettingsFocus())
     }
     private func copyAgentSetup(_ title: String, _ value: String) {
         NSPasteboard.general.clearContents()

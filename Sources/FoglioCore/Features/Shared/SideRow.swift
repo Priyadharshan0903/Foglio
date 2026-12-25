@@ -20,8 +20,10 @@ struct SideRow: View {
                 GlyphIcon(icon).foregroundStyle(active ? theme.text : theme.muted)
                 Text(label).font(Theme.font(.body, active ? .medium : .regular)).lineLimit(1)
                 Spacer(minLength: 4)
-                Text("\(count)").font(Theme.font(.caption)).monospacedDigit().foregroundStyle(theme.muted)
-                    .contentTransition(.numericText()).motion(value: count).opacity(showsOptions || count == 0 ? 0 : 1)
+                if count > 0 {
+                    Text("\(count)").font(Theme.font(.caption)).monospacedDigit().foregroundStyle(theme.muted)
+                        .contentTransition(.numericText()).motion(value: count).opacity(showsOptions ? 0 : 1)
+                }
             }
             .foregroundStyle(active ? theme.text : theme.muted)
             .padding(.horizontal, 9).frame(height: Theme.Size.row)
