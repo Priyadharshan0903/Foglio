@@ -7,6 +7,9 @@ extension Theme {
     /// A length that follows the text size, in whole points.
     static func scaled(_ length: CGFloat) -> CGFloat { (length * Appearance.current.textScale).rounded() }
 
+    /// Padding that follows the spacing setting.
+    static func spaced(_ length: CGFloat) -> CGFloat { (length * Appearance.current.spacing).rounded() }
+
     /// Text sizes. `document` is the body of notes and task descriptions.
     enum TextSize: CGFloat, CaseIterable {
         case micro = 10, caption = 11, label = 12, body = 13, document = 14, heading = 15, title = 22, display = 26
@@ -21,18 +24,20 @@ extension Theme {
     /// Heights. Buttons, fields, tabs and menu rows are all `control`. They grow
     /// with the text inside them.
     enum Size {
-        static var control: CGFloat { scaled(28) }
-        static var row: CGFloat { scaled(32) }
-        static var listRow: CGFloat { scaled(36) }
-        static var bar: CGFloat { scaled(44) }
+        static var control: CGFloat { scaled(28 * Appearance.current.spacing) }
+        static var row: CGFloat { scaled(32 * Appearance.current.spacing) }
+        static var listRow: CGFloat { scaled(36 * Appearance.current.spacing) }
+        static var bar: CGFloat { scaled(44 * Appearance.current.spacing) }
     }
 
+    /// Corners. They keep their proportions when the setting changes.
     enum Radius {
-        static let small: CGFloat = 5
-        static let control: CGFloat = 7
-        static let card: CGFloat = 10
-        static let panel: CGFloat = 14
-        static let pill: CGFloat = 20
+        private static func corner(_ radius: CGFloat) -> CGFloat { (radius * Appearance.current.cornerRadius / 7 * 2).rounded() / 2 }
+        static var small: CGFloat { corner(5) }
+        static var control: CGFloat { corner(7) }
+        static var card: CGFloat { corner(10) }
+        static var panel: CGFloat { corner(14) }
+        static var pill: CGFloat { corner(20) }
     }
 }
 

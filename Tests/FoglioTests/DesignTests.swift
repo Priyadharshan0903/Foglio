@@ -93,6 +93,51 @@ func themeTests() {
         Check.expect(Typeface.text.contains(.init(family: "Helvetica Neue")) && !Typeface.text.contains { $0.label.contains("Webdings") || $0.label.contains("Wingdings") }, "the list has text fonts and no picture fonts")
         Check.expect(Typeface.code.contains(.init(family: "Menlo")) && !Typeface.code.contains(.init(family: "Helvetica Neue")), "code fonts have letters of one width")
     }
+    Check.suite("Appearance — colors, shape and effects") {
+        let name = "foglio-style-\(UUID())", defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name); Appearance.current = Appearance() }
+        let state = AppState(defaults: defaults)
+        state.themeMode = .light; state.accent = .teal
+        Check.expect(state.theme == ThemeMode.light.theme(accent: .teal), "a theme without changes is used as designed")
+        state.appearance.setColor(0xFFF4E0, for: .background, in: .light)
+        state.appearance.setColor(0x102030, for: .text, in: .light)
+        state.appearance.setColor(0x8800AA, for: .inProgress, in: .light)
+        Check.equal(Shade.hex(state.theme.page), 0xFFF4E0, "a chosen background is used for pages")
+        Check.equal(Shade.hex(TaskWorkflow.inProgress.color(state.theme)), 0x8800AA, "status marks use the chosen color")
+        Check.expect(state.theme.contrastWarning == nil && Shade.contrast(Shade.hex(state.theme.muted), 0xFFF4E0) > 4.5, "secondary text follows new text and stays readable")
+        Check.expect(state.theme(for: .dark) == ThemeMode.dark.theme(accent: .teal), "other themes keep their colors")
+        for mode in ThemeMode.allCases {
+            Check.expect(mode.theme(accent: .teal).contrastWarning == nil, "\(mode.label) is readable as designed")
+            for role in [ColorRole.inProgress, .done, .attention] {
+                var faint = Appearance()
+                faint.setColor(Shade.mix(Shade.hex(mode.theme(accent: .teal).card), 0x808080, 0.1), for: role, in: mode)
+                Check.expect(faint.applied(to: mode, accent: .teal).contrastWarning?.contains("cards") == true,
+                             "a faint \(role.label.lowercased()) color is pointed out in \(mode.label)")
+            }
+        }
+        for accent: UInt32 in [0xFFE600, 0x101010, 0xFF5A36, 0x00C2A8, 0xFFFFFF] {
+            state.appearance.customAccent = accent
+            for mode in ThemeMode.allCases {
+                let theme = state.theme(for: mode)
+                Check.expect(Shade.contrast(Shade.hex(theme.onAccent), accent) >= 4.5 && Shade.contrast(Shade.hex(theme.accentDeep), Shade.hex(theme.page)) >= 4.5,
+                             "button text and links are readable with accent \(String(accent, radix: 16)) on \(mode.label)")
+            }
+        }
+        state.appearance.setColor(0xF0E8D8, for: .text, in: .light)
+        Check.expect(state.theme.contrastWarning?.contains("background") == true, "text that is hard to read is pointed out")
+        state.appearance.setColor(0x24312B, for: .sidebar, in: .light)
+        let sidebar = state.theme.onSidebar
+        Check.expect(Shade.contrast(Shade.hex(sidebar.text), 0x24312B) > 7 && Shade.contrast(Shade.hex(sidebar.muted), 0x24312B) > 4.5, "a dark sidebar in a light theme gets light text")
+        state.appearance.cornerRadius = 0; state.appearance.spacing = 0.85; state.appearance.shadows = false; state.appearance.animations = false
+        Check.expect(Theme.Radius.control == 0 && Theme.Radius.panel == 0, "corners can be square")
+        Check.equal(Theme.Size.row, 27, "rows can be closer together")
+        Check.expect(state.theme.shadowFloat.color == .clear && Motion.isReduced(false), "shadows and animations can be turned off")
+        state.appearance.noteSize = 18
+        Check.expect(AppState(defaults: defaults).theme == state.theme, "a style is kept after a restart")
+        state.appearance = state.appearance.withStandardStyle
+        Check.expect(state.theme == ThemeMode.light.theme(accent: .teal) && Theme.Radius.control == 7 && state.appearance.noteSize == 18, "restoring the style keeps the theme, accent and fonts")
+        Check.expect(state.appearance.withStandardText == Appearance(), "restoring the text sizes resets the rest")
+    }
     Check.suite("Themes — legibility with every accent") {
         for (name, t) in palettes {
             Check.expect(t.isDark == (luminance(t.bg) < luminance(t.text)), "\(name) is honest about being \(t.isDark ? "dark" : "light")")

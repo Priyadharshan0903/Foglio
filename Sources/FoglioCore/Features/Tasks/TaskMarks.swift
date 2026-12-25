@@ -16,8 +16,8 @@ extension TaskWorkflow {
     func color(_ theme: Theme) -> Color {
         switch self {
         case .backlog, .todo: theme.muted
-        case .inProgress: Mark.blue.color(theme)
-        case .done: Mark.green.color(theme)
+        case .inProgress: theme.progress
+        case .done: theme.done
         }
     }
 }
@@ -46,7 +46,7 @@ struct PriorityMark: View {
     }
     private var color: Color {
         switch priority {
-        case .urgent, .high: Mark.coral.color(theme)
+        case .urgent, .high: theme.attention
         case .normal: Mark.amber.color(theme)
         case .low: Mark.blue.color(theme)
         case .none: theme.muted
@@ -64,7 +64,7 @@ struct DueLabel: View {
             let pressing = !task.done && day <= today
             Text(day == today ? "Today" : date.formatted(.dateTime.day().month(.abbreviated)))
                 .font(Theme.font(.label, pressing ? .medium : .regular)).monospacedDigit().lineLimit(1)
-                .foregroundStyle(pressing ? Mark.coral.color(theme) : theme.muted)
+                .foregroundStyle(pressing ? theme.attention : theme.muted)
                 .help(!task.done && day < today ? "Overdue" : "Due date")
                 .accessibilityLabel(!task.done && day < today ? "Overdue, \(date.formatted(date: .long, time: .omitted))"
                                     : "Due \(date.formatted(date: .long, time: .omitted))")

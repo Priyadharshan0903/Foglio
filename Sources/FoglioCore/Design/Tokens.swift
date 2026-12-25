@@ -55,6 +55,12 @@ struct Theme: Equatable {
 
     var shadowFloat: ShadowSpec
     var shadowWin: ShadowSpec
+
+    // Chosen in Settings, in place of colors derived from the others.
+    var sidebar: Color?
+    var ownProgress: Color?
+    var ownDone: Color?
+    var ownAttention: Color?
 }
 
 extension Theme {

@@ -24,7 +24,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         #if FOGLIO_DEV
         case .organizations: "Each team has its own library. Notes and tasks stay on this Mac."
         #endif
-        case .appearance: "Choose the colors for your workspace."
+        case .appearance: "Choose the theme, colors, shape and effects of the app."
         case .text: "Choose the fonts and sizes for the app and your notes."
         case .workflow: "Choose how the task editor behaves."
         case .agents: "Connect your assistants to the workspace on this Mac."
@@ -96,7 +96,8 @@ struct SettingsRow<Control: View>: View {
 struct SettingsSwitch: ToggleStyle {
     let theme: Theme
     @Environment(\.isEnabled) private var enabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    private var reduceMotion: Bool { Motion.isReduced(systemReduceMotion) }
     func makeBody(configuration: Configuration) -> some View {
         Button {
             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { configuration.isOn.toggle() }

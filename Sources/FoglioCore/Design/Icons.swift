@@ -84,6 +84,7 @@ enum Lucide: String, CaseIterable {
     case tag
     case terminal
     case trash = "trash-2"
+    case triangleAlert = "triangle-alert"
     case type
     case underline
     case undo = "undo-2"
