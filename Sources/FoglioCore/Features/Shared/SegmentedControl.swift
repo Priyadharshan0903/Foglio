@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Switches between a few choices that are all in view. The fill slides to the
-/// selected one.
+/// selected one. The whole control is one Tab stop, moved with the arrow keys.
 struct SegmentedControl<Value: Hashable>: View {
     let title: String
     @Binding var selection: Value
@@ -41,6 +41,6 @@ struct SegmentedControl<Value: Hashable>: View {
                         shape.fill(theme.raised).overlay { shape.strokeBorder(theme.line) }.matchedGeometryEffect(id: "selection", in: namespace)
                     }
                 }
-        }.buttonStyle(.flat)
+        }.buttonStyle(.flat).focusable(false)
     }
 }
