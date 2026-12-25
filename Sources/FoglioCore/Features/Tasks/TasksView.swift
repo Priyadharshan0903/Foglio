@@ -4,7 +4,7 @@ struct TasksView: View {
     @Bindable var state: AppState
     let store: Store
     @State private var status: TaskStatus = .all
-    @State private var selectedList: Lane?
+    @State private var filter = TaskFilter()
     @State private var laneEdit: LaneEdit?
     @FocusState private var laneFieldFocused: Bool
     @State private var pendingLaneDeletion: Lane?
@@ -19,17 +19,18 @@ struct TasksView: View {
     @State private var renamingStatus: TaskBoardStatus?
     @State private var hoveredLane: String?
     @State private var columnMoveError: String?
-    @State private var selectedPriority: TaskPriority?
-    @State private var selectedKind: TaskKind?
     @State private var sort: TaskSort = .manual
     private var projects: [String] { Array(Set(store.tasks.compactMap(\.project).filter { !$0.isEmpty })).sorted() }
     private var theme: Theme { state.theme }
-    private var scopedTasks: [TaskItem] {
-        store.manuallyOrderedTasks.filter { (state.taskProject == nil || $0.project == state.taskProject) && (selectedPriority == nil || $0.taskPriority == selectedPriority)
-            && (selectedKind == nil || $0.kind == selectedKind) }
+    private var selectedList: Lane? {
+        get { filter.list }
+        nonmutating set { filter.list = newValue }
     }
+    /// The page's tasks before filtering.
+    private var pageTasks: [TaskItem] { store.manuallyOrderedTasks.filter { state.taskProject == nil || $0.project == state.taskProject } }
+    private var scopedTasks: [TaskItem] { pageTasks.filter(filter.matches) }
     private var visible: [TaskItem] {
-        sort.ordered(TaskListQuery.filtered(scopedTasks, status: status, list: selectedList, search: state.search, preservingOrder: sort == .manual))
+        sort.ordered(TaskListQuery.filtered(scopedTasks, status: status, list: nil, search: state.search, preservingOrder: sort == .manual))
     }
 
     var body: some View {
@@ -79,19 +80,18 @@ struct TasksView: View {
     }
 
     private var counts: [TaskStatus: Int] {
-        TaskListQuery.counts(scopedTasks, list: selectedList, search: state.search)
+        TaskListQuery.counts(scopedTasks, list: nil, search: state.search)
     }
     /// A project is a page of its own, so it is not counted or cleared here.
-    private var hasFilters: Bool {
-        selectedList != nil || selectedPriority != nil || selectedKind != nil || !state.search.isEmpty
-    }
+    private var hasFilters: Bool { !filter.isEmpty || !state.search.isEmpty }
     private func clearFilters() {
-        selectedList = nil
-        selectedPriority = nil
-        selectedKind = nil
+        filter = TaskFilter()
         state.search = ""
         status = .all
         sort = .manual
+    }
+    private func createTask(status: TaskBoardStatus? = nil) {
+        state.createTask(in: store, status: status, lane: selectedList, priority: filter.priorities.single, type: filter.kinds.single?.type)
     }
 
     private var header: some View {
@@ -104,7 +104,7 @@ struct TasksView: View {
                         .help("Project logo").accessibilityLabel("Logo for \(project)")
                 }
             } actions: {
-                Button { state.createTask(in: store, lane: selectedList, priority: selectedPriority, type: selectedKind?.type) } label: {
+                Button { createTask() } label: {
                     Label("New task", icon: .plus)
                 }.buttonStyle(.primaryAction)
             }
@@ -112,14 +112,14 @@ struct TasksView: View {
                 PageTabs(selection: $state.taskLayout, tabs: [(.board, "Board", .columns), (.list, "List", .list), (.timeline, "Timeline", .gantt)])
                     .accessibilityLabel("Task view")
                 Spacer(minLength: 0)
-                PageFilterField(state: state, placeholder: "Filter tasks")
-                ThemedDropdown(title: "Filter and sort", theme: theme, value: "Filter", symbol: .listFilter, outlined: true, options: filterOptions).fixedSize()
                 ThemedDropdown(title: "Manage board", theme: theme, symbol: .ellipsis, options: managementOptions)
             }
+            TaskFilterBar(state: state, store: store, tasks: pageTasks, filter: $filter, active: hasFilters || status != .all || sort != .manual,
+                          more: moreOptions, clear: clearFilters) {}
         }
     }
 
-    private var filterOptions: [DropdownOption] {
+    private var moreOptions: [DropdownOption] {
         [
             .submenu("Show", TaskStatus.allCases.map { value in
                 DropdownOption("\(value.label) (\(counts[value, default: 0]))", selected: status == value) { status = value }
@@ -127,12 +127,6 @@ struct TasksView: View {
             .submenu("Project", [DropdownOption("All projects", selected: state.taskProject == nil) { state.taskProject = nil }] + projects.map { value in
                 DropdownOption(value, image: ProjectMark.image(value, store: store), selected: value == state.taskProject) { state.taskProject = value }
             }, symbol: .layers),
-            .submenu("Type", [DropdownOption("Any type", selected: selectedKind == nil) { selectedKind = nil }] + TaskKind.allCases.map { kind in
-                DropdownOption(kind.label, image: kind.image, selected: kind == selectedKind) { selectedKind = kind }
-            }, symbol: .shapes),
-            .submenu("Priority", [DropdownOption("Any priority", selected: selectedPriority == nil) { selectedPriority = nil }] + TaskPriority.allCases.map { priority in
-                DropdownOption(priority.label, image: priority.image(theme), selected: priority == selectedPriority) { selectedPriority = priority }
-            }, symbol: .chart),
             .submenu("List", [DropdownOption("All lists", selected: selectedList == nil) { selectedList = nil }] + store.lanes.map { lane in
                 DropdownOption(lane.label, selected: selectedList == lane) { selectedList = lane }
             }, symbol: .list),
@@ -143,13 +137,11 @@ struct TasksView: View {
         ]
     }
 
-    /// Everything that hides or reorders tasks, so none of it is only in a menu.
-    /// The project is already the page's title.
+    /// Choices from the More menu, so none of them is only in a menu. The other
+    /// filters show their own state, and the project is the page's title.
     private var activeFilters: [(label: String, clear: () -> Void)] {
         var filters: [(String, () -> Void)] = []
         if status != .all { filters.append((status.label, { status = .all })) }
-        if let selectedKind { filters.append((selectedKind.label, { self.selectedKind = nil })) }
-        if let selectedPriority { filters.append((selectedPriority.label, { self.selectedPriority = nil })) }
         if let selectedList { filters.append((selectedList.label, { self.selectedList = nil })) }
         if sort != .manual { filters.append(("Sorted by \(sort.label.lowercased())", { sort = .manual })) }
         return filters
@@ -160,8 +152,6 @@ struct TasksView: View {
         if !filters.isEmpty {
             FlowLayout(spacing: 6) {
                 ForEach(filters, id: \.label) { filter in FilterChip(label: filter.label, clear: filter.clear) }
-                Button("Clear all") { clearFilters() }.buttonStyle(.flat)
-                    .font(Theme.font(.label, .medium)).foregroundStyle(theme.accentDeep).frame(height: FilterChip.height).padding(.horizontal, 4)
             }
             .padding(.horizontal, Theme.Size.gutter).padding(.top, 12)
             .transition(.opacity)
@@ -206,13 +196,13 @@ struct TasksView: View {
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: gap) {
                     ForEach(store.statuses) { workflow in
-                        column(workflow, width: width, height: geometry.size.height - 32)
+                        column(workflow, width: width, height: geometry.size.height - 28)
                     }
                     Button { managingStatuses = true } label: {
                         GlyphIcon(.plus).foregroundStyle(theme.muted).iconButtonFrame()
                             .background(theme.lane, in: RoundedRectangle(cornerRadius: Theme.Radius.small)).hoverHighlight(theme, cornerRadius: Theme.Radius.small)
                     }.buttonStyle(.flat).help("Add a column").accessibilityLabel("Add a column")
-                }.padding(.top, 16).padding(.horizontal, Theme.Size.gutter)
+                }.padding(.top, 12).padding(.horizontal, Theme.Size.gutter)
                     .background(TaskDragAutoScroll(isDragging: draggedTaskID != nil, axis: .horizontal)
                         .allowsHitTesting(false).accessibilityHidden(true))
             }
@@ -419,7 +409,7 @@ struct TasksView: View {
                            after: after) { sort = .manual }
     }
     private func create(in workflow: TaskBoardStatus) {
-        state.createTask(in: store, status: workflow, lane: selectedList, priority: selectedPriority, type: selectedKind?.type)
+        createTask(status: workflow)
     }
     private func delete(_ task: TaskItem) { state.deleteTask(task, in: store) }
 
