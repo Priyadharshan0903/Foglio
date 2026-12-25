@@ -21,6 +21,12 @@ Keep each layer reviewable and tested against its base. Check the branch
 order with `gh stack view` and use `gh stack submit` when authorized to
 publish the PRs.
 
+## Commits and pull requests
+
+Do not add AI attribution. Leave out `Co-Authored-By` lines for Claude or other
+agents in commit messages, and "Generated with" lines in PR descriptions, even
+when a tool adds them by default.
+
 ## Change workflow
 
 1. Read the affected app/model code and tests before editing. Preserve library
