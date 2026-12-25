@@ -137,7 +137,17 @@ func runSearchKeyboardTests() {
         use(from: "a page where a task was just closed")
         state.searchFocusRequests += 1; wait()
         use(from: "the filter field")
-        state.openNote(store.notes[0], startWriting: true); wait()
+        func shortcut(_ key: String, _ code: UInt16) -> Bool {
+            window.contentView!.performKeyEquivalent(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command,
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code)!)
+        }
+        let note = store.notes[0]
+        state.openNote(note); wait(); window.makeFirstResponder(nil)
+        Check.expect(!shortcut("k", 40) && !shortcut("b", 11), "a note nobody is typing in leaves ⌘K to search and ⌘B unused")
+        state.section = .today; wait()
+        state.openNote(note, startWriting: true); wait()
+        Check.expect(window.firstResponder is NSTextView && shortcut("b", 11), "a note being written takes its own shortcuts")
         use(from: "a note")
     }
 }
