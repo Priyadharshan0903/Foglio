@@ -17,7 +17,7 @@ struct OrganizationsPage: View {
             } else {
                 SettingsCard("Membership", hint: session.organizations.isEmpty && session.connection == .connected
                              ? "You haven’t joined an organization yet." : nil) {
-                    SettingsRow("Local server", hint: "Keeps your teams. Personal notes, tasks and calendar stay separate.") {
+                    SettingsRow(session.signIn == nil ? "Local server" : "Foglio server", hint: "Keeps your teams. Personal notes, tasks and calendar stay separate.") {
                         HStack(spacing: 4) {
                             WorkspaceConnection(session: session)
                             Button { session.message = nil; Task { await session.refresh() } } label: {
@@ -81,7 +81,7 @@ struct OrganizationsPage: View {
 
     private func inviteCode(_ code: String) -> some View {
         SettingsBlock {
-            Text("Share this single-use code with someone on this local server. It expires in seven days.")
+            Text("Share this single-use code with your teammate. It expires in seven days.")
                 .font(Theme.font(.label)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Text(code).font(Theme.code(.label)).textSelection(.enabled).foregroundStyle(theme.text).lineLimit(1).truncationMode(.middle)

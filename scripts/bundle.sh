@@ -81,6 +81,24 @@ if [ "$APP" = "$ROOT/build/Foglio Dev.app" ]; then
   plutil -replace CFBundleIdentifier -string com.priyadharshan.foglio.dev "$APP/Contents/Info.plist"
   plutil -replace CFBundleName -string "Foglio Dev" "$APP/Contents/Info.plist"
   plutil -replace CFBundleDisplayName -string "Foglio Dev" "$APP/Contents/Info.plist"
+
+  # Sign-in settings come from the environment or .env. Nothing else in .env is read.
+  setting() {
+    if [ -n "${!1:-}" ]; then echo "${!1}"; elif [ -f .env ]; then sed -n "s/^$1=//p" .env | tail -1; fi
+  }
+  ISSUER="$(setting FOGLIO_SIGN_IN_ISSUER)"
+  CLIENT_ID="$(setting FOGLIO_SIGN_IN_CLIENT_ID)"
+  SERVER="$(setting FOGLIO_SERVER_URL)"
+  if [ -n "$CLIENT_ID$SERVER" ]; then
+    if [ -z "$ISSUER" ] || [ -z "$CLIENT_ID" ]; then
+      echo "Set both FOGLIO_SIGN_IN_ISSUER and FOGLIO_SIGN_IN_CLIENT_ID to use sign-in or another server." >&2
+      exit 1
+    fi
+    plutil -replace FoglioSignInIssuer -string "$ISSUER" "$APP/Contents/Info.plist"
+    plutil -replace FoglioSignInClientID -string "$CLIENT_ID" "$APP/Contents/Info.plist"
+    [ -z "$SERVER" ] || plutil -replace FoglioServerURL -string "$SERVER" "$APP/Contents/Info.plist"
+    echo "sign-in: $ISSUER, server: ${SERVER:-http://127.0.0.1:8788}"
+  fi
 fi
 
 # Ad-hoc signature — enough to run locally. A real identity is only needed once

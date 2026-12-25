@@ -144,6 +144,9 @@ struct WorkspaceWelcome: View {
                 } else if page == .deviceKey {
                     Text("Teams and their tasks in Foglio Dev use your local server. Notes stay on this Mac.")
                         .font(Theme.font(.label)).foregroundStyle(theme.muted).multilineTextAlignment(.center)
+                } else if page == .signedOut {
+                    Text("New here? You can create an account on the next page.")
+                        .font(Theme.font(.label)).foregroundStyle(theme.muted).multilineTextAlignment(.center)
                 }
             }.transition(.opacity)
         }

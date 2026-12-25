@@ -26,7 +26,29 @@ On first launch, choose Personal, create an organization or join with an invite 
 
 ![Foglio Dev welcome screen with Personal, Create an organization and Join an organization](images/dev-welcome.png)
 
-Sign-in is not connected yet ([#132](https://github.com/Priyadharshan0903/Foglio/issues/132)). To try its pages, quit Foglio Dev and open it with an example account. No browser opens, and your Mac's device key still decides which teams you see.
+### Sign in with a real account
+
+Foglio Dev normally needs no account. To use one, register the Mac app with an OpenID Connect provider first:
+
+- It is a **public native client**, which has no secret, and uses the authorization code flow with PKCE (S256).
+- Its callback address is `com.priyadharshan.foglio.dev:/oauth/callback`.
+- It may ask for the scopes `openid profile email offline_access`.
+
+Then put these in `.env`, and see [`.env.example`](../.env.example) for what each one means:
+
+```sh
+FOGLIO_SIGN_IN_ISSUER=https://accounts.example.com
+FOGLIO_SIGN_IN_CLIENT_ID=your-client-id
+FOGLIO_SERVER_URL=https://foglio.example.com
+```
+
+Quit Foglio Dev and run `make dev-app`. It prints the provider and server it built in. **Sign in** then opens the browser, and new people can create an account there. The tokens are kept in your login keychain. Leave out `FOGLIO_SERVER_URL` to use the server on this Mac, which then needs [the same provider](../server/README.md#sign-in).
+
+To go back to working without an account, remove the client ID and server address and run `make dev-app` again.
+
+### Try the pages without a provider
+
+Quit Foglio Dev and open it with an example account. No browser opens, and your Mac's device key still decides which teams you see.
 
 ```sh
 ./scripts/bundle.sh dev

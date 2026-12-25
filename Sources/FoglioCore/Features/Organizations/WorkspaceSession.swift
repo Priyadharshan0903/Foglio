@@ -364,7 +364,8 @@ final class WorkspaceSession {
             if !error.inputRejected { connection = .unknown }
         } else {
             if busy || state.section == .settings || (activeTeam != nil && connection != .offline) {
-                message = "Can’t reach the local team API. Run make dev-backend and try again."
+                message = signIn == nil ? "Can’t reach the local team API. Run make dev-backend and try again."
+                    : "Can’t reach the Foglio server. Check your internet connection, then try again."
             }
             connection = .offline
         }
