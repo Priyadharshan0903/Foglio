@@ -107,8 +107,8 @@ private struct DeletedNoteRow: View {
     private var timeLeft: some View {
         let days = Store.trashDaysRemaining(note)
         return Text(days == 0 ? "Erased tonight" : days == 1 ? "1 day left" : "\(days) days left")
-            .font(Theme.font(.label, days <= 1 ? .medium : .regular)).monospacedDigit()
-            .foregroundStyle(days <= 1 ? theme.attention : theme.muted).fixedSize()
+            .font(Theme.font(.label, days == 0 ? .medium : .regular)).monospacedDigit()
+            .foregroundStyle(days == 0 ? theme.attention : theme.muted).fixedSize()
     }
 
     private static let day: DateFormatter = {

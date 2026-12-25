@@ -92,8 +92,11 @@ struct NoteFolders: View {
         if store.notes.contains(where: { $0.folder == folder }) { deleting = folder } else { delete(folder) }
     }
 
+    /// Clears the filter in place, so tidying folders never leaves Recently deleted.
     private func delete(_ folder: Folder) {
-        if state.folderFilter == folder { state.showFolder(nil) }
+        if state.folderFilter == folder {
+            if state.showingDeletedNotes { state.folderFilter = nil } else { state.showFolder(nil) }
+        }
         store.deleteFolder(folder)
     }
 }
