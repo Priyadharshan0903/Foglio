@@ -1,0 +1,4 @@
+interface:
+  display_name: "Review a Foglio PR"
+  short_description: "Review Swift code quality and give a score out of 100"
+  default_prompt: "Use $foglio-pr-review to review this pull request and score its code quality."
