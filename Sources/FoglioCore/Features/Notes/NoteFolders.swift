@@ -98,7 +98,8 @@ struct NoteFolders: View {
     }
 }
 
-/// The options take the place of the count while the pointer is over the row.
+/// The options take the place of the count while the row is hovered or the
+/// button has focus. They stay mounted so keyboard and VoiceOver can reach them.
 private struct FolderRow: View {
     let label: String
     let icon: Glyph
@@ -107,10 +108,11 @@ private struct FolderRow: View {
     var options: [DropdownOption] = []
     let action: () -> Void
     @State private var hovering = false
+    @FocusState private var optionsFocused: Bool
     @Environment(\.theme) private var theme
 
     var body: some View {
-        let showsOptions = hovering && !options.isEmpty
+        let showsOptions = (hovering || optionsFocused) && !options.isEmpty
         Button(action: action) {
             HStack(spacing: 9) {
                 GlyphIcon(icon).foregroundStyle(active ? theme.text : theme.muted)
@@ -127,7 +129,10 @@ private struct FolderRow: View {
         .buttonStyle(.flat)
         .accessibilityLabel("\(label), \(count)").accessibilityAddTraits(active ? .isSelected : [])
         .overlay(alignment: .trailing) {
-            if showsOptions { ThemedDropdown(title: "\(label) options", theme: theme, symbol: .ellipsis, options: options).padding(.trailing, 1) }
+            if !options.isEmpty {
+                ThemedDropdown(title: "\(label) options", theme: theme, symbol: .ellipsis, options: options)
+                    .focused($optionsFocused).opacity(showsOptions ? 1 : 0).allowsHitTesting(showsOptions).padding(.trailing, 1)
+            }
         }
         .onHover { hovering = $0 }
     }
