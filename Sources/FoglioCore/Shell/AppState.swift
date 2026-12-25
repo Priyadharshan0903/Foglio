@@ -177,6 +177,10 @@ final class AppState {
         didSet { defaults.set(taskLayout.rawValue, forKey: "taskLayout") }
     }
 
+    var taskGrouping: TaskGrouping = .none {
+        didSet { defaults.set(taskGrouping.rawValue, forKey: "taskGrouping") }
+    }
+
     var taskPlacement: TaskPlacement = .dialog {
         didSet { defaults.set(taskPlacement.rawValue, forKey: "taskPlacement") }
     }
@@ -277,6 +281,7 @@ final class AppState {
             sidebarWidth = min(max(CGFloat(defaults.double(forKey: "sidebarWidth")), Self.sidebarWidths.min), Self.sidebarWidths.max)
         }
         taskLayout = TaskLayout(rawValue: defaults.string(forKey: "taskLayout") ?? "") ?? .board
+        taskGrouping = TaskGrouping(rawValue: defaults.string(forKey: "taskGrouping") ?? "") ?? .none
         taskPlacement = TaskPlacement(rawValue: defaults.string(forKey: "taskPlacement") ?? "") ?? .dialog
         if defaults.object(forKey: "closeTaskOnOutsideClick") != nil {
             closeTaskOnOutsideClick = defaults.bool(forKey: "closeTaskOnOutsideClick")

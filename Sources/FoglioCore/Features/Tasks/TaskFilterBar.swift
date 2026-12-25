@@ -11,7 +11,7 @@ struct TaskFilterBar<Trailing: View>: View {
     let active: Bool
     let more: [DropdownOption]
     let clear: () -> Void
-    @ViewBuilder let trailing: Trailing
+    @ViewBuilder let trailing: (_ compact: Bool) -> Trailing
     /// Measured, because offering several layouts would rebuild the search
     /// field when one no longer fits, and take the caret out of it.
     @State private var width: CGFloat = 1000
@@ -40,7 +40,7 @@ struct TaskFilterBar<Trailing: View>: View {
                     .padding(.horizontal, 6).frame(height: Theme.Size.control).fixedSize().help("Clear search, filters and sorting")
             }
             Spacer(minLength: 8)
-            trailing
+            trailing(compact)
         }
     }
 
