@@ -82,7 +82,7 @@ Drag the edge of the sidebar to resize it, and press **⌃⌘S** to hide or show
 
 Choose **Settings → Appearance** to pick a theme (Light, Paper, Dark or Midnight) and, separately, one of nine accent colors. The accent is used for main actions, links and the current date. Themes chosen in earlier versions open as the closest new theme and accent.
 
-The same page also lets you use any accent color, change the background, sidebar, card, text and status colors of each theme, and adjust corners, spacing, line strength, heading tint, transparency, shadows and animations. Foglio warns you when text becomes hard to read, and **Restore default style** undoes all of it.
+The same page also lets you use any accent color, change the background, sidebar, card, text and status colors of each theme, and adjust corners, spacing, line strength, status tint, transparency, shadows and animations. Foglio warns you when text becomes hard to read, and **Restore default style** undoes all of it.
 
 Choose **Settings → Fonts & text** to change the app font, the font of notes and the code font to any font installed on your Mac, and to set text sizes and line spacing. Buttons and icons grow with the text. Your Markdown files are not changed.
 

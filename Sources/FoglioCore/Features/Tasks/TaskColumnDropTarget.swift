@@ -177,11 +177,10 @@ struct TaskColumnDropDecoration: ViewModifier {
     let theme: Theme
     func body(content: Content) -> some View {
         content
-            // The highlight reaches into the gap between lanes, clear of the cards.
             .background {
                 let shape = RoundedRectangle(cornerRadius: Theme.Radius.card)
                 shape.fill(active ? theme.accentSoft : .clear)
-                    .overlay { shape.strokeBorder(active ? theme.accentDeep : .clear) }.padding(-5)
+                    .overlay { shape.strokeBorder(active ? theme.accentDeep : .clear, lineWidth: 1.5) }
             }
             .overlay {
                 if active {

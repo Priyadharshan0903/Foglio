@@ -55,7 +55,7 @@ struct StatusHeading<Leading: View, Actions: View>: View {
     @Environment(\.theme) private var theme
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.control), wash = status.vivid(theme)
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             leading
             StatusMark(status: status)
             Text(status.label).font(Theme.font(.document, .medium)).foregroundStyle(theme.text).lineLimit(1).help(status.name)
@@ -66,7 +66,7 @@ struct StatusHeading<Leading: View, Actions: View>: View {
             Spacer(minLength: 0)
             actions
         }
-        .padding(.leading, 12).padding(.trailing, 5).frame(height: Theme.Size.listRow)
+        .padding(.leading, 10).padding(.trailing, 3).frame(height: Theme.Size.listRow)
         // Opaque beneath the wash, because rows scroll under a pinned heading.
         .background(wash.opacity(tint), in: shape).background(theme.page, in: shape)
         .accessibilityElement(children: .contain)
