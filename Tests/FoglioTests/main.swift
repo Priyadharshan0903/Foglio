@@ -1,6 +1,15 @@
 @testable import FoglioCore
 import Foundation
 
+// Renders the requested images and leaves the checks out.
+if ProcessInfo.processInfo.environment["FOGLIO_PREVIEWS_ONLY"] != nil {
+    MainActor.assumeIsolated {
+        renderPreviewsIfRequested(); renderTaskPreviewsIfRequested(); renderPagePreviewsIfRequested()
+        renderSettingsPreviewsIfRequested(); renderLandingAssetsIfRequested()
+    }
+    exit(0)
+}
+
 designTokenTests()
 MainActor.assumeIsolated { themeTests() }
 MainActor.assumeIsolated { themeSurfaceTests() }
