@@ -8,29 +8,34 @@ struct TextSettings: View {
     private var look: Appearance { state.appearance }
 
     var body: some View {
-        VStack(spacing: 20) {
-            SettingsCard("App", theme: theme) {
-                SettingsRow("Font", hint: "Menus, lists, buttons and titles.", theme: theme) {
+        VStack(spacing: 28) {
+            SettingsCard("App") {
+                SettingsRow("Font", hint: "Menus, lists, buttons and titles.") {
                     fontPicker("App font", Typeface.text, selected: look.interfaceFont) { state.appearance.interfaceFont = $0 }
                 }
-                SettingsRow("Text size", hint: "Icons and buttons grow with the text.", theme: theme) {
-                    SettingsSlider("Text size", value: $state.appearance.textScale, in: Appearance.textScales, step: 0.05, theme: theme) {
+                SettingsRow("Text size", hint: "Icons and buttons grow with the text.") {
+                    SettingsSlider("Text size", value: $state.appearance.textScale, in: Appearance.textScales, step: 0.05) {
                         $0.formatted(.percent.precision(.fractionLength(0)))
                     }
                 }
             }
-            SettingsCard("Notes and task descriptions", theme: theme) {
-                NoteSample(theme: theme)
-                SettingsRow("Font", hint: "Used while you write and read.", theme: theme) {
+            SettingsCard("Notes and task descriptions") {
+                SettingsBlock { NoteSample(theme: theme) }
+                SettingsRow("Font", hint: "Used while you write and read.") {
                     fontPicker("Note font", Typeface.text, selected: look.noteFont, follow: true) { state.appearance.noteFont = $0 }
                 }
-                SettingsRow("Text size", hint: "Headings and code keep their proportions.", theme: theme) {
-                    SettingsSlider("Note text size", value: $state.appearance.noteSize, in: Appearance.noteSizes, step: 1, theme: theme) { "\(Int($0)) pt" }
+                SettingsRow("Text size", hint: "Headings and code keep their proportions.") {
+                    SettingsSlider("Note text size", value: $state.appearance.noteSize, in: Appearance.noteSizes, step: 1) { "\(Int($0)) pt" }
                 }
-                SettingsRow("Line spacing", hint: "The space between lines of text.", theme: theme) {
-                    SettingsSlider("Line spacing", value: $state.appearance.noteLineSpacing, in: Appearance.lineSpacings, step: 1, theme: theme) { "\(Int($0)) pt" }
+                SettingsRow("Line spacing", hint: "The space between lines of text.") {
+                    SettingsSlider("Line spacing", value: $state.appearance.noteLineSpacing, in: Appearance.lineSpacings, step: 1) { "\(Int($0)) pt" }
                 }
-                SettingsRow("Code font", hint: "Code blocks, inline code and the Markdown source.", theme: theme) {
+                SettingsRow("Text width", hint: "The longest line in a note. Wider windows keep the text centered.") {
+                    SettingsSlider("Text width", value: $state.appearance.noteWidth, in: Appearance.noteWidths, step: 40) {
+                        $0 == Appearance.noteWidths.upperBound ? "Full" : "\(Int($0)) pt"
+                    }
+                }
+                SettingsRow("Code font", hint: "Code blocks, inline code and the Markdown source.") {
                     fontPicker("Code font", Typeface.code, selected: look.codeFont) { state.appearance.codeFont = $0 }
                 }
             }
@@ -60,11 +65,11 @@ struct SettingsSlider: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
     let step: Double
-    let theme: Theme
     let format: (Double) -> String
+    @Environment(\.theme) private var theme
 
-    init(_ title: String, value: Binding<Double>, in range: ClosedRange<Double>, step: Double, theme: Theme, format: @escaping (Double) -> String) {
-        self.title = title; _value = value; self.range = range; self.step = step; self.theme = theme; self.format = format
+    init(_ title: String, value: Binding<Double>, in range: ClosedRange<Double>, step: Double, format: @escaping (Double) -> String) {
+        self.title = title; _value = value; self.range = range; self.step = step; self.format = format
     }
 
     // Rounded, so that steps such as 0.05 do not collect tiny errors.

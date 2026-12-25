@@ -127,6 +127,13 @@ final class AppState {
     var selectingNotes = false
     var noteSelection: Set<UUID> = []
 
+    /// Ends a selection too, since it could hold notes that are no longer in view.
+    func showFolder(_ folder: Folder?) {
+        if showingDeletedNotes { showingDeletedNotes = false }
+        folderFilter = folder
+        endNoteSelection()
+    }
+
     /// Leaves selection mode, dropping whatever was ticked.
     func endNoteSelection() {
         selectingNotes = false
@@ -156,7 +163,6 @@ final class AppState {
         folderFilter = nil
         activeNoteId = nil
         activeBlock = nil
-        selectedEventId = nil
         endNoteSelection()
         quickNoteKey = teamID.map { "quickNoteId.\($0)" } ?? "quickNoteId"
         quickNoteId = defaults.string(forKey: quickNoteKey).flatMap(UUID.init(uuidString:)) ?? UUID()
@@ -181,6 +187,12 @@ final class AppState {
         didSet { defaults.set(taskGrouping.rawValue, forKey: "taskGrouping") }
     }
 
+    var calendarScope: CalendarScope = .week {
+        didSet { defaults.set(calendarScope.rawValue, forKey: "calendarScope") }
+    }
+
+    var noteFoldersVisible = true { didSet { defaults.set(noteFoldersVisible, forKey: "noteFoldersVisible") } }
+
     var taskPlacement: TaskPlacement = .dialog {
         didSet { defaults.set(taskPlacement.rawValue, forKey: "taskPlacement") }
     }
@@ -202,9 +214,6 @@ final class AppState {
     /// Bumped to ask the window to put the caret in the page's filter field (⌘F).
     var searchFocusRequests = 0
 
-    /// Selected event on the Calendar day timeline.
-    var selectedEventId: String?
-
     var themeMode: ThemeMode = .dark { didSet { saveTheme() } }
     var accent: AccentColor = .blue { didSet { saveTheme() } }
     /// Saved together, because a theme without an accent is read as an older preference.
@@ -222,7 +231,7 @@ final class AppState {
     }
     var agentConnectorEnabled = false { didSet { defaults.set(agentConnectorEnabled, forKey: "agentConnectorEnabled") } }
     var agentConnectorAllowEdits = false { didSet { defaults.set(agentConnectorAllowEdits, forKey: "agentConnectorAllowEdits") } }
-    var agentConnectorStatus = "Off"
+    var agentConnectorStatus = AgentConnectorStatus.off
 
     private(set) var newNoteShortcut = HotKeyCenter.Shortcut.newNote
     var newNoteShortcutError: String?
@@ -280,8 +289,10 @@ final class AppState {
         if defaults.object(forKey: "sidebarWidth") != nil {
             sidebarWidth = min(max(CGFloat(defaults.double(forKey: "sidebarWidth")), Self.sidebarWidths.min), Self.sidebarWidths.max)
         }
+        if defaults.object(forKey: "noteFoldersVisible") != nil { noteFoldersVisible = defaults.bool(forKey: "noteFoldersVisible") }
         taskLayout = TaskLayout(rawValue: defaults.string(forKey: "taskLayout") ?? "") ?? .board
         taskGrouping = TaskGrouping(rawValue: defaults.string(forKey: "taskGrouping") ?? "") ?? .none
+        calendarScope = CalendarScope(rawValue: defaults.string(forKey: "calendarScope") ?? "") ?? .week
         taskPlacement = TaskPlacement(rawValue: defaults.string(forKey: "taskPlacement") ?? "") ?? .dialog
         if defaults.object(forKey: "closeTaskOnOutsideClick") != nil {
             closeTaskOnOutsideClick = defaults.bool(forKey: "closeTaskOnOutsideClick")

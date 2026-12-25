@@ -36,8 +36,9 @@ final class FolderWatcher {
         source.setEventHandler { [weak self] in
             // A download lands as a .part/.crdownload first, so give the write
             // a moment to settle before reading.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                MainActor.assumeIsolated { self?.onChange() }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(600))
+                self?.onChange()
             }
         }
         source.setCancelHandler { [descriptor] in

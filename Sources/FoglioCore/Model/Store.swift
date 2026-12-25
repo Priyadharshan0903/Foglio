@@ -670,6 +670,7 @@ final class Store {
         taskWorkspace.taskOrder = [task.id] + manuallyOrderedTasks.map(\.id)
         guard write(taskWorkspace, to: workspaceURL) else { return }
         if !lanes.contains(task.lane) { task.lane = defaultLane }
+        if let id = task.statusID, !statuses.contains(where: { $0.id == id }) { task.place(in: status(for: task)) }
         tasks.append(task)
         saveTasks()
     }
@@ -788,10 +789,7 @@ final class Store {
     func setStatus(taskId: UUID, statusID: String) {
         guard let i = tasks.firstIndex(where: { $0.id == taskId }),
               let status = statuses.first(where: { $0.id == statusID }) else { return }
-        tasks[i].statusID = status.id
-        tasks[i].workflow = status.category
-        tasks[i].done = status.category == .done
-        tasks[i].completedAt = tasks[i].done ? (tasks[i].completedAt ?? Clock.now()) : nil
+        tasks[i].place(in: status)
         saveTasks()
     }
 
@@ -814,6 +812,27 @@ final class Store {
         taskWorkspace.statuses.remove(at: index)
         taskWorkspace.statuses.insert(status, at: position ?? index)
         write(taskWorkspace, to: workspaceURL)
+    }
+
+    /// Tasks are moved and saved first, so a failed save cannot leave them
+    /// without a status.
+    func deleteStatus(id: String, movingTasksTo destinationID: String) throws {
+        guard let status = statuses.first(where: { $0.id == id }), id != destinationID,
+              let destination = statuses.first(where: { $0.id == destinationID }) else { throw TaskWorkspaceError.missingStatus }
+        guard !status.isBuiltIn else { throw TaskWorkspaceError.builtInStatus }
+        var moved = tasks
+        for i in moved.indices {
+            let shown = self.status(for: moved[i])
+            if shown.id == id { moved[i].place(in: destination) } else if moved[i].statusID == id { moved[i].place(in: shown) }
+        }
+        if moved != tasks {
+            guard write(moved, to: tasksURL) else { return }
+            tasks = moved
+        }
+        var workspace = taskWorkspace
+        workspace.statuses.removeAll { $0.id == id }
+        guard write(workspace, to: workspaceURL) else { return }
+        taskWorkspace = workspace
     }
 
     /// Makes a change and returns why it failed or could not be saved, for the
