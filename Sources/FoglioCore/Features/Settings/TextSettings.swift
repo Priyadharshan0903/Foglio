@@ -30,6 +30,11 @@ struct TextSettings: View {
                 SettingsRow("Line spacing", hint: "The space between lines of text.", theme: theme) {
                     SettingsSlider("Line spacing", value: $state.appearance.noteLineSpacing, in: Appearance.lineSpacings, step: 1, theme: theme) { "\(Int($0)) pt" }
                 }
+                SettingsRow("Text width", hint: "The longest line in a note. Wider windows keep the text centered.", theme: theme) {
+                    SettingsSlider("Text width", value: $state.appearance.noteWidth, in: Appearance.noteWidths, step: 40, theme: theme) {
+                        $0 == Appearance.noteWidths.upperBound ? "Full" : "\(Int($0)) pt"
+                    }
+                }
                 SettingsRow("Code font", hint: "Code blocks, inline code and the Markdown source.", theme: theme) {
                     fontPicker("Code font", Typeface.code, selected: look.codeFont) { state.appearance.codeFont = $0 }
                 }

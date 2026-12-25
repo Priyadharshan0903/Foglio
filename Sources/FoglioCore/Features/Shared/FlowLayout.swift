@@ -1,9 +1,11 @@
 import SwiftUI
 
 /// Lays subviews left-to-right, wrapping to a new line when the next one
-/// wouldn't fit. Used for paragraphs that mix plain words with `[[wiki link]]`
-/// chips, which can't be one `Text` because the links need tap targets.
+/// wouldn't fit.
 struct FlowLayout: Layout {
+    /// Marks a line between groups. It is not drawn where a row starts or ends.
+    struct IsSeparator: LayoutValueKey { static let defaultValue = false }
+
     var spacing: CGFloat = 0
     var lineSpacing: CGFloat = 4
 
@@ -22,9 +24,10 @@ struct FlowLayout: Layout {
             var x = bounds.minX
             for index in row.indices {
                 let size = subviews[index].sizeThatFits(.unspecified)
+                let hidden = subviews[index][IsSeparator.self] && (index == row.indices.first || index == row.indices.last)
                 subviews[index].place(
                     at: CGPoint(x: x, y: y + (row.height - size.height) / 2),
-                    proposal: ProposedViewSize(size)
+                    proposal: ProposedViewSize(width: size.width, height: hidden ? 0 : size.height)
                 )
                 x += size.width + spacing
             }
