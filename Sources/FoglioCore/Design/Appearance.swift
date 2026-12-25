@@ -60,6 +60,8 @@ struct Appearance: Codable, Equatable {
     var textScale = 1.0
     var noteSize = 14.0
     var noteLineSpacing = 5.0
+    /// The longest line in a note, in points. The largest value has no limit.
+    var noteWidth = 720.0
     /// 0xRRGGBB, in place of the nine accents.
     var customAccent: UInt32?
     /// Theme name, then color role. Each theme keeps its own changes.
@@ -72,16 +74,20 @@ struct Appearance: Codable, Equatable {
     /// The wash of the status color behind each board lane.
     var laneTint = 0.1
     var transparency = true
+    /// How clearly the page shows through glass, from frosted to clear.
+    var glassClarity = 0.5
     var shadows = true
     var animations = true
 
     static let textScales = 0.9...1.3
     static let noteSizes = 12.0...22.0
     static let lineSpacings = 0.0...14.0
+    static let noteWidths = 520.0...1000.0
     static let cornerRadii = 0.0...14.0
     static let spacings = 0.85...1.25
     static let lineStrengths = 0.0...3.0
     static let laneTints = 0.0...0.2
+    static let glassClarities = 0.0...1.0
 
     init() {}
 
@@ -99,6 +105,7 @@ struct Appearance: Codable, Equatable {
         textScale = number(.textScale, Self.textScales, textScale)
         noteSize = number(.noteSize, Self.noteSizes, noteSize)
         noteLineSpacing = number(.noteLineSpacing, Self.lineSpacings, noteLineSpacing)
+        noteWidth = number(.noteWidth, Self.noteWidths, noteWidth)
         customAccent = value(.customAccent, customAccent).map { $0 & 0xFFFFFF }
         colors = value(.colors, colors).mapValues { $0.mapValues { $0 & 0xFFFFFF } }
         cornerRadius = number(.cornerRadius, Self.cornerRadii, cornerRadius)
@@ -106,6 +113,7 @@ struct Appearance: Codable, Equatable {
         lineStrength = number(.lineStrength, Self.lineStrengths, lineStrength)
         laneTint = number(.laneTint, Self.laneTints, laneTint)
         transparency = value(.transparency, transparency)
+        glassClarity = number(.glassClarity, Self.glassClarities, glassClarity)
         shadows = value(.shadows, shadows)
         animations = value(.animations, animations)
     }
@@ -116,6 +124,7 @@ struct Appearance: Codable, Equatable {
         let standard = Appearance()
         look.interfaceFont = standard.interfaceFont; look.noteFont = standard.noteFont; look.codeFont = standard.codeFont
         look.textScale = standard.textScale; look.noteSize = standard.noteSize; look.noteLineSpacing = standard.noteLineSpacing
+        look.noteWidth = standard.noteWidth
         return look
     }
 
@@ -124,7 +133,15 @@ struct Appearance: Codable, Equatable {
         var look = Appearance()
         look.interfaceFont = interfaceFont; look.noteFont = noteFont; look.codeFont = codeFont
         look.textScale = textScale; look.noteSize = noteSize; look.noteLineSpacing = noteLineSpacing
+        look.noteWidth = noteWidth
         return look
+    }
+
+    /// The space beside the text of a note, which centers it in a wide page.
+    func noteInset(in width: CGFloat) -> CGFloat {
+        let least = 24.0
+        guard noteWidth < Self.noteWidths.upperBound else { return least }
+        return max(least, ((width - noteWidth * textScale) / 2).rounded(.down))
     }
 
     /// The choices in use. `Theme` reads them for every font and size, and views

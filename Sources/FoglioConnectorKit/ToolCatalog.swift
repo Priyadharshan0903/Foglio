@@ -98,13 +98,13 @@ public enum ToolCatalog {
             tool("note_update", "Update a note title and/or full Markdown body. Get the current revision first.", edit.merging(["title": title, "body": body]) { _, n in n }, ["id", "revision"], read: false),
             tool("note_move", "Move a note to an existing folder without changing its contents.", edit.merging(["folder": id]) { _, n in n }, ["id", "revision", "folder"], read: false),
             tool("calendar_list", "List calendar sources and whether they can be edited. Never returns feed credentials."),
-            tool("calendar_events", "Read calendar events in a date range of at most 92 days. Defaults to the visible week. Times include a timezone.", page.merging(["start": start, "end": start]) { _, n in n }),
-            tool("calendar_event_get", "Read an event and its revision. For feed/file events outside the visible week, supply date from calendar_events.", ["id": id, "date": start], ["id"]),
+            tool("calendar_events", "Read calendar events in a date range of at most 92 days. Defaults to the week or month open in Calendar. Times include a timezone.", page.merging(["start": start, "end": start]) { _, n in n }),
+            tool("calendar_event_get", "Read an event and its revision. For feed/file events outside the week or month open in Calendar, supply date from calendar_events.", ["id": id, "date": start], ["id"]),
             tool("calendar_event_create", "Create a personal event in a writable macOS calendar. Feed/file sources are read-only. Does not add attendees.", eventFields, ["title", "start", "end", "calendar_id"], read: false),
             tool("calendar_event_update", "Edit a personal event using its current revision. Invited or recurring meetings cannot be changed with this tool.", edit.merging(eventFields) { _, n in n }, ["id", "revision"], read: false),
             tool("calendar_event_move", "Reschedule a personal event and/or move it to another writable macOS calendar. Get its revision first.", edit.merging(["start": start, "end": start, "calendar_id": id]) { _, n in n }, ["id", "revision"], read: false),
-            tool("meeting_note_create", "Create a note linked to a meeting. Include date for feed/file events outside the visible week.", ["event_id": id, "date": start, "folder": id, "body": body], ["event_id"], read: false),
-            tool("meeting_task_create", "Add a follow-up task from a meeting. Include date for feed/file events outside the visible week.", ["event_id": id, "date": start, "title": title, "list": id], ["event_id", "title"], read: false)
+            tool("meeting_note_create", "Create a note linked to a meeting. Include date for feed/file events outside the week or month open in Calendar.", ["event_id": id, "date": start, "folder": id, "body": body], ["event_id"], read: false),
+            tool("meeting_task_create", "Add a follow-up task from a meeting. Include date for feed/file events outside the week or month open in Calendar.", ["event_id": id, "date": start, "title": title, "list": id], ["event_id", "title"], read: false)
         ]
     }()
     public static func find(_ name: String) -> ConnectorTool? { tools.first { $0.name == name } }

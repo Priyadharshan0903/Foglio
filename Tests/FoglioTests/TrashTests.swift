@@ -42,6 +42,10 @@ func trashTests() {
         state.selectingNotes = true
         state.noteSelection = [old]
         state.showingDeletedNotes = true
+        state.showFolder(.scratch)
+        Check.expect(!state.showingDeletedNotes && state.folderFilter == .scratch, "choosing a folder leaves the deleted notes")
+        state.showFolder(nil); state.search = "note"; state.selectingNotes = true; state.noteSelection = [old]
+        state.showingDeletedNotes = true
         Check.expect(state.search.isEmpty && state.noteSelection.isEmpty && !state.selectingNotes,
                      "a deleted-note search starts without hidden selections or filters")
         state.search = "Keep"

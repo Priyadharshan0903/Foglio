@@ -13,6 +13,7 @@ struct TasksView: View {
     @State private var collapsedStatuses: Set<String> = []
     @State private var managingStatuses = false
     @State private var renamingStatus: TaskBoardStatus?
+    @State private var deletingStatus: TaskBoardStatus?
     @State private var moveError: String?
     @State private var sort: TaskSort = .manual
     private var projects: [String] { Array(Set(store.tasks.compactMap(\.project).filter { !$0.isEmpty })).sorted() }
@@ -29,17 +30,20 @@ struct TasksView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            filterChips
-            if laneEdit != nil { listNameField.padding(.horizontal, 24).padding(.bottom, 12) }
-            Group {
-                switch state.taskLayout {
-                case .board: board.transition(.opacity)
-                case .list: list.transition(.opacity)
-                case .timeline: TaskTimeline(tasks: visible, state: state, store: store, onOpen: { state.openTask($0) }).transition(.opacity)
-                }
-            }.motion(Motion.fade, value: state.taskLayout)
+        Group {
+            switch state.taskLayout {
+            case .board: board.transition(.opacity)
+            case .list: list.transition(.opacity)
+            case .timeline: TaskTimeline(tasks: visible, state: state, store: store, onOpen: { state.openTask($0) }).transition(.opacity)
+            }
+        }
+        .motion(Motion.fade, value: state.taskLayout)
+        .pageBar(theme) {
+            VStack(alignment: .leading, spacing: 0) {
+                header
+                filterChips
+                if laneEdit != nil { listNameField.padding(.horizontal, Theme.Size.gutter).padding(.top, 12) }
+            }.padding(.bottom, 12)
         }
         .motion(Motion.fade, value: activeFilters.map(\.label))
         .background(theme.page).tint(theme.accentDeep).environment(\.theme, theme)
@@ -61,6 +65,7 @@ struct TasksView: View {
         }
         .sheet(isPresented: $managingStatuses) { TaskStatusManager(store: store, theme: theme) }
         .sheet(item: $renamingStatus) { TaskStatusManager(store: store, theme: theme, renaming: $0) }
+        .sheet(item: $deletingStatus) { TaskStatusDeletion(status: $0, store: store, theme: theme) }
         .alert("The move was not saved", isPresented: Binding(get: { moveError != nil }, set: { if !$0 { moveError = nil } })) {
             Button("OK") { moveError = nil }
         } message: { Text(moveError ?? "") }
@@ -186,7 +191,10 @@ struct TasksView: View {
             DropdownOption("Move left", .arrowLeft, enabled: index > 0) { moveColumn(workflow, to: index - 1) },
             DropdownOption("Move right", .arrowRight, enabled: index < store.statuses.count - 1) {
                 moveColumn(workflow, to: index + 1)
-            }
+            },
+            .divider,
+            DropdownOption(workflow.isBuiltIn ? "Built-in status can’t be deleted" : "Delete status…", .trash,
+                           enabled: !workflow.isBuiltIn) { deletingStatus = workflow }
         ]
     }
 
@@ -222,7 +230,7 @@ struct TasksView: View {
                         }
                     }
                     if visible.isEmpty { emptyList }
-                }.padding(.horizontal, Theme.Size.gutter).padding(.vertical, 16)
+                }.padding(.horizontal, Theme.Size.gutter).padding(.bottom, 16)
             }
         }
     }
@@ -268,15 +276,11 @@ struct TasksView: View {
 
     private var emptyList: some View {
         let filtered = hasFilters || status != .all
-        return VStack(spacing: 6) {
-            Text(filtered ? "No matching tasks" : "No tasks yet").font(Theme.font(.heading, .semibold)).foregroundStyle(theme.text)
-            Text(filtered ? "Change or clear the filters to see more." : "Add the first task to get started.")
-                .font(Theme.font(.body)).foregroundStyle(theme.muted)
-            Group {
-                if filtered { Button("Clear filters", action: clearFilters).buttonStyle(.secondaryAction) }
-                else { Button("New task") { state.createTask(in: store) }.buttonStyle(.primaryAction) }
-            }.padding(.top, 10)
-        }.frame(maxWidth: .infinity).padding(.top, 120)
+        return EmptyMessage(filtered ? "No matching tasks" : "No tasks yet",
+                            filtered ? "Change or clear the filters to see more." : "Add the first task to get started.") {
+            if filtered { Button("Clear filters", action: clearFilters).buttonStyle(.secondaryAction) }
+            else { Button("New task") { state.createTask(in: store) }.buttonStyle(.primaryAction) }
+        }.padding(.top, 120)
     }
 
     /// A board passes the card's cell, as a grouped status spans several rows.

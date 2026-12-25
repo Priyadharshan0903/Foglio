@@ -55,9 +55,14 @@ struct ProjectMark: View {
 struct ProjectLabel: View {
     let name: String
     let store: Store
+    /// Off where there is only room for the mark.
+    var showsName = true
     @Environment(\.theme) private var theme
     var body: some View {
-        HStack(spacing: 6) { ProjectMark(name: name, store: store); Text(name).lineLimit(1) }
+        HStack(spacing: 6) {
+            ProjectMark(name: name, store: store)
+            if showsName { Text(name).lineLimit(1) }
+        }
             .font(Theme.font(.label)).foregroundStyle(theme.muted).help(name)
             .accessibilityElement(children: .ignore).accessibilityLabel("Project \(name)")
     }

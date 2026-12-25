@@ -14,15 +14,32 @@ func todayTests() {
             TaskItem(label: "Overdue", dueDate: due(-3)),
             TaskItem(label: "Finished", done: true, dueDate: due(0)),
             TaskItem(label: "Tomorrow", dueDate: due(1)),
+            TaskItem(label: "Started for tomorrow", workflow: .inProgress, dueDate: due(1)),
             TaskItem(label: "Far away", dueDate: due(40)),
             TaskItem(label: "Undated")
         ]
         let summary = TodaySummary(tasks: tasks, category: \.workflowStatus, now: now)
-        Check.equal(summary.focus.map(\.label), ["Overdue", "Due today", "Started"], "overdue, then today, then started work")
-        Check.equal(summary.upcoming.flatMap(\.tasks).map(\.label), ["Tomorrow"], "upcoming covers two weeks and skips today")
-        Check.equal(summary.line(meetings: 1), "1 meeting · 1 overdue · 1 due today · 1 in progress", "summary line counts open work")
+        Check.equal(summary.focus.map(\.label), ["Overdue", "Due today", "Started", "Started for tomorrow"], "overdue, then today, then started work")
+        Check.equal(summary.upcoming.flatMap(\.tasks).map(\.label), ["Tomorrow"], "upcoming covers two weeks and skips today and started work")
+        Check.equal(summary.focusGroups(limit: 10).map { "\($0.reason.rawValue): \($0.tasks.count)" }, ["Overdue: 1", "Due today: 1", "In progress: 2"], "focus is grouped by why a task is there")
+        Check.equal(summary.focusGroups(limit: 2).map(\.reason), [.overdue, .today], "a short list keeps the most pressing work")
+        Check.equal(summary.line(meetings: 1), "1 meeting · 1 overdue · 1 due today · 2 in progress", "summary line counts open work")
         Check.equal(TodaySummary(tasks: [], category: \.workflowStatus, now: now).line(meetings: nil),
                     "0 due today · 0 in progress", "teams leave meetings out")
+    }
+
+    Check.suite("Today — a meeting link reads as its service") {
+        func place(_ location: String) -> String? {
+            DayEvent(id: "1", title: "Call", start: now, end: now, location: location, organizer: "", attendees: [], calendar: "").placeName
+        }
+        Check.equal(place("https://meet.google.com/abc-defg-hij"), "Google Meet", "a link alone shows the service")
+        Check.equal(place("https://acme.zoom.us/j/123?pwd=x"), "Zoom", "company addresses belong to their service")
+        Check.equal(place("Room 4, https://teams.microsoft.com/l/1"), "Room 4", "a room is kept without the link")
+        Check.equal(place("Room 4 (Floor 2) https://meet.google.com/abc"), "Room 4 (Floor 2)", "a room keeps its own brackets")
+        Check.equal(place("Building A (North) — https://teams.microsoft.com/l/1"), "Building A (North)", "the dash before a link goes with it")
+        Check.equal(place("Room 4 (https://meet.google.com/abc)"), "Room 4", "brackets around the link go with it")
+        Check.equal(place("https://example.com/map"), "https://example.com/map", "other links stay as written")
+        Check.equal(place("No location"), nil, "a missing place is left out")
     }
 
     Check.suite("Timeline — dated tasks run from creation to their due date") {
