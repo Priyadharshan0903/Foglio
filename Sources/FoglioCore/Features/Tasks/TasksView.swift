@@ -197,7 +197,7 @@ struct TasksView: View {
     private var board: some View {
         TaskBoard(state: state, store: store, tasks: visible, filtered: hasFilters || status != .all, completing: completingTaskIDs,
                   laneOptions: columnOptions, onCreate: create, onAddLane: { managingStatuses = true }, onMoved: { sort = .manual },
-                  onError: { moveError = $0 }) { taskActions($0) }
+                  onError: { moveError = $0 }) { taskActions($0, cell: $1) }
     }
 
     private func addButton(_ workflow: TaskBoardStatus) -> some View {
@@ -279,9 +279,10 @@ struct TasksView: View {
         }.frame(maxWidth: .infinity).padding(.top, 120)
     }
 
-    @ViewBuilder private func taskActions(_ task: TaskItem) -> some View {
+    /// A board passes the card's cell, as a grouped status spans several rows.
+    @ViewBuilder private func taskActions(_ task: TaskItem, cell: [TaskItem]? = nil) -> some View {
         Button("Open task…") { state.openTask(task) }
-        let peers = visible.filter { store.status(for: $0).id == store.status(for: task).id }
+        let peers = cell ?? visible.filter { store.status(for: $0).id == store.status(for: task).id }
         if let index = peers.firstIndex(where: { $0.id == task.id }) {
             Button("Move up") { place(task.id, beside: peers[index - 1], after: false) }.disabled(index == 0)
             Button("Move down") { place(task.id, beside: peers[index + 1], after: true) }.disabled(index == peers.count - 1)
