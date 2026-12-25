@@ -20,7 +20,7 @@ func renderPagePreviewsIfRequested() {
         }
     }
     guard let path = environment["FOGLIO_PAGE_PREVIEWS"] else { return }
-    let only = environment["FOGLIO_PAGE_PREVIEW_ONLY"]
+    let only = environment["FOGLIO_PAGE_PREVIEW_ONLY"].map { $0.split(separator: ",").map(String.init) }
     Typo.registerBundledFonts()
     let output = URL(fileURLWithPath: path)
     try! FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
@@ -37,7 +37,7 @@ func renderPagePreviewsIfRequested() {
     calendar.backend = .file; calendar.chooseImport(at: feed)
 
     func render<Content: View>(_ name: String, width: CGFloat = 1240, height: CGFloat = 780, _ content: Content) {
-        if let only, !name.hasPrefix(only) { return }
+        if let only, !only.contains(where: name.hasPrefix) { return }
         let host = NSHostingView(rootView: content)
         let window = ActiveWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
                               styleMask: [.borderless], backing: .buffered, defer: false)
@@ -104,6 +104,9 @@ func renderPagePreviewsIfRequested() {
         }
     }
     samplePage("sample-board")
+    if let story = sampleStore.tasks.first(where: { task in task.kind == .story && sampleStore.tasks.contains { $0.parentID == task.id } }) {
+        state.openTask(story); samplePage("sample-story"); state.closeTask()
+    }
     samplePage("sample-compact", width: 900, height: 700)
     samplePage("sample-wide", width: 1640, height: 700)
     if let status = sampleStore.statuses.first(where: { !$0.isBuiltIn }) {
@@ -200,7 +203,7 @@ func renderPagePreviewsIfRequested() {
             }
         })
     }
-    if environment["FOGLIO_PAGE_PREVIEW_LIVE"] != nil && only == "menus" {
+    if environment["FOGLIO_PAGE_PREVIEW_LIVE"] != nil && only == ["menus"] {
         for mode in [ThemeMode.light, .midnight] {
             let theme = mode.theme
             for (kind, right) in [("menu", false), ("menu", true), ("search", false), ("search", true), ("date", true)] {
@@ -253,7 +256,7 @@ private func scroll(_ view: NSView, by distance: Double) {
 /// Glass and materials are drawn by the window server, so they are missing from
 /// `cacheDisplay`. This shows the window briefly and reads back its own image.
 @MainActor
-private func liveImage(of window: NSWindow) -> CGImage? {
+func liveImage(of window: NSWindow) -> CGImage? {
     showLive(window)
     return capture([window.windowNumber])
 }
