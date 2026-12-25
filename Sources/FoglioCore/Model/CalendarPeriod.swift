@@ -61,10 +61,17 @@ struct CalendarPeriod: Equatable {
         return "\(Self.text(first, sameMonth ? "d" : "d MMM"))–\(Self.text(last, "d MMM"))"
     }
 
+    /// Views ask for the same few formats on every redraw.
+    nonisolated(unsafe) private static let formatters = NSCache<NSString, DateFormatter>()
+
     static func text(_ date: Date, _ format: String) -> String {
+        let zone = NSTimeZone.default, key = "\(format) \(zone.identifier)" as NSString
+        if let formatter = formatters.object(forKey: key) { return formatter.string(from: date) }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_GB")
+        formatter.timeZone = zone
         formatter.dateFormat = format
+        formatters.setObject(formatter, forKey: key)
         return formatter.string(from: date)
     }
 }

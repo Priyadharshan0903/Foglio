@@ -329,6 +329,9 @@ final class CalendarSource {
 
     func refresh(range: DateInterval) async {
         self.range = range
+        // Also abandons a download when another source is chosen.
+        loads += 1
+        isLoading = false
         switch backend {
         case .eventKit:
             refreshAccess()
@@ -409,9 +412,7 @@ final class CalendarSource {
 
     private func reloadFromURL(_ range: DateInterval) async {
         let normalized = Self.normalize(subscriptionURL)
-        loads += 1
         let load = loads
-        isLoading = false
         guard !normalized.isEmpty else {
             events = []
             status = "Paste your calendar's secret iCal address to get started."

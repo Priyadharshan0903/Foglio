@@ -60,12 +60,20 @@ func calendarPeriodTests() {
 
 /// Answers calendar downloads, slowly when the address says so.
 private final class FeedStub: URLProtocol, @unchecked Sendable {
-    nonisolated(unsafe) static var answers: [(delay: Double, title: String?)] = []
+    typealias Answer = (delay: Double, title: String?)
+    /// Downloads run off the main thread, so the queue is locked.
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var queue: [Answer] = []
+    static var answers: [Answer] {
+        get { lock.withLock { queue } }
+        set { lock.withLock { queue = newValue } }
+    }
+    private static func next() -> Answer { lock.withLock { queue.isEmpty ? (delay: 0, title: "First") : queue.removeFirst() } }
     override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "calendar.invalid" }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
     override func startLoading() {
-        let answer = Self.answers.isEmpty ? (delay: 0, title: "First") : Self.answers.removeFirst()
+        let answer = Self.next()
         Thread.sleep(forTimeInterval: answer.delay)
         guard let title = answer.title else { client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet)); return }
         let stamp = CalendarPeriod.text(Calendar.current.startOfDay(for: Date()), "yyyyMMdd")
