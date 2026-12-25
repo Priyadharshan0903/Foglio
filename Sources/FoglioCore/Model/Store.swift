@@ -53,6 +53,9 @@ final class Store {
         return TaskSort.newest.ordered(tasks.filter { !seen.contains($0.id) }) + known
     }
 
+    /// Set by team sync, and empty in Personal.
+    var pullRequests: [UUID: [TaskPullRequest]] = [:]
+
     let root: URL
     private let teamKey: String?
     @ObservationIgnored private(set) var persistenceError: String?

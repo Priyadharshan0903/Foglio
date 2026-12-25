@@ -19,6 +19,7 @@ struct TaskCard: View {
         VStack(alignment: .leading, spacing: Theme.spaced(8)) {
             TaskTitle(task: task, theme: theme, font: Theme.font(.document), lineLimit: 3, animateCompletion: animateCompletion)
             tags
+            PullRequestLine(pullRequests: store.pullRequests[task.id] ?? [])
             // Drops the least important facts first when a lane is narrow.
             ViewThatFits(in: .horizontal) {
                 facts(blocked: blocked, subItems: subItems, files: true, estimate: true)

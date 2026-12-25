@@ -31,6 +31,14 @@ enum WorkspaceAction {
 protocol WorkspaceAPI: TeamTaskAPI {
     func memberships(_ action: WorkspaceAction) async throws -> Memberships
     func invite(team: UUID) async throws -> String
+    func repositories(team: UUID) async throws -> [TeamRepository]
+    func connect(team: UUID, repository: String) async throws -> [TeamRepository]
+    func disconnect(team: UUID, repository: Int) async throws
+}
+
+struct TeamRepository: Decodable, Identifiable, Equatable {
+    let id: Int
+    let name: String
 }
 
 struct WorkspaceError: LocalizedError, Decodable {
@@ -134,6 +142,31 @@ final class LocalWorkspaceAPI: NSObject, WorkspaceAPI, URLSessionTaskDelegate {
 
     func deleteTask(team: UUID, id: UUID) async throws {
         _ = try await write("DELETE", "teams/\(team)/tasks/\(id)", nil)
+    }
+
+    func linkPullRequest(team: UUID, task: UUID, url: String) async throws -> TeamTask {
+        let body = try JSONEncoder().encode(["url": url])
+        return try TeamChanges.decoder.decode(TeamTask.self, from: await write("POST", "teams/\(team)/tasks/\(task)/pull-requests", body))
+    }
+
+    func unlinkPullRequest(team: UUID, task: UUID, _ pullRequest: TaskPullRequest) async throws {
+        _ = try await write("DELETE", "teams/\(team)/tasks/\(task)/pull-requests/\(pullRequest.repositoryId)/\(pullRequest.number)", nil)
+    }
+
+    private struct Repositories: Decodable { let repositories: [TeamRepository] }
+
+    func repositories(team: UUID) async throws -> [TeamRepository] {
+        let list: Repositories = try await request("teams/\(team)/repositories")
+        return list.repositories
+    }
+
+    func connect(team: UUID, repository: String) async throws -> [TeamRepository] {
+        let list: Repositories = try await request("teams/\(team)/repositories", ["repository": repository])
+        return list.repositories
+    }
+
+    func disconnect(team: UUID, repository: Int) async throws {
+        _ = try await send("DELETE", "teams/\(team)/repositories/\(repository)")
     }
 
     private func write(_ method: String, _ path: String, _ body: Data?) async throws -> Data {

@@ -43,10 +43,20 @@ Foglio sends your changes about a second after you make them and checks for team
 - **Offline:** keep working. Changes are saved on this Mac and sent later. A new task shows `PLAT-?` until the server numbers it.
 - **Two people edit one task:** changes to different fields are both kept. For the same field, the last one to reach the server wins.
 - **Two people edit one description:** the task keeps the first one saved. The other person’s text goes into a note, with a link in the sidebar.
-- **An open task** does not change while you are editing it. Syncing continues when you close it.
+- **An open task** does not change while you are editing it, except for its pull requests. Syncing continues when you close it.
 - **Only on this Mac for now:** the assignee, attachments, lanes, related and duplicate links, project logos, and columns you add. A task in an added column appears to teammates in the built-in column of the same kind. Uploaded tasks show teammates the upload date as the created or completed date.
 
 Sync state is in `team-sync.json` inside the team’s folder. Agent access still uses your Personal tasks only.
+
+## Pull requests on team tasks
+
+The API must be receiving [GitHub events](../server/README.md#github-webhooks) from the repository.
+
+1. Open or update a pull request, so the server learns about the repository.
+2. As an owner or admin, go to **Settings → Organizations**. Under the active team, enter `owner/repository` and choose **Connect**.
+3. Open a task and choose **Copy branch name** under **Development**. A pull request from that branch, or with the ticket ID in its title, is linked automatically. You can also paste a pull request link there.
+
+The card shows how many pull requests are linked and the state that needs attention most. **Unlink** and **Link** save at once, even if you then cancel the task’s other edits.
 
 ## Browse PostgreSQL
 

@@ -35,6 +35,9 @@ struct TaskDetailEditor: View {
     /// The links from when the editor opened. Kept in state, because `init` runs
     /// again on redraw and would mistake a link added since for one removed here.
     @State private var originalLinks: TaskLinks
+    #if FOGLIO_DEV
+    @Environment(WorkspaceSession.self) private var workspaces: WorkspaceSession?
+    #endif
     @State private var estimate: Int
     @State private var saveError: String?
     @State private var controller = NoteEditorController()
@@ -210,6 +213,11 @@ struct TaskDetailEditor: View {
                     RichTextEditor(id: task.id, markdown: $details, controller: controller, theme: theme, baseURL: store.root,
                                    placeholder: "Add a description…", accessibilityName: "Task description", inset: margin)
                         .frame(minHeight: Theme.scaled(260), maxHeight: .infinity)
+                    #if FOGLIO_DEV
+                    if let workspaces, workspaces.activeTeam != nil, workspaces.store === store, !isNew {
+                        section { DevelopmentSection(taskID: task.id, store: store, session: workspaces) }
+                    }
+                    #endif
                     subItems(wide: geometry.size.width >= Theme.scaled(660))
                     if !attachments.isEmpty {
                         section {

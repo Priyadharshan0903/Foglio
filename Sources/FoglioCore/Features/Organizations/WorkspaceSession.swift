@@ -30,6 +30,8 @@ final class WorkspaceSession {
     /// Why team tasks are not in step with the server, or `nil` when they are.
     private(set) var syncProblem: String?
     private(set) var syncConflict: TeamTaskSync.Conflict?
+    /// The active team's GitHub repositories, or `nil` until the server has answered.
+    private(set) var repositories: [TeamRepository]?
     @ObservationIgnored private var sync: TeamTaskSync?
     @ObservationIgnored private var scheduledSync: Task<Void, Never>?
 
@@ -134,6 +136,43 @@ final class WorkspaceSession {
         }
     }
 
+    func loadRepositories() async {
+        guard let team = activeTeam?.id, let list = try? await api.repositories(team: team), team == activeTeam?.id else { return }
+        repositories = list
+    }
+
+    /// These return what went wrong, for the view to show.
+    func connect(_ repository: String) async -> String? {
+        await changePullRequests { team, _ in
+            let list = try await api.connect(team: team, repository: repository)
+            if team == activeTeam?.id { repositories = list }
+        }
+    }
+
+    func disconnect(_ repository: TeamRepository) async -> String? {
+        await changePullRequests { team, _ in
+            try await api.disconnect(team: team, repository: repository.id)
+            if team == activeTeam?.id { repositories?.removeAll { $0 == repository } }
+        }
+    }
+
+    func linkPullRequest(_ url: String, to task: UUID) async -> String? {
+        await changePullRequests { _, sync in try await sync.link(url, to: task) }
+    }
+
+    func unlink(_ pullRequest: TaskPullRequest, from task: UUID) async -> String? {
+        await changePullRequests { _, sync in try await sync.unlink(pullRequest, from: task) }
+    }
+
+    private func changePullRequests(_ change: (UUID, TeamTaskSync) async throws -> Void) async -> String? {
+        guard let team = activeTeam?.id, let sync else { return nil }
+        do { try await change(team, sync) } catch {
+            return (error as? WorkspaceError)?.message ?? "Can’t reach the server. Try again when you’re online."
+        }
+        await syncTasks()
+        return nil
+    }
+
     /// The other version is in a note, because the task now has the teammate's text.
     func openConflict() {
         guard let conflict = syncConflict else { return }
@@ -225,7 +264,7 @@ final class WorkspaceSession {
         store = next
         sync = team.map { TeamTaskSync(store: next, team: $0, api: api) }
         if team != nil { next.onTaskChange = { [weak self] in self?.scheduleSync() } }
-        (syncProblem, syncConflict) = (nil, nil)
+        (syncProblem, syncConflict, repositories) = (nil, nil, nil)
         state.forgetDeletedTask(in: outgoing)
         state.resetForWorkspace(teamID: team?.id)
         activeTeam = team

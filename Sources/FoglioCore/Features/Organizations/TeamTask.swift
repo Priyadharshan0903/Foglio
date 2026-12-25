@@ -76,9 +76,10 @@ struct TeamTask: Decodable {
     let version: Int
     let createdAt: Date
     let completedAt: Date?
+    let pullRequests: [TaskPullRequest]
     var fields: TeamTaskFields
 
-    private enum CodingKeys: CodingKey { case id, ticketNumber, version, createdAt, completedAt }
+    private enum CodingKeys: CodingKey { case id, ticketNumber, version, createdAt, completedAt, pullRequests }
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -87,6 +88,7 @@ struct TeamTask: Decodable {
         version = try values.decode(Int.self, forKey: .version)
         createdAt = try values.decode(Date.self, forKey: .createdAt)
         completedAt = try values.decodeIfPresent(Date.self, forKey: .completedAt)
+        pullRequests = try values.decodeIfPresent([TaskPullRequest].self, forKey: .pullRequests) ?? []
         fields = try TeamTaskFields(from: decoder)
         fields.blockedBy.sort { $0.uuidString < $1.uuidString }
     }
@@ -123,5 +125,7 @@ protocol TeamTaskAPI {
     func createTask(team: UUID, id: UUID, fields: [String: Any]) async throws -> TeamTask
     func updateTask(team: UUID, id: UUID, fields: [String: Any]) async throws -> TeamTask
     func deleteTask(team: UUID, id: UUID) async throws
+    func linkPullRequest(team: UUID, task: UUID, url: String) async throws -> TeamTask
+    func unlinkPullRequest(team: UUID, task: UUID, _ pullRequest: TaskPullRequest) async throws
 }
 #endif
