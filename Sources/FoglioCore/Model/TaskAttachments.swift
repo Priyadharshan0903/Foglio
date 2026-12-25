@@ -9,10 +9,11 @@ struct TaskAttachment: Codable, Equatable, Identifiable {
 }
 
 enum TaskAttachmentError: LocalizedError {
-    case folder(String)
+    case folder(String), notAFile(String)
     var errorDescription: String? {
         switch self {
         case .folder(let name): "“\(name)” is a folder. Attach its files, or a zip of it."
+        case .notAFile(let name): "“\(name)” is not a file that can be attached."
         }
     }
 }
@@ -25,18 +26,21 @@ extension Store {
     }
 
     /// Copies files into the library. Either all of them are added or none.
+    /// Links are followed, because archives leave out links and folders, and
+    /// documents such as .pages can be folders. A failure removes the new copies
+    /// even after a failed save, because nothing refers to them yet.
     func copyAttachments(_ files: [URL]) throws -> [TaskAttachment] {
         var copies: [TaskAttachment] = []
         do {
             for file in files {
-                // Documents such as .pages can be folders too, which archives leave out.
-                guard try file.resourceValues(forKeys: [.isDirectoryKey]).isDirectory != true else {
-                    throw TaskAttachmentError.folder(file.lastPathComponent)
-                }
-                copies.append(TaskAttachment(path: try LibraryAttachments.copy(file, into: root), name: file.lastPathComponent))
+                let source = file.resolvingSymlinksInPath()
+                let values = try source.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey])
+                guard values.isDirectory != true else { throw TaskAttachmentError.folder(file.lastPathComponent) }
+                guard values.isRegularFile == true else { throw TaskAttachmentError.notAFile(file.lastPathComponent) }
+                copies.append(TaskAttachment(path: try LibraryAttachments.copy(source, into: root), name: file.lastPathComponent))
             }
         } catch {
-            removeUnusedAttachments(copies)
+            for copy in copies { if let file = attachmentURL(copy) { try? FileManager.default.removeItem(at: file) } }
             throw error
         }
         return copies
