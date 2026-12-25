@@ -21,13 +21,14 @@ protocol SignInService: AnyObject {
 @Observable @MainActor
 final class SignIn {
     enum Problem: Error {
-        case cancelled, offline, unavailable, ended
+        case cancelled, offline, unavailable, notSaved, ended
 
         var message: String {
             switch self {
             case .cancelled: "Sign-in wasn’t finished, and nothing has changed. Try again when you’re ready."
             case .offline: "You’re offline. Connect to the internet, then sign in again."
             case .unavailable: "The sign-in service isn’t answering. Try again in a few minutes."
+            case .notSaved: "Foglio couldn’t save your sign-in. Unlock your login keychain, then try again."
             case .ended: "Your session ended. Sign in again to sync your team’s tasks. Your work is still on this Mac."
             }
         }
@@ -82,7 +83,7 @@ final class SignIn {
     }
 }
 
-/// Stands in for the real service until it exists (#132), to try the pages in Foglio Dev.
+/// Stands in for the real service (#138), to try the pages in Foglio Dev without a provider.
 /// It opens no browser and checks nothing.
 final class ExampleSignIn: SignInService {
     static var ifRequested: SignIn? {

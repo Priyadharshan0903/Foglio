@@ -111,17 +111,23 @@ private enum DeviceCredential {
 }
 
 final class LocalWorkspaceAPI: NSObject, WorkspaceAPI, URLSessionTaskDelegate {
-    private let credential: @Sendable () throws -> String
+    private let credential: () async throws -> String
     private let session = URLSession(configuration: .ephemeral)
-    private let port: UInt16
+    private let server: URL
 
+    /// The device key only ever goes to the server on this Mac.
     override init() {
-        port = 8788
+        server = SignInSettings.localServer
         credential = { try DeviceCredential.readOrCreate() }
     }
 
+    init(server: URL, accessToken: @escaping () async throws -> String) {
+        self.server = server
+        credential = accessToken
+    }
+
     init(testPort: UInt16, credential: String) {
-        self.port = testPort
+        server = URL(string: "http://127.0.0.1:\(testPort)")!
         self.credential = { credential }
     }
 
@@ -162,7 +168,7 @@ final class LocalWorkspaceAPI: NSObject, WorkspaceAPI, URLSessionTaskDelegate {
         _ = try await send("DELETE", "orgs/\(organization)/members/\(member)")
     }
 
-    // Keep authorization headers and invitation bodies on loopback.
+    // Authorization headers and invitation bodies go only to the server they are meant for.
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)
@@ -239,11 +245,11 @@ final class LocalWorkspaceAPI: NSObject, WorkspaceAPI, URLSessionTaskDelegate {
 
     private func send(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil,
                       headers: [String: String] = [:], timeout: TimeInterval = 7) async throws -> Data {
-        var url = URL(string: "http://127.0.0.1:\(port)/v1/")!.appendingPathComponent(path)
+        var url = server.appendingPathComponent("v1").appendingPathComponent(path)
         if !query.isEmpty { url.append(queryItems: query) }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.httpMethod = method
-        request.setValue("Bearer " + (try credential()), forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer " + (try await credential()), forHTTPHeaderField: "Authorization")
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
