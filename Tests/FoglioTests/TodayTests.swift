@@ -66,17 +66,22 @@ func todayTests() {
         Check.expect(TimelineModel(tasks: [], now: now).groups.isEmpty, "no tasks makes an empty timeline")
     }
 
-    Check.suite("Today — the schedule highlights what is on, or what is next") {
+    Check.suite("Today — the timeline highlights what is on, or what is next") {
         func meeting(_ id: String, _ start: Double, _ end: Double) -> DayEvent {
             DayEvent(id: id, title: id, start: now.addingTimeInterval(start * 60), end: now.addingTimeInterval(end * 60),
                      location: "", organizer: "—", attendees: [], calendar: "Studio")
         }
         let past = meeting("past", -90, -30), on = meeting("on", -10, 20), overlap = meeting("overlap", -5, 40)
         let ending = meeting("ending", -30, 0), next = meeting("next", 60, 90), later = meeting("later", 120, 150)
-        Check.equal(TodaySchedule.highlighted([past, next, later], now: now), ["next"], "the next meeting when nothing is on")
-        Check.equal(TodaySchedule.highlighted([past, on, overlap, next], now: now), ["on", "overlap"], "every meeting under way")
-        Check.equal(TodaySchedule.highlighted([ending, meeting("starting", 0, 30), next], now: now), ["starting"], "a meeting ends as the next begins")
-        Check.equal(TodaySchedule.highlighted([past], now: now), [], "nothing once the day is over")
+        Check.equal(TodayTimeline.highlighted([past, next, later], now: now), ["next"], "the next meeting when nothing is on")
+        Check.equal(TodayTimeline.highlighted([past, on, overlap, next], now: now), ["on", "overlap"], "every meeting under way")
+        Check.equal(TodayTimeline.highlighted([ending, meeting("starting", 0, 30), next], now: now), ["starting"], "a meeting ends as the next begins")
+        Check.equal(TodayTimeline.highlighted([past], now: now), [], "nothing once the day is over")
+        let day = TodayTimeline(events: [later, next, on, past], now: now)
+        Check.expect(day.earlier.map(\.id) == ["past"] && day.current.map(\.id) == ["on"] && day.later.map(\.id) == ["next", "later"],
+                     "the timeline puts finished meetings before the current time, then what is on, then the rest in order")
+        let evening = TodayTimeline(events: [past, ending], now: now)
+        Check.expect(evening.earlier.map(\.id) == ["past", "ending"] && evening.current.isEmpty && evening.later.isEmpty, "after the last meeting everything is earlier")
     }
 
     Check.suite("Title bar — double-click follows the system setting") {

@@ -13,7 +13,7 @@ Write in a familiar editor, organize tasks on a board, list or timeline, and tur
 <table>
 <tr><th>Today</th><th>Task details</th></tr>
 <tr>
-<td><img src="docs/images/today.png" alt="Today with the next meeting, tasks that need attention, recent notes and the day's schedule" width="720"></td>
+<td><img src="docs/images/today.png" alt="Today as one timeline: earlier meetings, the current time, the next meeting, tasks that need attention and what is coming up" width="720"></td>
 <td><img src="docs/images/task-editor.png" alt="A story open over the board, with its description and sub-items beside its properties" width="720"></td>
 </tr>
 <tr><th>Notes</th><th>Calendar</th></tr>
@@ -23,7 +23,7 @@ Write in a familiar editor, organize tasks on a board, list or timeline, and tur
 </tr>
 </table>
 
-- **Today:** the next meeting, tasks that are overdue, due today or in progress, what is coming up, recent notes and the day's schedule.
+- **Today:** the day as one timeline: meetings that are over, a line at the current time, the meeting under way or next, tasks that are overdue, due today or in progress, the rest of the day and what is due soon. Recent notes sit under the title.
 - **Notes:** rich text, headings, highlights, nested numbered and unordered lists, circular checklists, quotes, code, tables, links, and attachments. Paste from a web page and the formatting stays; paste or drop images and files straight into a note. Markdown files remain readable outside Foglio.
 - **Tasks:** board, list and timeline views, drag between or within status columns with saved manual ordering, custom statuses, stable `FOG-42` ticket IDs, story, task, and bug types with subtasks and sub-bugs, priorities, projects, assignees, labels, due dates, estimates, and blocking relationships.
 - **Calendar:** day, week and month views of macOS Calendar, a calendar URL, or an `.ics` file. Create a meeting note or a follow-up task without leaving the workspace.
@@ -98,7 +98,7 @@ In **Settings → Shortcuts**, click the New Note shortcut and press a new combi
 
 **Day**, **Week** and **Month** show your meetings, with one color for each calendar. The arrows move by a day, week or month, **Today** returns to the current time, and the date button goes to any date. Meetings that overlap are shown side by side, and one that runs past midnight continues on the next day. In a month, click a day's number to open that day.
 
-Click a meeting for its details, to join it, or to start a note or a follow-up task from it; these are also in its context menu. Today shows the next meeting and the day's schedule with the same details and actions. **•••** has **Refresh** and **Calendar source…**, where you choose macOS Calendar, a calendar URL, or an `.ics` file. Foglio says so when a source cannot be read or an export is out of date. It does not show all-day events or create meetings.
+Click a meeting for its details in a panel at the right edge, to join it, or to start a note or a follow-up task from it; these are also in its context menu. Today shows the same meetings in its timeline, where the next one can be joined from its row. **•••** has **Refresh** and **Calendar source…**, where you choose macOS Calendar, a calendar URL, or an `.ics` file. Foglio says so when a source cannot be read or an export is out of date. It does not show all-day events or create meetings.
 
 ## Connect your agents
 
