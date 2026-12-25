@@ -99,26 +99,18 @@ struct NoteEditor: View {
     }
 
     private var moreMenu: some View {
-        Menu {
-            Button(state.sourceMode ? "Return to writing" : "Edit as Markdown") { state.sourceMode.toggle() }
-            Menu("Link to a task") {
-                Button("None") { setPin(nil) }
-                ForEach(store.pinTargets, id: \.self) { target in
-                    Button(target) { setPin(target) }
-                }
-            }
-            Button("Add checklist items to Tasks") { addChecklistTasks() }
-                .disabled(!checklist.contains { block in
-                    if case .todo(let text, false) = block { return !text.isEmpty && !store.hasTask(labelled: text) }
-                    return false
-                })
-            Divider()
-            Button("Delete Note…", role: .destructive, action: onDelete)
-        } label: {
-            LucideIcon(.circleEllipsis, .large).foregroundStyle(theme.muted)
-        }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .help("Note options").accessibilityLabel("Note options")
+        ThemedDropdown(title: "Note options", theme: theme, symbol: .ellipsis, options: [
+            DropdownOption(state.sourceMode ? "Return to writing" : "Edit as Markdown") { state.sourceMode.toggle() },
+            .submenu("Link to a task", [DropdownOption("None", selected: note.pin == nil) { setPin(nil) }] + store.pinTargets.map { target in
+                DropdownOption(target, selected: note.pin == target) { setPin(target) }
+            }),
+            DropdownOption("Add checklist items to Tasks", enabled: checklist.contains { block in
+                if case .todo(let text, false) = block { return !text.isEmpty && !store.hasTask(labelled: text) }
+                return false
+            }) { addChecklistTasks() },
+            .divider,
+            DropdownOption("Delete Note…", .trash, action: onDelete)
+        ])
     }
 
     private func setPin(_ pin: String?) {

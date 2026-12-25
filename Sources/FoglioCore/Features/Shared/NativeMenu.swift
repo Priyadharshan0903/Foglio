@@ -10,6 +10,7 @@ enum NativeMenu {
         menu.appearance = NSAppearance(named: theme.isDark ? .darkAqua : .aqua)
         menu.font = Typo.sansNSFont(Theme.TextSize.body.points)
         for option in options {
+            if option.isDivider { menu.addItem(.separator()); continue }
             let target = MenuAction(option.action)
             let key = shortcut(option.hint)
             let item = NSMenuItem(title: option.title, action: #selector(MenuAction.run), keyEquivalent: key.key)
@@ -20,6 +21,7 @@ enum NativeMenu {
             item.state = option.selected ? .on : .off
             item.isEnabled = option.enabled
             item.image = option.image ?? option.symbol?.image()
+            if !option.children.isEmpty { item.submenu = make(option.children, theme: theme) }
             menu.addItem(item)
         }
         return menu
@@ -45,8 +47,13 @@ enum NativeMenu {
     }
 
     static func open(_ menu: NSMenu, below view: NSView) {
+        guard let window = view.window else { return }
         menu.minimumWidth = view.bounds.width
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.isFlipped ? view.bounds.maxY + DropdownPlacement.gap : -DropdownPlacement.gap), in: view)
+        // The system draws a menu's edge slightly outside the size it reports.
+        let anchor = window.convertToScreen(view.convert(view.bounds, to: nil)).insetBy(dx: 0, dy: -DropdownPlacement.gap)
+        let screen = (window.screen ?? NSScreen.main)?.visibleFrame ?? anchor
+        let corner = DropdownPlacement.topLeft(anchor: anchor, size: menu.size, screen: screen, window: window.frame)
+        menu.popUp(positioning: nil, at: view.convert(window.convertPoint(fromScreen: corner), from: nil), in: view)
     }
 }
 

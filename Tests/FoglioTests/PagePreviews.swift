@@ -126,10 +126,10 @@ func renderPagePreviewsIfRequested() {
     if environment["FOGLIO_PAGE_PREVIEW_LIVE"] != nil && only == "menus" {
         for mode in [ThemeMode.light, .midnight] {
             let theme = mode.theme
-            for kind in ["menu", "search", "date"] {
+            for (kind, right) in [("menu", false), ("menu", true), ("search", false), ("search", true), ("date", true)] {
                 let reference = MenuAnchor.Reference()
                 let options = TaskPriority.allCases.map { DropdownOption($0.label, $0.symbol, selected: $0 == .high, enabled: $0 != .none) {} }
-                let control = Text(kind).frame(width: 150, height: 32).background(theme.field).background(MenuAnchor(reference: reference))
+                let control = Text(kind).frame(width: kind == "menu" && right ? 70 : 150, height: 32).background(theme.field).background(MenuAnchor(reference: reference))
                     .dropdown(isPresented: .constant(kind != "menu")) {
                         if kind == "date" { ThemedDateCalendar(selection: .constant(Clock.now()), theme: theme, onClose: {}) } else {
                             DropdownPanel(title: "Labels", theme: theme, search: "Find or add labels", multiple: true, options: options, close: {})
@@ -137,13 +137,13 @@ func renderPagePreviewsIfRequested() {
                     }
                 let window = ActiveWindow(contentRect: NSRect(x: 200, y: 300, width: 420, height: 460), styleMask: [.borderless], backing: .buffered, defer: false)
                 window.isReleasedWhenClosed = false
-                window.contentView = NSHostingView(rootView: VStack { control; Spacer() }.foregroundStyle(theme.text).padding(50)
-                    .frame(width: 420, height: 460, alignment: .topLeading).background(theme.page).environment(\.theme, theme))
+                window.contentView = NSHostingView(rootView: VStack { control; Spacer() }.foregroundStyle(theme.text).padding(.vertical, 50).padding(.horizontal, 24)
+                    .frame(width: 420, height: 460, alignment: right ? .topTrailing : .topLeading).background(theme.page).environment(\.theme, theme))
                 let menu = kind == "menu" ? NativeMenu.make(options, theme: theme) : nil
                 window.contentView?.layoutSubtreeIfNeeded()
                 if let image = floatingImage(of: window, menu: menu.flatMap { menu in reference.view.map { (menu, $0) } }) {
                     try! NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!
-                        .write(to: output.appendingPathComponent("menus-\(kind)-\(mode.rawValue).png"))
+                        .write(to: output.appendingPathComponent("menus-\(kind)\(right ? "-right" : "")-\(mode.rawValue).png"))
                 }
                 window.close()
             }
