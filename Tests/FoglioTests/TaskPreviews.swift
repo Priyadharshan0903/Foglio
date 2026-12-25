@@ -150,7 +150,7 @@ private struct TaskDragFeedbackPreview: View {
         VStack(spacing: 12) {
             Text("Same-lane drag feedback").font(Theme.font(.label)).foregroundStyle(theme.muted)
             VStack(alignment: .leading, spacing: 8) {
-                Label("To do", icon: .circle).font(Theme.font(.body, .semibold)).foregroundStyle(theme.text)
+                Label("To do", icon: .circleDot).font(Theme.font(.body, .semibold)).foregroundStyle(theme.text)
                     .frame(height: 32)
                 sampleCard("FOG-12", "Prepare the welcome page")
                 TaskDropPlaceholder(height: 120, theme: theme)

@@ -70,7 +70,7 @@ struct Appearance: Codable, Equatable {
     var spacing = 1.0
     var lineStrength = 1.0
     /// The wash of the status color behind each board lane.
-    var laneTint = 0.06
+    var laneTint = 0.1
     var transparency = true
     var shadows = true
     var animations = true

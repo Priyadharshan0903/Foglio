@@ -43,6 +43,8 @@ enum Glyph: String, CaseIterable {
     case equal
     case files = "files-01"
     case fileText = "file-02"
+    /// Drawn from flag-02 with its cloth filled in.
+    case flag = "flag-solid"
     case folder = "folder-01"
     case gantt = "chart-gantt"
     case hardDrive = "hard-drive"
@@ -110,6 +112,21 @@ enum Glyph: String, CaseIterable {
         let image = Bundle.module.url(forResource: rawValue, withExtension: "svg").flatMap(NSImage.init(contentsOf:)) ?? NSImage()
         image.size = NSSize(width: points, height: points)
         image.isTemplate = true
+        Self.cache[key] = image
+        return image
+    }
+
+    /// Native menus draw template images in the text color, so a colored icon
+    /// has its color painted in.
+    @MainActor func image(_ size: Theme.IconSize = .regular, tint: Color) -> NSImage {
+        let key = "\(rawValue) \(size.points) \(Shade.hex(tint))"
+        if let image = Self.cache[key] { return image }
+        let mark = image(size), ink = NSColor(tint)
+        let image = NSImage(size: mark.size, flipped: false) { bounds in
+            mark.draw(in: bounds)
+            ink.setFill(); bounds.fill(using: .sourceAtop)
+            return true
+        }
         Self.cache[key] = image
         return image
     }

@@ -120,7 +120,7 @@ extension Appearance {
 
 extension Theme {
     /// State colors, used for status marks, lanes and dates.
-    var progress: Color { ownProgress ?? Mark.blue.color(self) }
+    var progress: Color { ownProgress ?? Mark.amber.color(self) }
     var done: Color { ownDone ?? Mark.green.color(self) }
     var attention: Color { ownAttention ?? Mark.coral.color(self) }
 
