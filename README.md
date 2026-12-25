@@ -62,6 +62,8 @@ The [team roadmap](docs/roadmap.md) links each GitHub issue to its local impleme
 
 Run `make dev` for team onboarding. In **Settings → Organizations**, create an organization and its first team or join with a code. Use `make dev-invite` to get a local demo code. The sidebar shows the active team and organization. **Connected** means the local server is reachable. Team tasks are shared through that server and also kept on this Mac, so you can work offline. Notes stay in separate local libraries.
 
+To see pull requests on team tasks, follow [Connect GitHub on your Mac](docs/connect-github.md).
+
 The [Go service](server/README.md) stores organizations, teams, roles, membership history and invitations in PostgreSQL. See the [database diagram](docs/database-schema.md) or run `make dev-db` to [browse the local database](docs/local-development.md#browse-postgresql). Foglio Dev uses a device credential in Keychain. Personal works without an account or server. See the [HTTP contract](contracts/openapi.yaml). The [AWS configuration](infra/README.md) is disabled.
 
 ## Editor and task controls
