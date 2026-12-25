@@ -29,6 +29,21 @@ final class FixtureWorkspaceAPI: WorkspaceAPI {
     }
 
     func invite(team: UUID) async throws -> String { "fixture" }
+
+    private var servers: [UUID: FakeTeamServer] = [:]
+    private func server(_ team: UUID) throws -> FakeTeamServer {
+        if offline { throw URLError(.cannotConnectToHost) }
+        if servers[team] == nil { servers[team] = FakeTeamServer() }
+        return servers[team]!
+    }
+    func changes(team: UUID, after: Int) async throws -> TeamChanges { try await server(team).changes(team: team, after: after) }
+    func createTask(team: UUID, id: UUID, fields: [String: Any]) async throws -> TeamTask {
+        try await server(team).createTask(team: team, id: id, fields: fields)
+    }
+    func updateTask(team: UUID, id: UUID, fields: [String: Any]) async throws -> TeamTask {
+        try await server(team).updateTask(team: team, id: id, fields: fields)
+    }
+    func deleteTask(team: UUID, id: UUID) async throws { try await server(team).deleteTask(team: team, id: id) }
 }
 
 @MainActor
@@ -67,7 +82,9 @@ func workspaceTests() async {
     Check.expect(quick != teamQuick, "each workspace owns its quick note")
     session.store.updateNoteBody(id: teamQuick, body: "Team draft")
     session.store.addTask(TaskItem(label: "Send brief"))
-    Check.equal(session.store.tasks.first?.ticketID, "PLAT-1", "team keys appear on local tasks")
+    Check.equal(session.store.tasks.first?.ticketID, "PLAT-?", "a new team task has no number yet")
+    await session.syncTasks()
+    Check.expect(session.store.tasks.first?.ticketID == "PLAT-1" && session.syncProblem == nil, "the server gives it one")
     let firstRoot = session.store.root
     await session.perform(.addTeam(organization: api.organizations[0].id, team: "Design", key: "DSN"))
     Check.expect(session.activeTeam == api.second && session.store.tasks.isEmpty && session.store.root != firstRoot,
@@ -87,6 +104,8 @@ func workspaceTests() async {
     await relaunched.start()
     Check.expect(relaunched.activeTeam == api.first && relaunched.store.tasks.first?.ticketID == "PLAT-1", "relaunch restores a verified team and ticket ID")
     api.offline = true
+    await relaunched.syncTasks()
+    Check.expect(relaunched.syncProblem != nil && relaunched.connection == .offline, "the sidebar says when team tasks cannot be sent")
     await relaunched.refresh()
     Check.expect(relaunched.connection == .offline && relaunched.activeTeam == api.first, "a network failure marks the active session offline")
     let retry = WorkspaceSession(state: AppState(defaults: defaults), personal: personal, defaults: defaults, api: api)
@@ -141,6 +160,7 @@ private func checkDisposableAPIIfRequested() async {
         } catch let error as WorkspaceError {
             Check.expect(error.inputRejected, "the client recognizes an invalid invite response")
         }
+        await syncScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, first: owner, second: guest)
     } catch { Check.expect(false, "native client integration failed — \(error.localizedDescription)") }
 }
 #endif

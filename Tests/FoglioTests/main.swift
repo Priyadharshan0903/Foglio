@@ -51,6 +51,7 @@ MainActor.assumeIsolated { renderLandingAssetsIfRequested() }
 connectorProtocolTests()
 Task { @MainActor in
     #if FOGLIO_DEV
+    await teamTaskSyncTests()
     await workspaceTests()
     #endif
     await calendarReloadTests()

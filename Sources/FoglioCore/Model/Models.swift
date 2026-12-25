@@ -255,7 +255,8 @@ struct TaskItem: Identifiable, Equatable, Codable {
     var attachments: [TaskAttachment]?
     /// Absent in older libraries and archives, which means a plain task.
     var type: TaskType?
-    var ticketID: String { ticketNumber.map { "\(ticketKey ?? "FOG")-\($0)" } ?? "" }
+    /// A new team task shows a question mark until the server gives it a number.
+    var ticketID: String { ticketNumber.map { "\(ticketKey ?? "FOG")-\($0)" } ?? ticketKey.map { "\($0)-?" } ?? "" }
     var taskPriority: TaskPriority { priority ?? .none }
     var taskType: TaskType { type ?? .task }
     /// Older tasks have no type, which already means a plain task, so nothing

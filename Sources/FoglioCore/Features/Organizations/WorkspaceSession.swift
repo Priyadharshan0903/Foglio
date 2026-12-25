@@ -27,6 +27,11 @@ final class WorkspaceSession {
     var message: String?
     var settingsRequest = 0
     private var generation = 0
+    /// Why team tasks are not in step with the server, or `nil` when they are.
+    private(set) var syncProblem: String?
+    private(set) var syncConflict: TeamTaskSync.Conflict?
+    @ObservationIgnored private var sync: TeamTaskSync?
+    @ObservationIgnored private var scheduledSync: Task<Void, Never>?
 
     var activeOrganization: Organization? {
         guard let activeTeam else { return nil }
@@ -108,6 +113,46 @@ final class WorkspaceSession {
         } catch { failed(error); return nil }
     }
 
+    func syncTasks() async {
+        guard let sync else { return }
+        do {
+            let outcome = try await sync.run()
+            guard sync === self.sync else { return }
+            connection = .connected
+            syncProblem = outcome.problem
+            if let conflict = outcome.conflict { syncConflict = conflict }
+        } catch {
+            guard sync === self.sync, !Task.isCancelled else { return }
+            if let error = error as? WorkspaceError {
+                syncProblem = error.message
+                // Access may have been removed. Refreshing returns to Personal if so.
+                if error.status == 403 { await refresh() }
+            } else {
+                connection = .offline
+                syncProblem = "Can’t reach the server. Changes are saved here and will be sent later."
+            }
+        }
+    }
+
+    /// The other version is in a note, because the task now has the teammate's text.
+    func openConflict() {
+        guard let conflict = syncConflict else { return }
+        syncConflict = nil
+        state.search = ""
+        state.folderFilter = nil
+        state.section = .notes
+        state.activeNoteId = conflict.noteID
+    }
+
+    /// Waits a moment, so several quick edits are sent together.
+    private func scheduleSync() {
+        scheduledSync?.cancel()
+        scheduledSync = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            await self?.syncTasks()
+        }
+    }
+
     func refresh() async {
         guard !busy, !refreshing, !onboarding else { return }
         refreshing = true
@@ -161,19 +206,26 @@ final class WorkspaceSession {
             return
         }
         let outgoing = store
+        let next: Store
         if let team {
             let directory = personal.root.appendingPathComponent("teams", isDirectory: true)
                 .appendingPathComponent(team.id.uuidString, isDirectory: true)
-            let next = Store(root: directory, teamKey: team.ticketKey)
+            next = Store(root: directory, teamKey: team.ticketKey)
             next.load()
             if let error = next.persistenceError {
                 message = "Couldn’t open this workspace. \(error)"
                 return
             }
-            store = next
         } else {
-            store = personal
+            next = personal
         }
+        scheduledSync?.cancel()
+        sync?.stop()
+        store.onTaskChange = nil
+        store = next
+        sync = team.map { TeamTaskSync(store: next, team: $0, api: api) }
+        if team != nil { next.onTaskChange = { [weak self] in self?.scheduleSync() } }
+        (syncProblem, syncConflict) = (nil, nil)
         state.forgetDeletedTask(in: outgoing)
         state.resetForWorkspace(teamID: team?.id)
         activeTeam = team

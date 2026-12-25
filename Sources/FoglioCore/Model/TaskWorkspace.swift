@@ -22,6 +22,9 @@ struct TaskWorkspace: Codable, Equatable {
     var taskOrder: [UUID]?
     /// Attachment paths by project name. Absent until a logo is chosen.
     var projectLogos: [String: String]?
+    /// Team tasks deleted on this Mac that the server still has. Written before the
+    /// task goes, so a missing task alone never counts as a delete.
+    var deletedTasks: [UUID]?
 }
 
 enum TaskWorkspaceError: LocalizedError {

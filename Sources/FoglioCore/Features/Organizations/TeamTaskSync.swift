@@ -1,0 +1,278 @@
+#if FOGLIO_DEV
+import Foundation
+
+/// Keeps one team library in step with the server. The library on this Mac stays the
+/// working copy. Whatever differs from the last version the server confirmed is
+/// still unsent, so edits made offline or before a crash need no separate queue.
+@MainActor
+final class TeamTaskSync {
+    struct Conflict: Equatable { let ticketID: String; let noteID: UUID }
+    struct Outcome { var conflict: Conflict?; var problem: String? }
+
+    private struct Confirmed: Codable, Equatable {
+        var ticketNumber: Int
+        var version: Int
+        var fields: TeamTaskFields
+        /// Set before sending, so a lost response is not mistaken for a teammate's edit.
+        var sentDescription: String?
+    }
+    private struct Saved: Codable, Equatable {
+        var cursor = 0
+        var confirmed: [UUID: Confirmed] = [:]
+        var ranks: [UUID: String] = [:]
+    }
+
+    private let store: Store
+    private let team: WorkspaceTeam
+    private let api: TeamTaskAPI
+    private var saved: Saved
+    private var written: Saved?
+    private var stopped = false
+    private var running = false
+    private var url: URL { store.root.appendingPathComponent("team-sync.json") }
+
+    init(store: Store, team: WorkspaceTeam, api: TeamTaskAPI) {
+        self.store = store; self.team = team; self.api = api
+        let url = store.root.appendingPathComponent("team-sync.json")
+        saved = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) } ?? Saved()
+    }
+
+    /// Another store may now own this folder, so a request still in flight must not write to it.
+    func stop() { stopped = true }
+
+    /// Receives first and then sends, so a description is always compared with the
+    /// newest one. Waits while a task is open, because its editor saves every field.
+    func run() async throws -> Outcome {
+        var outcome = Outcome()
+        guard !running, !stopped, store.editingTaskIds.isEmpty else { return outcome }
+        running = true
+        defer { running = false }
+        guard try await receive(&outcome) else { return outcome }
+        if try await send(&outcome) { _ = try await receive(&outcome) }
+        return outcome
+    }
+
+    // MARK: - Receiving
+
+    private func receive(_ outcome: inout Outcome) async throws -> Bool {
+        var cursor = saved.cursor, changed: [UUID: TeamTask?] = [:], restarted = cursor == 0, more = true
+        while more {
+            do {
+                let page = try await api.changes(team: team.id, after: cursor)
+                for change in page.changes where change.kind == "task" { changed.updateValue(change.task, forKey: change.id) }
+                more = page.hasMore && page.cursor > cursor
+                cursor = page.cursor
+            } catch let error as WorkspaceError where error.status == 409 && !restarted {
+                // The server's data was replaced. Read it from the start.
+                (cursor, changed, restarted) = (0, [:], true)
+            }
+            guard !stopped else { return false }
+        }
+        guard store.editingTaskIds.isEmpty else { return false }
+        return try apply(changed, cursor: cursor, complete: restarted, &outcome)
+    }
+
+    private func apply(_ changed: [UUID: TeamTask?], cursor: Int, complete: Bool, _ outcome: inout Outcome) throws -> Bool {
+        var next = saved
+        // On the first sync, tasks already on this Mac go below the team's tasks.
+        let first = next.ranks.isEmpty
+        if !first { next.ranks = TeamRank.assign(store.manuallyOrderedTasks.map(\.id), keeping: next.ranks) }
+        if complete { next.confirmed = next.confirmed.filter { changed[$0.key] != nil } }
+        let deleted = Set(store.taskWorkspace.deletedTasks ?? [])
+        var tasks = store.tasks, removed = Set<UUID>(), copies: [(note: Note, ticketID: String)] = []
+        let known = Set(tasks.map(\.id)).union(changed.compactMap { $0.value?.id })
+        var positions = Dictionary(uniqueKeysWithValues: tasks.enumerated().map { ($1.id, $0) })
+
+        for (id, server) in changed {
+            guard let server else {
+                // A task the server never confirmed was restored here after being
+                // deleted. It is sent again under a new ID.
+                if next.confirmed.removeValue(forKey: id) != nil { removed.insert(id) }
+                continue
+            }
+            let before = next.confirmed[id]
+            next.confirmed[id] = Confirmed(ticketNumber: server.ticketNumber, version: server.version, fields: server.fields)
+            if deleted.contains(id) { continue }
+            guard let index = positions[id] else {
+                positions[id] = tasks.count
+                tasks.append(item(for: server))
+                next.ranks[id] = server.fields.rank
+                continue
+            }
+            let local = TeamTaskFields(tasks[index], rank: next.ranks[id] ?? server.fields.rank, in: store, known: known)
+            // Without a confirmed version, an untouched server copy is an upload whose
+            // response was lost, so edits here are newer. Otherwise the server's is safer.
+            let base = before?.fields ?? (server.version == 1 ? server.fields : local)
+            var merged = local.merged(with: server.fields, base: base)
+            let bothEdited = before.map {
+                local.description != $0.fields.description && server.fields.description != $0.fields.description
+                    && server.fields.description != $0.sentDescription
+            } ?? (server.version > 1)
+            if bothEdited, local.description != server.fields.description {
+                merged.description = server.fields.description
+                if !local.description.isEmpty {
+                    let ticketID = "\(team.ticketKey)-\(server.ticketNumber)"
+                    copies.append((Note(title: "\(ticketID): your description", body: local.description), ticketID))
+                }
+            }
+            write(merged, over: local, to: &tasks[index], completedAt: server.completedAt)
+            next.ranks[id] = merged.rank
+        }
+
+        // A confirmed task that is missing here without being deleted was lost, for
+        // example with a damaged file. Read the whole team again to get it back.
+        let lost = next.confirmed.keys.contains { positions[$0] == nil && !deleted.contains($0) }
+        next.cursor = lost && !complete ? 0 : cursor
+
+        tasks.removeAll { removed.contains($0.id) }
+        for i in tasks.indices {
+            tasks[i].ticketKey = team.ticketKey
+            if let confirmed = next.confirmed[tasks[i].id] { tasks[i].ticketNumber = confirmed.ticketNumber }
+            guard !removed.isEmpty else { continue }
+            if let parent = tasks[i].parentID, removed.contains(parent) { tasks[i].parentID = nil }
+            tasks[i].blockedBy?.removeAll(where: removed.contains)
+            tasks[i].relatedTo?.removeAll(where: removed.contains)
+            tasks[i].duplicateOf?.removeAll(where: removed.contains)
+        }
+        let present = Set(tasks.map(\.id))
+        next.ranks = next.ranks.filter { present.contains($0.key) }
+        let ranks = next.ranks
+        let order = tasks.map(\.id).filter { ranks[$0] != nil }
+            .sorted { (ranks[$0]!, $0.uuidString) < (ranks[$1]!, $1.uuidString) }
+            + store.manuallyOrderedTasks.map(\.id).filter { present.contains($0) && ranks[$0] == nil }
+        next.ranks = TeamRank.assign(order, keeping: ranks)
+
+        for copy in copies {
+            store.upsert(copy.note)
+            outcome.conflict = Conflict(ticketID: copy.ticketID, noteID: copy.note.id)
+        }
+        guard store.applyTeamTasks(tasks, order: order) else { throw storageError }
+        saved = next
+        try save()
+        return true
+    }
+
+    private func item(for server: TeamTask) -> TaskItem {
+        var task = TaskItem(id: server.id, label: server.fields.title, lane: store.defaultLane, createdAt: server.createdAt)
+        var empty = server.fields
+        empty.description = ""; empty.statusId = ""; empty.type = .task; empty.priority = 0; empty.project = nil
+        empty.labels = []; empty.dueAt = nil; empty.estimate = nil; empty.parentId = nil; empty.blockedBy = []
+        write(server.fields, over: empty, to: &task, completedAt: server.completedAt)
+        return task
+    }
+
+    /// Writes only what changed, which keeps details the server does not know about.
+    private func write(_ new: TeamTaskFields, over old: TeamTaskFields, to task: inout TaskItem, completedAt: Date?) {
+        if new.title != old.title { task.label = new.title }
+        if new.description != old.description { task.meta = new.description }
+        if new.statusId != old.statusId, let status = store.statuses.first(where: { $0.id == new.statusId }) {
+            task.place(in: status)
+            if task.done, let completedAt { task.completedAt = completedAt }
+        }
+        if new.type != old.type { task.setType(new.type) }
+        if new.priority != old.priority { task.priority = TaskPriority(rawValue: new.priority) }
+        if new.project != old.project { task.project = new.project }
+        if new.labels != old.labels { task.labels = new.labels }
+        if new.dueAt != old.dueAt { task.dueDate = new.dueAt }
+        if new.estimate != old.estimate { task.estimate = new.estimate }
+        if new.parentId != old.parentId { task.parentID = new.parentId }
+        if new.blockedBy != old.blockedBy { task.blockedBy = new.blockedBy }
+    }
+
+    // MARK: - Sending
+
+    /// New tasks go first and without relations, because a parent or blocker may be
+    /// new as well. Returns whether the server has something new to read back.
+    private func send(_ outcome: inout Outcome) async throws -> Bool {
+        saved.ranks = TeamRank.assign(store.manuallyOrderedTasks.map(\.id), keeping: saved.ranks)
+        var sent = false
+        defer { if !stopped { try? save() } }
+
+        let new = store.tasks.filter { saved.confirmed[$0.id] == nil }
+            .sorted { ($0.ticketNumber ?? .max, $0.createdAt, $0.id.uuidString) < ($1.ticketNumber ?? .max, $1.createdAt, $1.id.uuidString) }
+        for id in new.map(\.id) {
+            guard var fields = fields(of: id) else { continue }
+            (fields.parentId, fields.blockedBy) = (nil, [])
+            do {
+                let task = try await api.createTask(team: team.id, id: id, fields: fields.changes(from: nil))
+                guard !stopped else { return false }
+                saved.confirmed[id] = Confirmed(ticketNumber: task.ticketNumber, version: task.version, fields: fields)
+                sent = true
+            } catch let error as WorkspaceError where error.status == 409 {
+                // Undoing a delete brings back an ID the server has retired.
+                guard !stopped else { return false }
+                store.replaceTaskID(id)
+            } catch let error as WorkspaceError where error.status == 400 {
+                outcome.problem = problem(id, error)
+            }
+            guard !stopped else { return false }
+        }
+
+        let known = Set(store.tasks.map(\.id))
+        let edited = store.tasks.filter { task in
+            guard let confirmed = saved.confirmed[task.id], let rank = saved.ranks[task.id] else { return false }
+            return TeamTaskFields(task, rank: rank, in: store, known: known) != confirmed.fields
+        }
+        for id in edited.map(\.id) {
+            guard var confirmed = saved.confirmed[id], let fields = fields(of: id), fields != confirmed.fields else { continue }
+            var changes = fields.changes(from: confirmed.fields)
+            if changes["description"] != nil {
+                changes["baseVersion"] = confirmed.version
+                confirmed.sentDescription = fields.description
+                saved.confirmed[id] = confirmed
+                try save()
+            }
+            do {
+                let task = try await api.updateTask(team: team.id, id: id, fields: changes)
+                guard !stopped else { return false }
+                // Only what was sent is confirmed. A teammate's change in the same
+                // response arrives with the next read, where it can be merged.
+                saved.confirmed[id] = Confirmed(ticketNumber: task.ticketNumber, version: task.version, fields: fields)
+                sent = true
+            } catch let error as WorkspaceError where error.status == 404 || error.status == 412 {
+                sent = true
+            } catch let error as WorkspaceError where error.status == 400 {
+                outcome.problem = problem(id, error)
+            }
+            guard !stopped else { return false }
+        }
+
+        for id in store.taskWorkspace.deletedTasks ?? [] {
+            if saved.confirmed[id] != nil {
+                do { try await api.deleteTask(team: team.id, id: id) } catch let error as WorkspaceError where error.status == 404 {}
+                guard !stopped else { return false }
+                saved.confirmed[id] = nil
+                try save()
+                sent = true
+            }
+            store.forgetDeletedTask(id)
+        }
+        return sent
+    }
+
+    private func fields(of id: UUID) -> TeamTaskFields? {
+        guard let task = store.tasks.first(where: { $0.id == id }) else { return nil }
+        if saved.ranks[id] == nil { saved.ranks = TeamRank.assign(store.manuallyOrderedTasks.map(\.id), keeping: saved.ranks) }
+        return TeamTaskFields(task, rank: saved.ranks[id]!, in: store, known: Set(store.tasks.map(\.id)))
+    }
+
+    private func problem(_ id: UUID, _ error: WorkspaceError) -> String {
+        let name = store.tasks.first { $0.id == id }.map { $0.ticketNumber == nil ? "“\($0.label)”" : $0.ticketID } ?? "A task"
+        return "\(name) could not be sent. \(error.message)"
+    }
+
+    private var storageError: WorkspaceError {
+        WorkspaceError(message: "Couldn’t save team tasks on this Mac. \(store.persistenceError ?? "")")
+    }
+
+    private func save() throws {
+        guard saved != written else { return }
+        do {
+            try JSONEncoder().encode(saved).write(to: url, options: .atomic)
+            written = saved
+        } catch {
+            throw WorkspaceError(message: "Couldn’t save team tasks on this Mac. \(error.localizedDescription)")
+        }
+    }
+}
+#endif
