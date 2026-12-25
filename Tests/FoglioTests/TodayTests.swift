@@ -42,6 +42,10 @@ func todayTests() {
         Check.expect(model.today <= 66, "very old tasks don't stretch the chart")
         Check.equal(model.groups[0].rows.first { $0.task.label == "Backdated" }?.days, 1, "a due date before creation still shows one day")
         Check.expect(model.groups.flatMap(\.rows).allSatisfy { $0.start >= 0 && $0.start + $0.days <= model.days }, "every bar fits")
+        var finished = task("Finished", nil, from: -120, to: -90); finished.done = true
+        let overdue = TimelineModel(tasks: [task("Overdue", nil, from: -120, to: -90), finished], now: now)
+        Check.equal(overdue.groups.flatMap(\.rows).map(\.task.label), ["Overdue"], "long-overdue open work stays, old finished work does not")
+        Check.expect(overdue.groups.first?.rows.first.map { $0.start == 0 && $0.days == 1 } == true, "long-overdue work sits at the left edge")
         Check.expect(TimelineModel(tasks: [], now: now).groups.isEmpty, "no tasks makes an empty timeline")
     }
 

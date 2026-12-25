@@ -4,6 +4,7 @@ import SwiftUI
 struct TimelineModel {
     struct Row: Identifiable {
         let task: TaskItem
+        let due: Date
         let start: Int
         let days: Int
         var id: UUID { task.id }
@@ -24,25 +25,26 @@ struct TimelineModel {
     init(tasks: [TaskItem], now: Date = Clock.now(), calendar: Calendar = .current) {
         let today = calendar.startOfDay(for: now)
         func offset(_ date: Date, from first: Date) -> Int { calendar.dateComponents([.day], from: first, to: calendar.startOfDay(for: date)).day ?? 0 }
-        let dated = tasks.filter { $0.dueDate != nil }
+        let dated = tasks.compactMap { task in task.dueDate.map { (task: task, due: $0) } }
         undated = tasks.count - dated.count
-        // Old tasks would stretch the chart for months, so their bars start at the edge.
-        let earliest = dated.map { min($0.createdAt, $0.dueDate!) }.min() ?? today
+        // Old tasks would stretch the chart for months, so their bars start at the
+        // edge. Overdue work stays there however old it is; old finished work does not.
+        let earliest = dated.map { min($0.task.createdAt, $0.due) }.min() ?? today
         let floor = calendar.date(byAdding: .day, value: -56, to: today)!
         let padded = calendar.date(byAdding: .day, value: -3, to: max(min(earliest, today), floor))!
         var weeks = calendar; weeks.firstWeekday = 2
         let first = weeks.dateInterval(of: .weekOfYear, for: padded)?.start ?? padded
         self.first = first
         self.today = offset(today, from: first)
-        let last = dated.map { offset($0.dueDate!, from: first) }.max() ?? 0
+        let last = dated.map { offset($0.due, from: first) }.max() ?? 0
         days = min(max(last, self.today) + 15, 400)
         let limit = days
-        groups = Dictionary(grouping: dated) { $0.project ?? "" }.map { project, tasks in
-            Group(project: project, rows: tasks.compactMap { task in
-                let end = offset(task.dueDate!, from: first)
-                guard end >= 0 else { return nil }
+        groups = Dictionary(grouping: dated) { $0.task.project ?? "" }.map { project, tasks in
+            Group(project: project, rows: tasks.compactMap { task, due in
+                let dueDay = offset(due, from: first), end = max(0, dueDay)
+                guard dueDay >= 0 || !task.done else { return nil }
                 let start = min(max(0, offset(task.createdAt, from: first)), end, limit - 1)
-                return Row(task: task, start: start, days: max(1, min(end, limit - 1) - start + 1))
+                return Row(task: task, due: due, start: start, days: max(1, min(end, limit - 1) - start + 1))
             }.sorted { ($0.start + $0.days, $0.task.label) < ($1.start + $1.days, $1.task.label) })
         }.filter { !$0.rows.isEmpty }.sorted { a, b in
             // Work without a project goes last.
@@ -66,7 +68,7 @@ struct TaskTimeline: View {
             if model.groups.isEmpty {
                 VStack(spacing: 6) {
                     Text("Nothing to place on the timeline").font(Typo.sans(15, .semibold)).foregroundStyle(theme.text)
-                    Text("Tasks appear here once they have a due date.").font(Typo.sans(13)).foregroundStyle(theme.muted)
+                    Text("Open and recently finished tasks appear here once they have a due date.").font(Typo.sans(13)).foregroundStyle(theme.muted)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 GeometryReader { geometry in
@@ -178,8 +180,8 @@ struct TaskTimeline: View {
                 .frame(width: CGFloat(item.days) * day - 4, height: 20)
         }
         .buttonStyle(.flat).padding(.leading, CGFloat(item.start) * day + 2)
-        .help("\(item.task.label)\nDue \(item.task.dueDate!.formatted(date: .long, time: .omitted))")
-        .accessibilityLabel("\(item.task.label), due \(item.task.dueDate!.formatted(date: .long, time: .omitted))")
+        .help("\(item.task.label)\nDue \(item.due.formatted(date: .long, time: .omitted))")
+        .accessibilityLabel("\(item.task.label), due \(item.due.formatted(date: .long, time: .omitted))")
         .motion(value: item.start).motion(value: item.days)
     }
 }
