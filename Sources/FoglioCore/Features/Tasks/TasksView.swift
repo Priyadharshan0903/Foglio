@@ -228,7 +228,7 @@ struct TasksView: View {
         let beforeID = showsSlot && slot < peers.count ? peers[slot].id : nil
         return VStack(alignment: .leading, spacing: 10) {
             StatusHeading(status: workflow, count: tasks.count, tint: state.appearance.laneTint) {
-                HStack(spacing: -6) {
+                HStack(spacing: 0) {
                     ThemedDropdown(title: "\(workflow.label) column options", theme: theme, symbol: .ellipsis, placeholder: true,
                                    options: columnOptions(workflow))
                     addButton(workflow)

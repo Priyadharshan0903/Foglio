@@ -171,16 +171,19 @@ struct TaskColumnDropTarget: ViewModifier {
 }
 
 /// Stateless rendering also allows native previews of a simulated hover session.
+/// The ring is an overlay so a lane's own background and border cannot hide it.
 struct TaskColumnDropDecoration: ViewModifier {
     let active: Bool
     let insertionY: CGFloat
     let theme: Theme
     func body(content: Content) -> some View {
         content
-            .background {
-                let shape = RoundedRectangle(cornerRadius: Theme.Radius.card)
-                shape.fill(active ? theme.accentSoft : .clear)
-                    .overlay { shape.strokeBorder(active ? theme.accentDeep : .clear, lineWidth: 1.5) }
+            .background { RoundedRectangle(cornerRadius: Theme.Radius.card).fill(active ? theme.accentSoft : .clear) }
+            .overlay {
+                if active {
+                    RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(theme.accentDeep, lineWidth: 1.5)
+                        .allowsHitTesting(false)
+                }
             }
             .overlay {
                 if active {
