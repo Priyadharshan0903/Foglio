@@ -157,6 +157,13 @@ final class AppState {
         didSet { defaults.set(closeTaskOnOutsideClick, forKey: "closeTaskOnOutsideClick") }
     }
 
+    var sidebarVisible = true { didSet { defaults.set(sidebarVisible, forKey: "sidebarVisible") } }
+    /// The width last chosen by dragging, used when the window opens.
+    var sidebarWidth: CGFloat = AppState.sidebarWidths.ideal {
+        didSet { if sidebarWidth != oldValue { defaults.set(Double(sidebarWidth), forKey: "sidebarWidth") } }
+    }
+    static let sidebarWidths: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (212, 252, 380)
+
     /// The search palette (⌘K).
     var searching = false
 
@@ -208,6 +215,10 @@ final class AppState {
         }
         agentConnectorEnabled = defaults.bool(forKey: "agentConnectorEnabled")
         agentConnectorAllowEdits = defaults.bool(forKey: "agentConnectorAllowEdits")
+        if defaults.object(forKey: "sidebarVisible") != nil { sidebarVisible = defaults.bool(forKey: "sidebarVisible") }
+        if defaults.object(forKey: "sidebarWidth") != nil {
+            sidebarWidth = min(max(CGFloat(defaults.double(forKey: "sidebarWidth")), Self.sidebarWidths.min), Self.sidebarWidths.max)
+        }
         taskLayout = TaskLayout(rawValue: defaults.string(forKey: "taskLayout") ?? "") ?? .board
         if defaults.object(forKey: "closeTaskOnOutsideClick") != nil {
             closeTaskOnOutsideClick = defaults.bool(forKey: "closeTaskOnOutsideClick")

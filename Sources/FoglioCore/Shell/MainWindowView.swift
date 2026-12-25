@@ -11,11 +11,22 @@ struct MainWindowView: View {
     @Environment(WorkspaceSession.self) private var workspaces: WorkspaceSession?
     #endif
 
+    /// Fixed while open, so saving a dragged width can't move the divider.
+    @State private var openingWidth: CGFloat?
+
     private var theme: Theme { state.theme }
 
     var body: some View {
-        HStack(spacing: 0) {
+        NavigationSplitView(columnVisibility: Binding(
+            get: { state.sidebarVisible ? .all : .detailOnly },
+            set: { state.sidebarVisible = $0 != .detailOnly }
+        )) {
             Sidebar(state: state, store: store)
+                .ignoresSafeArea(.container, edges: .top)
+                .toolbar(removing: .sidebarToggle)
+                .navigationSplitViewColumnWidth(min: AppState.sidebarWidths.min, ideal: openingWidth ?? state.sidebarWidth,
+                                                max: AppState.sidebarWidths.max)
+        } detail: {
             VStack(spacing: 0) {
                 // Tasks draws its own, with its views and filters in it.
                 if state.section != .tasks { header }
@@ -31,21 +42,22 @@ struct MainWindowView: View {
                 if let deleted = state.deletedTask { undoBar(deleted) }
                 content
             }
+            .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
             .background(theme.page)
-            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(theme.line).allowsHitTesting(false))
-            .padding([.vertical, .trailing], 8)
+            // The page runs to the top of the window, so the native window
+            // controls sit over the sidebar instead of a separate title bar.
+            .ignoresSafeArea(.container, edges: .top)
         }
-        .background(theme.chrome)
+        .navigationSplitViewStyle(.balanced)
+        .background(theme.page)
+        .environment(\.sidebarVisible, $state.sidebarVisible)
+        .onAppear { if openingWidth == nil { openingWidth = state.sidebarWidth } }
         .accessibilityHidden(state.searching)
         .overlay {
             if state.searching {
                 SearchPalette(state: state, store: store, teamActive: teamActive, workspaces: workspaceResults)
             }
         }
-        // The page runs to the top of the window, so the native window
-        // controls sit in the sidebar instead of a separate title bar.
-        .ignoresSafeArea(.container, edges: .top)
         .environment(\.theme, theme)
         .preferredColorScheme(state.theme.isDark ? .dark : .light)
         .sheet(item: $state.taskEdit) { presentation in

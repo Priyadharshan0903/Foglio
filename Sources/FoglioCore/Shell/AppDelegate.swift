@@ -93,6 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 self.state.taskProject = nil
                 self.go(sections[index])
             },
+            onToggleSidebar: { [weak self] in Motion.perform { self?.state.sidebarVisible.toggle() } },
             onSettings: { [weak self] in self?.go(.settings) },
             onToggleSource: { [weak self] in
                 guard let self else { return }
@@ -265,6 +266,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         window = w
         w.makeKeyAndOrderFront(nil)
+        // Open with nothing focused, so shortcuts work before the first click.
+        w.makeFirstResponder(nil)
         NSApp.activate(ignoringOtherApps: true)
         Debug.log("showMainWindow: frame=\(w.frame) visible=\(w.isVisible)")
     }

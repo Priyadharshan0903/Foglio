@@ -4,17 +4,47 @@ import SwiftUI
 struct PageHeader<Title: View, Controls: View>: View {
     static var height: CGFloat { 44 }
     @Environment(\.theme) private var theme
+    @Environment(\.sidebarVisible) private var sidebarVisible
     @ViewBuilder let title: Title
     @ViewBuilder let controls: Controls
 
     var body: some View {
         HStack(spacing: 12) {
+            if !sidebarVisible.wrappedValue {
+                // Leaves room for the native window controls.
+                SidebarToggle().padding(.leading, 62).transition(.opacity)
+            }
             title.font(Typo.sans(13, .semibold)).foregroundStyle(theme.text).lineLimit(1).accessibilityAddTraits(.isHeader)
+                .allowsHitTesting(false)
             controls
         }
         .padding(.leading, 20).padding(.trailing, 10)
         .frame(maxWidth: .infinity, alignment: .leading).frame(height: Self.height)
+        .background { TitleBarArea().accessibilityHidden(true) }
         .overlay(alignment: .bottom) { Rectangle().fill(theme.line).frame(height: 1) }
+    }
+}
+
+/// Shows or hides the sidebar. Lives in the sidebar, or in the page header
+/// while the sidebar is hidden.
+struct SidebarToggle: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.sidebarVisible) private var visible
+    var body: some View {
+        Button { Motion.perform { visible.wrappedValue.toggle() } } label: {
+            Image(systemName: "sidebar.left").font(.system(size: 13)).foregroundStyle(theme.muted)
+                .frame(width: 28, height: 26).hoverHighlight(theme, cornerRadius: 6)
+        }
+        .buttonStyle(.flat).help(visible.wrappedValue ? "Hide sidebar (⌃⌘S)" : "Show sidebar (⌃⌘S)")
+        .accessibilityLabel(visible.wrappedValue ? "Hide sidebar" : "Show sidebar")
+    }
+}
+
+private struct SidebarVisibleKey: EnvironmentKey { static let defaultValue: Binding<Bool> = .constant(true) }
+extension EnvironmentValues {
+    var sidebarVisible: Binding<Bool> {
+        get { self[SidebarVisibleKey.self] }
+        set { self[SidebarVisibleKey.self] = newValue }
     }
 }
 

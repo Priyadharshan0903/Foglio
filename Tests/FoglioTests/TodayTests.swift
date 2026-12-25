@@ -25,6 +25,13 @@ func todayTests() {
                     "0 due today · 0 in progress", "teams leave meetings out")
     }
 
+    Check.suite("Title bar — double-click follows the system setting") {
+        Check.equal(TitleBarArea.DoubleClick(preference: nil), .zoom, "zoom is the default")
+        Check.equal(TitleBarArea.DoubleClick(preference: "Maximize"), .zoom, "maximize zooms")
+        Check.equal(TitleBarArea.DoubleClick(preference: "Minimize"), .minimize, "minimize is respected")
+        Check.equal(TitleBarArea.DoubleClick(preference: "None"), .nothing, "no action is respected")
+    }
+
     Check.suite("Today — tasks open, delete and undo from any page") {
         let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("foglio-today-\(UUID())")
         let suite = "FoglioToday-\(UUID())"
@@ -44,6 +51,11 @@ func todayTests() {
         Check.expect(state.taskEdit?.task.project == nil, "a task created from Today ignores the Tasks filter")
         state.section = .tasks; state.createTask(in: store)
         Check.equal(state.taskEdit?.task.project, "Studio", "a task created in a project joins it")
+        state.sidebarVisible = false; state.sidebarWidth = 310
+        let reopened = AppState(defaults: defaults)
+        Check.expect(!reopened.sidebarVisible && reopened.sidebarWidth == 310, "the sidebar keeps its width and visibility")
+        defaults.set(4000.0, forKey: "sidebarWidth")
+        Check.equal(AppState(defaults: defaults).sidebarWidth, AppState.sidebarWidths.max, "a saved width stays within limits")
         state.resetForWorkspace(teamID: UUID())
         Check.expect(state.taskEdit == nil && state.deletedTask == nil && state.taskProject == nil,
                      "switching workspace drops task state from the previous one")

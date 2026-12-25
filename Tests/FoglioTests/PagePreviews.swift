@@ -38,7 +38,10 @@ func renderPagePreviewsIfRequested() {
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.contentView = host
         host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.35)); host.layoutSubtreeIfNeeded()
-        if let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+        if environment["FOGLIO_PAGE_PREVIEW_LIVE"] != nil, let image = liveImage(of: window) {
+            try! NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!
+                .write(to: output.appendingPathComponent(name + ".png"))
+        } else if let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
             host.cacheDisplay(in: host.bounds, to: bitmap)
             try! bitmap.representation(using: .png, properties: [:])!.write(to: output.appendingPathComponent(name + ".png"))
         }
@@ -59,6 +62,20 @@ func renderPagePreviewsIfRequested() {
     page("list", .tasks) { state.taskLayout = .list }
     page("calendar", .calendar)
     page("settings", .settings)
+}
+
+/// Glass and materials are drawn by the window server, so they are missing from
+/// `cacheDisplay`. This shows the window briefly and reads back its own image.
+@MainActor
+private func liveImage(of window: NSWindow) -> CGImage? {
+    typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+    guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
+    window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+    window.titlebarAppearsTransparent = true; window.titleVisibility = .hidden
+    window.orderFrontRegardless(); window.makeFirstResponder(nil)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.7))
+    let onlyThisWindow: UInt32 = 1 << 3, ignoreFrame: UInt32 = 1
+    return unsafeBitCast(symbol, to: Capture.self)(.null, onlyThisWindow, UInt32(window.windowNumber), ignoreFrame)?.takeRetainedValue()
 }
 
 @MainActor
