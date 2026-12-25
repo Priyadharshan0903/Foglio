@@ -36,6 +36,25 @@ On first launch, choose Personal, create an organization or join with an invite 
 
 Each `make dev-invite` run creates a new demo organization with a disposable owner in your local database. The helper discards the owner credential. Use **Create organization** in the app to try owner controls. Invite codes work only against the database that issued them. A colleague running their own Docker stack has an independent database.
 
+## Browse PostgreSQL
+
+1. Start Docker Desktop and run `make dev-db` from the repository root. The command reuses the running development stack or starts it on a fresh Mac. After pulling backend changes, run `make dev-backend` to rebuild the API and apply pending migrations.
+2. [Open Adminer](http://127.0.0.1:8790/?pgsql=postgres&username=foglio&db=foglio) and enter the local password `foglio-local`. For a blank login form, select **PostgreSQL**, set **Server** to `postgres`, and use `foglio` for both **Username** and **Database**.
+3. Choose **Database schema** for the live diagram. Select a table and choose **Select data** to browse rows. The [schema guide](database-schema.md) explains the keys and deletion rules.
+4. Choose **SQL command** to try the read-only query below. It includes teams with zero members.
+
+```sql
+SELECT o.name AS organization, t.name AS team, t.ticket_key,
+       count(tm.user_id) AS member_count
+FROM organizations o
+JOIN teams t ON t.org_id = o.id
+LEFT JOIN team_members tm ON (tm.org_id, tm.team_id) = (t.org_id, t.id)
+GROUP BY o.id, t.id
+ORDER BY o.name, t.name;
+```
+
+Adminer is optional and listens only on `127.0.0.1:8790`. PostgreSQL stays inside Docker. **Adminer edits affect the actual development database** and can bypass the API's membership checks. Avoid editing membership rows by hand. Log out and run `make dev-db-stop` when finished.
+
 ## Everyday commands
 
 Quit Foglio Dev with **⌘Q** before rebuilding the app. Closing the window leaves the old process running. Run the following from the repository root.
@@ -45,6 +64,8 @@ Quit Foglio Dev with **⌘Q** before rebuilding the app. Closing the window leav
 | `make dev` | Rebuild and start the local backend, check readiness and open Foglio Dev. |
 | `make dev-app` | Rebuild and open Foglio Dev, reusing a running backend if available. |
 | `make dev-backend` | Start or rebuild the database and API without opening the app. |
+| `make dev-db` | Start the local Adminer database browser. |
+| `make dev-db-stop` | Stop only Adminer. |
 | `make dev-invite` | Create a demo team and print one invite code on macOS. |
 | `make dev-stop` | Stop the Compose stack and preserve the database volume. |
 | `make dev-test` | Run Swift checks including onboarding, team isolation, access changes and offline recovery. |
@@ -61,7 +82,7 @@ See the [backend guide](../server/README.md) for SQL generation and PostgreSQL i
 | Team notes and tasks | `teams/<team UUID>/` under that directory |
 | Selected team and onboarding choice | macOS preferences for `com.priyadharshan.foglio.dev` |
 | Local device credential | macOS login Keychain, service `com.priyadharshan.foglio.dev`, account `local-workspaces` |
-| Organizations, teams, memberships and hashed invite codes | Docker volume `foglio-team_team-db` |
+| Organizations, teams, memberships, role history and hashed invite codes | Docker volume `foglio-team_team-db` |
 
 Use **Settings → Data & storage** to locate or export the active library. A library export excludes the Keychain credential and database. Deleting the credential loses access to its memberships. Deleting the Docker volume removes the organization records needed to reopen those teams. Keep both when restarting or updating. Separate checkouts on the same Mac share these development resources.
 

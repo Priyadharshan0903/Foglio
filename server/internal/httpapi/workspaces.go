@@ -80,9 +80,12 @@ func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, logger *slo
 				q := db.New(tx)
 				user, err := q.FindDevice(ctx, subject)
 				if errors.Is(err, pgx.ErrNoRows) {
-					if r.Method == http.MethodGet || r.Method == http.MethodHead {
+					if route == "GET /v1/orgs" {
 						response = memberships{Organizations: []organization{}}
 						return nil
+					}
+					if route != "POST /v1/orgs" && route != "POST /v1/invites/accept" {
+						return forbidden
 					}
 					user, err = q.RegisterDevice(ctx, subject)
 				}
@@ -96,6 +99,10 @@ func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, logger *slo
 				writeError(w, err, logger)
 				return
 			}
+			if response == nil {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
 			json.NewEncoder(w).Encode(response)
 		})
 	}
@@ -104,6 +111,9 @@ func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, logger *slo
 	})
 	handle("POST /v1/orgs", create)
 	handle("POST /v1/orgs/{org}/teams", create)
+	handle("GET /v1/orgs/{org}/members", listMembers)
+	handle("PATCH /v1/orgs/{org}/members/{user}", editMember)
+	handle("DELETE /v1/orgs/{org}/members/{user}", editMember)
 	handle("POST /v1/teams/{team}/invites", invite)
 	handle("POST /v1/invites/accept", accept)
 }

@@ -55,16 +55,68 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/Memberships'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/orgs/{org}/members:
+    parameters:
+      - $ref: '#/components/parameters/Org'
+    get:
+      operationId: listOrganizationMembers
+      summary: Show the member directory to members of this organization
+      security: [{localDevice: []}]
+      responses:
+        '200':
+          description: Memberships ordered by join time and user ID.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [members]
+                properties:
+                  members:
+                    type: array
+                    items: {$ref: '#/components/schemas/Member'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/orgs/{org}/members/{user}:
+    parameters:
+      - $ref: '#/components/parameters/Org'
+      - name: user
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    patch:
+      operationId: changeOrganizationRole
+      summary: Promote a member as owner or admin, or demote an admin as owner
+      description: Self-edits and changes to the owner are forbidden. Only owners can edit another admin.
+      security: [{localDevice: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [role]
+              properties:
+                role: {type: string, enum: [admin, member]}
+      responses:
+        '204':
+          description: The member has the requested role.
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: removeOrganizationMember
+      summary: Remove a member and all their team access in this organization
+      description: Owners and admins can remove members. Only owners may remove admins. Self-removal and owner removal are forbidden.
+      security: [{localDevice: []}]
+      responses:
+        '204':
+          description: Membership removed.
+        default: {$ref: '#/components/responses/Error'}
   /v1/orgs/{org}/teams:
     post:
       operationId: createTeam
       summary: Create and join a team as an owner or admin
       security: [{localDevice: []}]
       parameters:
-        - name: org
-          in: path
-          required: true
-          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/Org'
       requestBody:
         required: true
         content:
@@ -110,12 +162,27 @@ paths:
         '200': {$ref: '#/components/responses/Memberships'}
         default: {$ref: '#/components/responses/Error'}
 components:
+  parameters:
+    Org:
+      name: org
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
   securitySchemes:
     localDevice:
       type: http
       scheme: bearer
       description: Random 32-byte device credential in hexadecimal. Routes require FOGLIO_LOCAL_DEV=1 and are for isolated local use only.
   schemas:
+    Member:
+      type: object
+      additionalProperties: false
+      required: [userId, role, joinedAt, isCurrentUser]
+      properties:
+        userId: {type: string, format: uuid}
+        role: {type: string, enum: [owner, admin, member]}
+        joinedAt: {type: string, format: date-time}
+        isCurrentUser: {type: boolean}
     Name:
       type: string
       minLength: 1
@@ -160,7 +227,7 @@ components:
                 type: array
                 items: {$ref: '#/components/schemas/Organization'}
     Error:
-      description: Invalid fields or invite (400), missing credential (401), denied operation (403), conflict (409) or service error (500).
+      description: Invalid fields or invite (400), missing credential (401), denied operation (403), missing member (404), conflict (409) or service error (500).
       content:
         application/json:
           schema:
