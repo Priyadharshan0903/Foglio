@@ -5,8 +5,11 @@ import Foundation
 enum HTMLMarkdown {
     /// Nil when the content has no formatting worth keeping.
     static func convert(_ html: String) -> String? {
-        // Scripts and styles would otherwise be read as text.
+        // Scripts and styles would otherwise be read as text, and the parser
+        // drops `mark`, which is newer than it is.
         let source = html.replacingOccurrences(of: #"(?is)<(script|style|title|template)\b.*?</\1\s*>"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"(?i)<mark\b[^>]*>"#, with: "<span class='\(markClass)'>", options: .regularExpression)
+            .replacingOccurrences(of: "</mark>", with: "</span>", options: .caseInsensitive)
         guard let document = try? XMLDocument(xmlString: source, options: [.documentTidyHTML, .nodeLoadExternalEntitiesNever]),
               let body = (try? document.nodes(forXPath: "//*[local-name()='body']"))?.first ?? document.rootElement() else { return nil }
         var writer = Writer()
@@ -15,6 +18,8 @@ enum HTMLMarkdown {
         let text = writer.lines.joined(separator: "\n").replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
         return text.trimmingCharacters(in: .newlines)
     }
+
+    private static let markClass = "foglio-mark"
 
     private struct Writer {
         var lines: [String] = []
@@ -60,7 +65,7 @@ enum HTMLMarkdown {
 
         private mutating func list(_ node: XMLNode, ordered: Bool, indent: String) {
             formatted = true
-            var number = 1
+            var number = (node as? XMLElement)?.attribute(forName: "start")?.stringValue.flatMap(Int.init).map { max(0, $0) } ?? 1
             for item in node.children ?? [] where item.kind == .element {
                 let name = item.localName?.lowercased()
                 if name == "ul" || name == "ol" { list(item, ordered: name == "ol", indent: indent + "    "); continue }
@@ -121,7 +126,7 @@ enum HTMLMarkdown {
             if !plainBold, (["strong", "b"].contains(name) && !normal) || styled("font-weight:(bold|[6-9]00)") { text = wrap(text, "**", "**") }
             if (["em", "i"].contains(name) && !styled("font-style:normal")) || styled("font-style:italic") { text = wrap(text, "_", "_") }
             if ["s", "del", "strike"].contains(name) || styled("text-decoration[a-z-]*:line-through") { text = wrap(text, "~~", "~~") }
-            if name == "mark" { text = wrap(text, "==", "==") }
+            if element.attribute(forName: "class")?.stringValue == HTMLMarkdown.markClass { text = wrap(text, "<mark>", "</mark>") }
             if name == "u" { text = wrap(text, "<u>", "</u>") }
             if name == "a", let target = element.attribute(forName: "href")?.stringValue, InlineMarkdown.safeURL(target) != nil, !target.contains(")") {
                 text = wrap(text, "[", "](" + target + ")")

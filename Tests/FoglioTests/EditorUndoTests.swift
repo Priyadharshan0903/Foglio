@@ -141,6 +141,8 @@ func editorUndoTests() {
                     "## Plan\n\nSome **bold**, _italic_ and [a link](https://example.com/a).", "headings, emphasis and links")
         Check.equal(html("<ul><li>One<ul><li>Two</li></ul></li><li>Three</li></ul><ol><li>A</li><li>B</li></ol>"),
                     "- One\n    - Two\n- Three\n\n1. A\n2. B", "nested and numbered lists")
+        Check.equal(html("<p>First</p><ol start='3'><li>C</li><li>D</li></ol>"), "First\n\n3. C\n4. D", "a continued list keeps its numbers")
+        Check.equal(html("<p>un<mark>believ</mark>able</p>"), "un<mark>believ</mark>able", "highlights are kept inside words")
         Check.equal(html("<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>x|y</td></tr></table>"),
                     "| A | B |\n| --- | --- |\n| 1 | x\\|y |", "tables")
         Check.equal(html("<pre><code>let a = 1\nlet b = 2</code></pre><blockquote>Said</blockquote>"), "```\nlet a = 1\nlet b = 2\n```\n\n> Said", "code and quotes")
@@ -157,6 +159,18 @@ func editorUndoTests() {
         Check.equal(markdown(list), "- Buy **paper**", "words join the list item they are pasted into")
         list.undo(nil)
         Check.equal(markdown(list), "- Buy ", "a paste is undone in one step")
+
+        let page = editor("")
+        put([.html: "<p>Run <b>this</b> first:</p><pre><code># then install\nmake</code></pre><ul><li>Done</li></ul>",
+             .string: "Run this first:\n# then install\nmake\n- Done"])
+        step(page) { _ = page.paste(from: board) }
+        Check.equal(markdown(page), "Run **this** first:\n\n```\n# then install\nmake\n```\n\n- Done", "a page with a shell comment and a list keeps its formatting")
+        for wrapper in ["div", "pre"] {
+            let markdownSource = editor("")
+            put([.html: "<\(wrapper)><span style='color:#0000ff'># Title</span><br><span>- One</span></\(wrapper)>", .string: "# Title\n- One"])
+            step(markdownSource) { _ = markdownSource.paste(from: board) }
+            Check.equal(markdown(markdownSource), "# Title\n- One", "Markdown copied from a code editor stays Markdown")
+        }
 
         let link = editor("Read the guide today")
         link.setSelectedRange(NSRange(location: 9, length: 5))

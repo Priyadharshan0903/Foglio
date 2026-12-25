@@ -23,18 +23,24 @@ extension NoteTextView {
                 return true
             }
         }
+        let html = currentStyle == .table ? nil : pasteboard.string(forType: .html).flatMap { $0.utf8.count < 2_000_000 ? $0 : nil }
+        if let html, Self.isDocument(html), let markdown = HTMLMarkdown.convert(html) { insertPasted(markdown); return true }
         if let text, text.range(of: #"(?m)^(#{1,6} |[ \t]*[-*+] |[ \t]*[0-9]+[.)] |> |\x60{3}|\|)|\*\*.+\*\*|\[[^\]]+\]\("#, options: .regularExpression) != nil {
             insertPasted(text)
             return true
         }
-        if currentStyle != .table, let html = pasteboard.string(forType: .html), html.utf8.count < 2_000_000, let markdown = HTMLMarkdown.convert(html) {
-            insertPasted(markdown)
-            return true
-        }
+        if let html, let markdown = HTMLMarkdown.convert(html) { insertPasted(markdown); return true }
         if text == nil, let image = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff).flatMap({ NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }) {
             return attach(image)
         }
         return false
+    }
+
+    /// Whether the HTML is formatted text rather than source code. Code editors
+    /// and code blocks copy only colored spans, sometimes inside `pre`, and
+    /// Markdown source copied from them should stay Markdown.
+    private static func isDocument(_ html: String) -> Bool {
+        html.range(of: #"(?i)<(h[1-6]|p|a|b|strong|em|i|ul|ol|table|blockquote)\b"#, options: .regularExpression) != nil
     }
 
     /// A few words join the paragraph they land in. Whole paragraphs keep their own style.
