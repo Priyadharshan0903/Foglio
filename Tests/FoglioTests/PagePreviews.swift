@@ -43,6 +43,7 @@ func renderPagePreviewsIfRequested() {
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.contentView = host
         host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.7)); host.layoutSubtreeIfNeeded()
+        if let distance = environment["FOGLIO_PAGE_PREVIEW_SCROLL"].flatMap(Double.init) { scroll(host, by: distance) }
         if environment["FOGLIO_PAGE_PREVIEW_LIVE"] != nil, let image = liveImage(of: window) {
             try! NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!
                 .write(to: output.appendingPathComponent(name + ".png"))
@@ -237,6 +238,16 @@ final class ActiveWindow: NSWindow {
     @objc(hasMainAppearance) func previewMainAppearance() -> Bool { true }
     @objc(_hasActiveAppearance) func previewActiveAppearance() -> Bool { true }
     @objc(_hasActiveControls) func previewActiveControls() -> Bool { true }
+}
+
+/// Moves every list down, to show what lies behind the page headers.
+@MainActor
+private func scroll(_ view: NSView, by distance: Double) {
+    if let scroll = view as? NSScrollView, let document = scroll.documentView {
+        let clip = scroll.contentView, end = document.frame.height - clip.bounds.height + clip.contentInsets.top
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: clip.bounds.minY + min(distance, max(0, end)))); scroll.reflectScrolledClipView(clip)
+    }
+    view.subviews.forEach { scroll($0, by: distance) }
 }
 
 /// Glass and materials are drawn by the window server, so they are missing from
