@@ -163,7 +163,7 @@ Ordering survives restarts and archive export/import; new tasks appear first. Bo
 
 Each status has its own color on the board and in the list, where a group can be collapsed. A task opens in a dialog with its description and sub-items on the left and its properties on the right. **Settings → Tasks** (or **•••** in the dialog) opens it in a side drawer instead. **New task** opens the same dialog.
 
-A story can be split into **subtasks** and **sub-bugs**. They are listed in a table inside the story, where the type, status and title can be changed in place and the key opens the item. A bug has no sub-items. A sub-item shows its story on the board and at the top of its own dialog, where a click goes back to it.
+A story can be split into **subtasks** and **sub-bugs**. They are listed in a table inside the story, where the type, status and title can be changed in place and the key opens the item. A bug has no sub-items. A sub-item shows its story on the board and at the top of its own dialog, where a click goes back to it. Any two tasks can be linked: **Link item** records that one blocks, relates to or duplicates the other, and the link shows on both.
 
 The timeline shows each task from the day it was created to its due date, grouped by project. Open work that is long overdue stays at the left edge, and tasks without a due date are counted below the chart.
 

@@ -67,6 +67,8 @@ public enum ToolCatalog {
             "type": type,
             "parent_id": string("UUID or ticket ID of the story this task or bug belongs to. Only a story can have sub-items, and a story has no parent. Empty string clears the parent."),
             "blocked_by": ["type": "array", "items": ["type": "string", "maxLength": 80], "maxItems": 20, "description": "Replace blocking task UUIDs or ticket IDs. [] clears. Circular dependencies are rejected."],
+            "related_to": ["type": "array", "items": ["type": "string", "maxLength": 80], "maxItems": 20, "description": "Replace related task UUIDs or ticket IDs. [] clears. The link shows on both tasks."],
+            "duplicate_of": ["type": "array", "items": ["type": "string", "maxLength": 80], "maxItems": 20, "description": "Replace the UUIDs or ticket IDs of the tasks this one duplicates. [] clears."],
             "estimate": ["type": "integer", "minimum": 0, "maximum": 100, "description": "Effort points; 0 clears the estimate."]]
         let taskFields = taskText.merging(["list": id, "status": status]) { _, n in n }
         let eventFields = ["title": title, "start": start, "end": start, "calendar_id": id,

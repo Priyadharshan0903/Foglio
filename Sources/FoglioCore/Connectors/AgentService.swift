@@ -153,8 +153,15 @@ final class AgentService {
                 updated.label = title; updated.meta = a["description"]?.string ?? current.meta
                 try applyProperties(a, to: &updated)
             }
+            // A link is read from both sides, so replacing it clears the other side too.
+            let unlinked = name == "task_update" && a["related_to"] != nil
+                ? store.tasks.filter { $0.id != current.id && $0.relatedTo?.contains(current.id) == true } : []
+            guard !unlinked.contains(where: { store.editingTaskIds.contains($0.id) }) else {
+                throw ConnectorError("resource_busy", "A linked task's editor is open. Save or close it in Foglio before changing the link.")
+            }
             try beginWrite()
             if name == "task_update" { store.update(updated) }
+            for var other in unlinked { other.relatedTo?.removeAll { $0 == current.id }; store.update(other) }
             if let anchor {
                 guard store.placeTask(taskId: current.id, statusID: (status ?? store.status(for: current)).id,
                                       relativeTo: anchor.id, after: after != nil) else {
@@ -301,6 +308,12 @@ final class AgentService {
             var seen = Set<UUID>()
             task.blockedBy = try items.map { try self.task(["id": $0]).id }.filter { seen.insert($0).inserted }
         }
+        for (key, path) in [("related_to", \TaskItem.relatedTo), ("duplicate_of", \TaskItem.duplicateOf)] {
+            guard let items = a[key]?.array else { continue }
+            var seen = Set<UUID>()
+            let ids = try items.map { try self.task(["id": $0]).id }.filter { seen.insert($0).inserted }
+            task[keyPath: path] = ids.isEmpty ? nil : ids
+        }
         do {
             if a["parent_id"] != nil || a["type"] != nil { try TaskRelations.validateParent(of: task, among: store.tasks) }
             try TaskRelations.validate(task, among: store.tasks)
@@ -317,7 +330,9 @@ final class AgentService {
                         "next_offset": end < values.count ? .number(Double(end)) : .null])
     }
     private func taskJSON(_ task: TaskItem, orderRevision: String? = nil) -> JSON {
-        ["id": .string(task.id.uuidString), "title": .string(task.label), "description": .string(task.meta),
+        let links = TaskLinks(of: task, among: store.tasks)
+        func ids(_ kind: TaskLinkKind) -> JSON { .array(links[kind].map(\.uuidString).sorted().map(JSON.string)) }
+        return ["id": .string(task.id.uuidString), "title": .string(task.label), "description": .string(task.meta),
          "ticket_id": .string(task.ticketID), "list": .string(task.lane.id), "status": .string(store.status(for: task).id),
          "status_name": .string(store.status(for: task).name), "type": .string(task.taskType.rawValue), "kind": .string(task.kind.rawValue),
          "priority": .number(Double(task.taskPriority.rawValue)), "priority_name": .string(task.taskPriority.label),
@@ -326,7 +341,8 @@ final class AgentService {
          "due_date": task.dueDate.map { .string(AgentRevision.date($0)) } ?? .null,
          "estimate": task.estimate.map { .number(Double($0)) } ?? .null,
          "parent_id": task.parentID.map { .string($0.uuidString) } ?? .null,
-         "blocked_by": .array((task.blockedBy ?? []).map { .string($0.uuidString) }),
+         "blocked_by": .array((task.blockedBy ?? []).map { .string($0.uuidString) }), "blocks": ids(.blocks),
+         "related_to": ids(.relatesTo), "duplicate_of": ids(.duplicates), "duplicated_by": ids(.duplicatedBy),
          "subtask_ids": .array(store.tasks.filter { $0.parentID == task.id }.map { .string($0.id.uuidString) }),
          "is_blocked": .bool(store.tasks.contains { (task.blockedBy ?? []).contains($0.id) && !$0.done }),
          "created_at": .string(AgentRevision.date(task.createdAt)), "completed_at": task.completedAt.map { .string(AgentRevision.date($0)) } ?? .null,

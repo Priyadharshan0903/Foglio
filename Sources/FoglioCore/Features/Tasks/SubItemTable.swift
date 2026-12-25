@@ -83,13 +83,7 @@ struct SubItemTable: View {
                     .contentShape(Rectangle())
             }.buttonStyle(.flat).help("Open \(item.ticketID)").accessibilityLabel("Open \(item.ticketID), \(item.label)")
         case .status:
-            let status = store.status(for: item)
-            ThemedDropdown(title: "Status of \(item.ticketID)", theme: theme, value: status.name, image: status.image(theme),
-                           options: store.statuses.map { choice in
-                DropdownOption(choice.name, image: choice.image(theme), selected: choice.id == status.id) {
-                    onError(store.failure { store.setStatus(taskId: item.id, statusID: choice.id) })
-                }
-            }).padding(.leading, -8)
+            StatusDropdown(item: item, store: store, tinted: false, onError: onError).padding(.leading, -8)
         case .title: title(item)
         case .assignee:
             if let name = item.assignee, !name.isEmpty {

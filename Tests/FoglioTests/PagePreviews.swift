@@ -91,6 +91,11 @@ func renderPagePreviewsIfRequested() {
     if let task = store.tasks.first(where: { !($0.blockedBy ?? []).isEmpty }) { state.showRelatedTask(task) }
     state.taskPlacement = .drawer
     page("drawer", .tasks)
+    // Tall enough for every section under the description.
+    for mode in [ThemeMode.dark, .light] {
+        state.themeMode = mode
+        render("sections-\(mode.rawValue)", height: 1240, MainWindowView(state: state, store: store, calendar: calendar))
+    }
     state.taskPlacement = .dialog; state.closeTask()
     page("new-task", .tasks) { state.createTask(in: store) }
     state.closeTask()
@@ -263,6 +268,7 @@ enum PageFixture {
         }
         var blocked = store.tasks.first { $0.id == launch.id }!
         blocked.blockedBy = [store.tasks.first { $0.label.hasPrefix("Approve") }!.id]
+        blocked.relatedTo = [store.tasks.first { $0.label.hasPrefix("Order") }!.id]
         store.update(blocked)
         let studio = store.addFolder(named: "Studio")!
         for (title, body, folder, pin) in [

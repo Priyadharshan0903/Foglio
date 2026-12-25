@@ -197,6 +197,16 @@ func connectorIntegrationTests() async {
         _ = try await call("task_move", ["id": childTask["id"]!, "revision": childTask["revision"]!, "status": "done"])
         Check.equal(try await call("task_get", ["id": dependent["id"]!])["is_blocked"], false, "completing a dependency clears the blocked indicator")
 
+        Check.suite("Agents — links") {}
+        let linkA = try await call("task_create", ["title": "Link A"])
+        let linkB = try await call("task_create", ["title": "Link B", "related_to": .array([linkA["ticket_id"]!]), "duplicate_of": .array([parentTask["id"]!])])
+        let readA = try await call("task_get", ["id": linkA["id"]!])
+        Check.equal(readA["related_to"]?.array?.first, linkB["id"], "a relation is read from both sides")
+        Check.equal(try await call("task_get", ["id": parentTask["id"]!])["duplicated_by"]?.array?.first, linkB["id"], "the original lists its duplicates")
+        _ = try await call("task_update", ["id": linkA["id"]!, "revision": readA["revision"]!, "related_to": .array([])])
+        Check.equal(try await call("task_get", ["id": linkB["id"]!])["related_to"]?.array?.count, 0, "clearing a relation from either side removes it")
+        await fails("task_create", ["title": "Lost", "related_to": .array(["FOG-99999"])], code: "not_found")
+
         Check.suite("Agents — manual ordering, validation, and stale order protection") {}
         let orderA = try await call("task_create", ["title": "Order A"])
         let orderB = try await call("task_create", ["title": "Order B"])
