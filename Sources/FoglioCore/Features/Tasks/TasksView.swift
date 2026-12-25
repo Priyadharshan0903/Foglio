@@ -60,6 +60,7 @@ struct TasksView: View {
             catch { return }
             completingTaskIDs.removeAll()
         }
+        .onChange(of: pageTasks) { _, tasks in filter.prune(to: tasks) }
         .onChange(of: store.lanes) { _, lanes in
             if let selectedList, !lanes.contains(selectedList) { self.selectedList = nil }
         }
@@ -114,7 +115,7 @@ struct TasksView: View {
                 Spacer(minLength: 0)
                 ThemedDropdown(title: "Manage board", theme: theme, symbol: .ellipsis, options: managementOptions)
             }
-            TaskFilterBar(state: state, store: store, tasks: pageTasks, filter: $filter, active: hasFilters || status != .all || sort != .manual,
+            TaskFilterBar(state: state, tasks: pageTasks, filter: $filter, active: hasFilters || status != .all || sort != .manual,
                           more: moreOptions, clear: clearFilters) {}
         }
     }
