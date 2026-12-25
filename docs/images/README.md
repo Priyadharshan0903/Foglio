@@ -43,9 +43,10 @@ For a future website release, convert each approved source PNG to its matching `
 
 ## Local development guide
 
-Render the development-only welcome and organization screens with fictional organizations and an in-memory membership service. Inspect both light and dark variants before updating the guide.
+Render the development-only welcome and organization screens with fictional organizations and an in-memory membership service. Inspect both light and dark variants before updating the guide. Welcome shows the app icon from `build/Foglio.icns`, so make it first; without it the image shows a generic icon.
 
 ```sh
+swift scripts/make-icon.swift
 FOGLIO_PREVIEWS_ONLY=1 FOGLIO_PAGE_PREVIEW_LIVE=1 FOGLIO_SETTINGS_PREVIEWS=/tmp/foglio-workspace \
 ./scripts/swiftpm.sh dev run FoglioTests
 sips -Z 1680 /tmp/foglio-workspace/welcome-light.png --out docs/images/dev-welcome.png
