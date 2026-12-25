@@ -16,6 +16,8 @@ final class WorkspaceSession {
     private let defaults: UserDefaults
     private let personal: Store
     let state: AppState
+    /// `nil` when this Mac is identified by its device key instead of an account.
+    let signIn: SignIn?
     private(set) var store: Store
     private(set) var organizations: [Organization] = []
     private(set) var activeTeam: WorkspaceTeam?
@@ -24,6 +26,8 @@ final class WorkspaceSession {
     private(set) var restoring: Bool
     private(set) var busy = false
     private(set) var refreshing = false
+    /// After signing in, until the server has said which teams the person has.
+    private(set) var findingTeams = false
     var message: String?
     var settingsRequest = 0
     private var generation = 0
@@ -48,17 +52,19 @@ final class WorkspaceSession {
     private var savedTeam: UUID? {
         defaults.string(forKey: "activeTeam").flatMap(UUID.init(uuidString:))
     }
+    var needsSignIn: Bool { signIn != nil && signIn?.account == nil }
     var needsRefresh: Bool {
-        !onboarding && !restoring && (activeTeam != nil || !organizations.isEmpty || defaults.bool(forKey: "hasMemberships"))
+        !needsSignIn && !onboarding && !restoring && (activeTeam != nil || !organizations.isEmpty || defaults.bool(forKey: "hasMemberships"))
     }
     var canCapture: Bool { !onboarding && !restoring && !busy }
 
-    init(state: AppState, personal: Store, defaults: UserDefaults, api: WorkspaceAPI,
+    init(state: AppState, personal: Store, defaults: UserDefaults, api: WorkspaceAPI, signIn: SignIn? = nil,
          openPage: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) }) {
         self.state = state
         self.personal = personal
         self.defaults = defaults
         self.api = api
+        self.signIn = signIn
         self.openPage = openPage
         store = personal
         let hasChosen = defaults.bool(forKey: "workspaceChosen")
@@ -72,9 +78,62 @@ final class WorkspaceSession {
             await perform(.list, selecting: savedTeam)
             restoring = false
             if activeTeam == nil { onboarding = true }
+        } else if onboarding, signIn?.account != nil {
+            await findTeams()
         } else if needsRefresh {
             await refresh()
         }
+    }
+
+    func startSignIn() async {
+        guard await signIn?.start() == true else { return }
+        await findTeams()
+    }
+
+    /// Opens the team the person used last, or their first one. Without a team, Welcome
+    /// stays open so they can create or join an organization.
+    func findTeams() async {
+        guard !busy else { return }
+        let wanted = activeTeam?.id ?? savedTeam
+        (busy, findingTeams, message) = (true, true, nil)
+        generation += 1
+        defer { (busy, findingTeams) = (false, false) }
+        do {
+            apply(try await api.memberships(.list))
+            guard let team = wanted.flatMap(team(with:)) ?? organizations.lazy.compactMap(\.teams.first).first else {
+                if activeTeam == nil { (message, onboarding) = (nil, true) }
+                return
+            }
+            if team.id == activeTeam?.id { onboarding = false } else { activate(team) }
+        } catch { failed(error) }
+    }
+
+    func showSignIn() {
+        message = nil
+        onboarding = true
+    }
+
+    /// Back to the team that was open, which still works without the server.
+    func closeSignIn() {
+        guard activeTeam != nil else { return }
+        signIn?.cancel()
+        onboarding = false
+    }
+
+    /// Team files stay on this Mac, because some edits may not have been sent yet.
+    func useAnotherAccount() {
+        guard !busy else { return }
+        message = nil
+        if activeTeam != nil {
+            activate(nil)
+            guard activeTeam == nil else { return }
+        }
+        signIn?.signOut()
+        organizations = []
+        connection = .unknown
+        defaults.removeObject(forKey: "activeTeam")
+        defaults.set(false, forKey: "hasMemberships")
+        onboarding = true
     }
 
     func manageOrganizations() {
@@ -93,6 +152,7 @@ final class WorkspaceSession {
     /// A foreground action supersedes any refresh still in flight.
     func perform(_ action: WorkspaceAction, selecting teamID: UUID? = nil) async {
         guard !busy else { return }
+        guard !needsSignIn else { return showSignIn() }
         busy = true
         generation += 1
         message = nil
@@ -124,7 +184,7 @@ final class WorkspaceSession {
     }
 
     func syncTasks() async {
-        guard let sync else { return }
+        guard let sync, !needsSignIn else { return }
         do {
             let outcome = try await sync.run()
             guard sync === self.sync else { return }
@@ -133,6 +193,7 @@ final class WorkspaceSession {
             if let conflict = outcome.conflict { syncConflict = conflict }
         } catch {
             guard sync === self.sync, !Task.isCancelled else { return }
+            if sessionEnded(error) { return }
             if let error = error as? WorkspaceError {
                 syncProblem = error.message
                 // Access may have been removed. Refreshing returns to Personal if so.
@@ -259,7 +320,7 @@ final class WorkspaceSession {
     }
 
     func refresh() async {
-        guard !busy, !refreshing, !onboarding else { return }
+        guard !busy, !refreshing, !onboarding, !needsSignIn else { return }
         refreshing = true
         let current = generation
         defer { refreshing = false }
@@ -274,7 +335,19 @@ final class WorkspaceSession {
         }
     }
 
+    /// Leaves the page that is open alone, so nobody loses an edit in progress.
+    private func sessionEnded(_ error: Error) -> Bool {
+        guard let signIn, (error as? WorkspaceError)?.status == 401 else { return false }
+        signIn.end()
+        connection = .unknown
+        return true
+    }
+
     private func failed(_ error: Error) {
+        if sessionEnded(error) {
+            message = SignIn.Problem.ended.message
+            return
+        }
         if let error = error as? WorkspaceError {
             message = error.message
             if !error.inputRejected { connection = .unknown }

@@ -50,6 +50,8 @@ func renderSettingsPreviewsIfRequested() {
                content: WorkspaceWelcome(session: session).environment(\.theme, state.theme))
         session.message = nil
     }
+    renderSignInPreviews(state: state, store: store, defaults: defaults) { render($0, width: $1, height: 700, content: $2) }
+    state.section = .settings
     Task { await session.perform(.list, selecting: api.first.id) }
     let deadline = Date().addingTimeInterval(2)
     while session.activeTeam == nil && Date() < deadline {
@@ -136,3 +138,51 @@ func renderSettingsPreviewsIfRequested() {
     render("settings-window", width: 1600, height: 940, content: MainWindowView(state: state, store: store, calendar: calendar))
     print("Settings previews saved to \(path)")
 }
+
+#if FOGLIO_DEV
+/// Every page someone can see while signing in, with example people.
+@MainActor
+private func renderSignInPreviews(state: AppState, store: Store, defaults: UserDefaults, render: (String, CGFloat, AnyView) -> Void) {
+    let long = Account(name: "Alexandria Montgomery-Fitzwilliam of North Studio", email: "alexandria.montgomery-fitzwilliam@international.example.com")
+    func wait(_ done: () -> Bool) {
+        let deadline = Date().addingTimeInterval(2)
+        while !done() && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        precondition(done())
+    }
+    func page(_ name: String, saved: Account? = nil, width: CGFloat = 900, _ prepare: (WorkspaceSession, FixtureSignIn, FixtureWorkspaceAPI) -> Void) {
+        let api = FixtureWorkspaceAPI(), service = FixtureSignIn(saved: saved)
+        api.organizations = []
+        let session = WorkspaceSession(state: state, personal: store, defaults: defaults, api: api, signIn: SignIn(service: service))
+        prepare(session, service, api)
+        for mode in [ThemeMode.dark, .light] {
+            state.themeMode = mode
+            render("sign-in-\(name)-\(mode.rawValue)", width, AnyView(WorkspaceWelcome(session: session).environment(\.theme, state.theme)
+                .preferredColorScheme(state.theme.isDark ? .dark : .light)))
+        }
+        session.signIn?.cancel()
+        service.held = false
+    }
+    func load(_ session: WorkspaceSession) {
+        var done = false
+        Task { await session.findTeams(); done = true }
+        wait { done }
+    }
+    page("welcome") { _, _, _ in }
+    for problem in [SignIn.Problem.cancelled, .offline, .unavailable] {
+        page("\(problem)") { session, service, _ in
+            service.result = .failure(problem)
+            Task { await session.startSignIn() }
+            wait { session.signIn?.problem != nil }
+        }
+    }
+    page("ended", saved: FixtureSignIn.maya) { session, _, _ in session.signIn?.end() }
+    page("waiting") { session, service, _ in
+        service.pending = true
+        Task { await session.startSignIn() }
+        wait { session.signIn?.waiting == true }
+    }
+    page("signed-in", saved: FixtureSignIn.maya) { session, _, _ in load(session) }
+    page("signed-in-narrow", saved: long, width: 480) { session, _, _ in load(session) }
+    page("server-down", saved: FixtureSignIn.maya) { session, _, api in api.offline = true; load(session) }
+}
+#endif

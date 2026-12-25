@@ -25,7 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let state = AppState()
     private let personal = Store()
     #if FOGLIO_DEV
-    private lazy var workspaces = WorkspaceSession(state: state, personal: personal, defaults: .standard, api: LocalWorkspaceAPI())
+    private lazy var workspaces = WorkspaceSession(state: state, personal: personal, defaults: .standard,
+                                                    api: LocalWorkspaceAPI(), signIn: ExampleSignIn.ifRequested)
     private var store: Store { workspaces.store }
     private var canCapture: Bool { workspaces.canCapture }
     #else

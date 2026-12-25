@@ -62,6 +62,7 @@ Task { @MainActor in
     #if FOGLIO_DEV
     await teamTaskSyncTests()
     await workspaceTests()
+    await signInTests()
     #endif
     await calendarReloadTests()
     await connectorIntegrationTests()
