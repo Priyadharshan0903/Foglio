@@ -1,4 +1,5 @@
 #if FOGLIO_DEV
+import CryptoKit
 import Foundation
 @testable import FoglioCore
 
@@ -44,6 +45,20 @@ final class FixtureWorkspaceAPI: WorkspaceAPI {
         try await server(team).updateTask(team: team, id: id, fields: fields)
     }
     func deleteTask(team: UUID, id: UUID) async throws { try await server(team).deleteTask(team: team, id: id) }
+    func linkPullRequest(team: UUID, task: UUID, url: String) async throws -> TeamTask {
+        try await server(team).linkPullRequest(team: team, task: task, url: url)
+    }
+    func unlinkPullRequest(team: UUID, task: UUID, _ pullRequest: TaskPullRequest) async throws {
+        try await server(team).unlinkPullRequest(team: team, task: task, pullRequest)
+    }
+    private var connected: [UUID: [TeamRepository]] = [:]
+    func repositories(team: UUID) async throws -> [TeamRepository] { _ = try server(team); return connected[team] ?? [] }
+    func connect(team: UUID, repository: String) async throws -> [TeamRepository] {
+        guard repository.contains("/") else { throw WorkspaceError(inputRejected: true, status: 400, message: "Check the fields and try again.") }
+        connected[team, default: []].append(TeamRepository(id: 7, name: repository))
+        return connected[team]!
+    }
+    func disconnect(team: UUID, repository: Int) async throws { connected[team]?.removeAll { $0.id == repository } }
 }
 
 @MainActor
@@ -85,10 +100,18 @@ func workspaceTests() async {
     Check.equal(session.store.tasks.first?.ticketID, "PLAT-?", "a new team task has no number yet")
     await session.syncTasks()
     Check.expect(session.store.tasks.first?.ticketID == "PLAT-1" && session.syncProblem == nil, "the server gives it one")
+    await session.loadRepositories()
+    Check.equal(session.repositories, [], "a new team has no repositories")
+    let refused = await session.connect("nope"), accepted = await session.connect("studio/app")
+    Check.expect(refused != nil && accepted == nil && session.repositories?.map(\.name) == ["studio/app"], "connecting reports a problem or lists the repository")
+    let missing = await session.linkPullRequest("https://github.com/studio/app/pull/1", to: session.store.tasks[0].id)
+    Check.expect(missing != nil, "a pull request that cannot be linked says why")
+    session.store.pullRequests = [session.store.tasks[0].id: []]
     let firstRoot = session.store.root
     await session.perform(.addTeam(organization: api.organizations[0].id, team: "Design", key: "DSN"))
     Check.expect(session.activeTeam == api.second && session.store.tasks.isEmpty && session.store.root != firstRoot,
                  "teams in the same organization have separate stores")
+    Check.expect(session.repositories == nil && session.store.pullRequests.isEmpty, "another team never shows this team's repositories or pull requests")
     await session.perform(.join(code: "bad"))
     Check.expect(session.message == "Invalid invite" && session.activeTeam == api.second, "a rejected invite leaves the current workspace intact")
     await session.perform(.join(code: "fixture"))
@@ -164,6 +187,49 @@ private func checkDisposableAPIIfRequested() async {
             Check.expect(error.inputRejected, "the client recognizes an invalid invite response")
         }
         await syncScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, first: owner, second: guest)
+        await checkPullRequests(port: port, owner: owner, guest: guest, team: added.organizations[0].teams.first { $0.id == id }!)
     } catch { Check.expect(false, "native client integration failed — \(error.localizedDescription)") }
+}
+
+/// Signs events the way GitHub does. The test server must use this secret.
+private func checkPullRequests(port: UInt16, owner: LocalWorkspaceAPI, guest: LocalWorkspaceAPI, team: WorkspaceTeam) async {
+    guard let secret = ProcessInfo.processInfo.environment["FOGLIO_TEST_WEBHOOK_SECRET"] else { return }
+    var second = 0
+    func send(_ number: Int, _ title: String, _ state: String, _ review: String) async {
+        second += 1
+        let time = "2026-01-01T10:00:\(String(format: "%02d", second))Z"
+        var event: [String: Any] = ["action": "submitted", "repository": ["id": 7, "full_name": "studio/app"], "pull_request": [
+            "number": number, "title": title, "html_url": "https://github.com/studio/app/pull/\(number)", "state": state, "draft": false,
+            "updated_at": time, "head": ["ref": "work"]] as [String: Any]]
+        if review != "none" { event["review"] = ["id": second, "state": review, "submitted_at": time, "user": ["id": 1]] as [String: Any] }
+        let body = try! JSONSerialization.data(withJSONObject: event)
+        let code = HMAC<SHA256>.authenticationCode(for: body, using: SymmetricKey(data: Data(secret.utf8)))
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/v1/webhooks/github")!)
+        request.httpMethod = "POST"; request.httpBody = body
+        for (name, value) in ["Content-Type": "application/json", "X-GitHub-Event": review == "none" ? "pull_request" : "pull_request_review",
+                              "X-GitHub-Delivery": UUID().uuidString, "X-Hub-Signature-256": "sha256=" + code.map { String(format: "%02x", $0) }.joined()] {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
+        let response = try? await URLSession.shared.data(for: request).1 as? HTTPURLResponse
+        Check.expect(response?.statusCode == 204, "the server accepts a signed event")
+    }
+    do {
+        await send(1, "Setup", "open", "none")
+        let connected = try await owner.connect(team: team.id, repository: "studio/app")
+        let seen = try await guest.repositories(team: team.id)
+        Check.expect(connected == seen && seen.map(\.name) == ["studio/app"], "a member sees the repository an owner connected")
+        do {
+            _ = try await guest.connect(team: team.id, repository: "studio/app")
+            Check.expect(false, "a member cannot connect a repository")
+        } catch let error as WorkspaceError { Check.equal(error.status, 403, "a member cannot connect a repository") }
+    } catch { Check.expect(false, "connecting a repository failed — \(error.localizedDescription)") }
+    await pullRequestScenarios("Go server", team: team, first: owner, second: guest) { task, number, state, review in
+        await send(number, "\(task.ticketID) search", state, review)
+    }
+    do {
+        try await owner.disconnect(team: team.id, repository: 7)
+        let left = try await owner.repositories(team: team.id)
+        Check.expect(left.isEmpty, "a repository can be disconnected")
+    } catch { Check.expect(false, "disconnecting failed — \(error.localizedDescription)") }
 }
 #endif

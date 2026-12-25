@@ -71,6 +71,7 @@ enum Glyph: String, CaseIterable {
     case pencil = "pencil-edit-01"
     case pin
     case plus = "plus-sign"
+    case pullRequest = "git-pull-request"
     case quote = "quote-down"
     case redo = "arrow-turn-forward"
     case removeFormatting = "text-clear"

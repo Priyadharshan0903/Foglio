@@ -20,6 +20,8 @@ final class TeamTaskSync {
         var cursor = 0
         var confirmed: [UUID: Confirmed] = [:]
         var ranks: [UUID: String] = [:]
+        /// Absent in files from before pull requests were shown.
+        var pullRequests: [UUID: [TaskPullRequest]]?
     }
 
     private let store: Store
@@ -35,19 +37,23 @@ final class TeamTaskSync {
         self.store = store; self.team = team; self.api = api
         let url = store.root.appendingPathComponent("team-sync.json")
         saved = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) } ?? Saved()
+        // Reading from the start finds the ones linked earlier.
+        if saved.pullRequests == nil { (saved.cursor, saved.pullRequests) = (0, [:]) }
+        store.pullRequests = saved.pullRequests ?? [:]
     }
 
     /// Another store may now own this folder, so a request still in flight must not write to it.
     func stop() { stopped = true }
 
     /// Receives first and then sends, so a description is always compared with the
-    /// newest one. Waits while a task is open, because its editor saves every field.
+    /// newest one. While a task is open, only pull requests change, because its editor
+    /// saves every field.
     func run() async throws -> Outcome {
         var outcome = Outcome()
-        guard !running, !stopped, store.editingTaskIds.isEmpty else { return outcome }
+        guard !running, !stopped else { return outcome }
         running = true
         defer { running = false }
-        guard try await receive(&outcome) else { return outcome }
+        guard try await receive(&outcome), store.editingTaskIds.isEmpty else { return outcome }
         if try await send(&outcome) { _ = try await receive(&outcome) }
         return outcome
     }
@@ -68,8 +74,33 @@ final class TeamTaskSync {
             }
             guard !stopped else { return false }
         }
+        show(pullRequests: changed)
+        // The cursor stays, so the rest is read again once the task closes.
         guard store.editingTaskIds.isEmpty else { return false }
         return try apply(changed, cursor: cursor, complete: restarted, &outcome)
+    }
+
+    private func show(pullRequests changed: [UUID: TeamTask?]) {
+        var all = store.pullRequests
+        for (id, task) in changed {
+            let linked = task?.pullRequests ?? []
+            all[id] = linked.isEmpty ? nil : linked
+        }
+        if all != store.pullRequests { store.pullRequests = all }
+        saved.pullRequests = all
+    }
+
+    func link(_ url: String, to task: UUID) async throws {
+        let updated = try await api.linkPullRequest(team: team.id, task: task, url: url)
+        if !stopped { show(pullRequests: [task: updated]) }
+    }
+
+    func unlink(_ pullRequest: TaskPullRequest, from task: UUID) async throws {
+        do { try await api.unlinkPullRequest(team: team.id, task: task, pullRequest) } catch let error as WorkspaceError where error.status == 404 {}
+        guard !stopped else { return }
+        store.pullRequests[task]?.removeAll { $0.id == pullRequest.id }
+        if store.pullRequests[task]?.isEmpty == true { store.pullRequests[task] = nil }
+        saved.pullRequests = store.pullRequests
     }
 
     private func apply(_ changed: [UUID: TeamTask?], cursor: Int, complete: Bool, _ outcome: inout Outcome) throws -> Bool {

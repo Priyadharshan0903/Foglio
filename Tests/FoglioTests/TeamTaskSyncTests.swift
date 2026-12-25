@@ -9,6 +9,29 @@ final class FakeTeamServer: TeamTaskAPI {
     private var changed: [UUID: Int] = [:]
     private var descriptionVersions: [UUID: Int] = [:]
     private var cursor = 0, lastNumber = 0
+    private var pullRequests: [Int: [String: Any]] = [:]
+    private var linked: [UUID: Set<Int>] = [:]
+
+    /// A pull request event that mentions this task.
+    func deliver(_ id: UUID, _ number: Int, _ state: String, _ review: String) {
+        pullRequests[number] = ["repositoryId": 7, "repository": "studio/app", "number": number, "title": "Search", "state": state, "review": review,
+                                "url": "https://github.com/studio/app/pull/\(number)", "manual": false]
+        linked[id, default: []].insert(number)
+        record(id)
+    }
+    private func full(_ id: UUID) -> [String: Any]? {
+        tasks[id]?.merging(["pullRequests": (linked[id] ?? []).sorted().map { pullRequests[$0]! }]) { $1 }
+    }
+    func linkPullRequest(team: UUID, task: UUID, url: String) async throws -> TeamTask {
+        guard let number = URL(string: url).flatMap({ Int($0.lastPathComponent) }), pullRequests[number] != nil, tasks[task] != nil else { throw reject(404) }
+        linked[task, default: []].insert(number)
+        record(task)
+        return try decode(full(task)!)
+    }
+    func unlinkPullRequest(team: UUID, task: UUID, _ pullRequest: TaskPullRequest) async throws {
+        guard linked[task]?.remove(pullRequest.number) != nil else { throw reject(404) }
+        record(task)
+    }
 
     private func record(_ id: UUID) { cursor += 1; changed[id] = cursor }
     private func reject(_ status: Int) -> WorkspaceError { WorkspaceError(inputRejected: true, status: status, message: "Check the fields and try again.") }
@@ -26,7 +49,7 @@ final class FakeTeamServer: TeamTaskAPI {
         let all = changed.filter { $0.value > after }.sorted { $0.value < $1.value }
         let page = all.prefix(3)
         return try decode(["cursor": page.last?.value ?? after, "hasMore": all.count > 3, "changes": page.map { id, _ -> [String: Any] in
-            ["kind": "task", "id": id.uuidString].merging(tasks[id].map { ["task": $0] } ?? [:]) { $1 }
+            ["kind": "task", "id": id.uuidString].merging(full(id).map { ["task": $0] } ?? [:]) { $1 }
         }])
     }
     func createTask(team: UUID, id: UUID, fields: [String: Any]) async throws -> TeamTask {
@@ -92,6 +115,12 @@ final class UnreliableTeamAPI: TeamTaskAPI {
     func deleteTask(team: UUID, id: UUID) async throws {
         try await write { try await server.deleteTask(team: team, id: id) }
     }
+    func linkPullRequest(team: UUID, task: UUID, url: String) async throws -> TeamTask {
+        try await write { try await server.linkPullRequest(team: team, task: task, url: url) }
+    }
+    func unlinkPullRequest(team: UUID, task: UUID, _ pullRequest: TaskPullRequest) async throws {
+        try await write { try await server.unlinkPullRequest(team: team, task: task, pullRequest) }
+    }
 }
 
 @MainActor
@@ -155,6 +184,25 @@ func teamTaskSyncTests() async {
     let team = WorkspaceTeam(id: UUID(), name: "Platform", ticketKey: "PLAT")
     let server = FakeTeamServer()
     await syncScenarios("in-memory server", team: team, first: server, second: server)
+    let other = FakeTeamServer()
+    await pullRequestScenarios("in-memory server", team: team, first: other, second: other) { task, number, state, review in
+        other.deliver(task.id, number, state, review)
+    }
+    Check.suite("Pull request names and states") {
+        let branches = ["Member directory": "feature/plat-42-member-directory", "Réparer l’équipe!": "feature/plat-42-reparer-l-equipe",
+                        "设计": "feature/plat-42", "  a/b..c~^: ": "feature/plat-42-a-b-c"]
+        Check.expect(branches.allSatisfy { TaskPullRequest.branch(ticketID: "PLAT-42", title: $0.key) == $0.value }, "branch names are safe to use in Git")
+        let long = TaskPullRequest.branch(ticketID: "PLAT-42", title: String(repeating: "word ", count: 80))
+        Check.expect(long.count < 70 && long.hasSuffix("-word"), "a long title gives a short branch name that ends on a whole word")
+        func item(_ state: String, _ review: String, url: String = "https://github.com/studio/app/pull/7") -> TaskPullRequest {
+            TaskPullRequest(repositoryId: 7, repository: "studio/app", number: 7, title: "", url: url, state: state, review: review)
+        }
+        Check.equal([item("open", "none"), item("open", "approved"), item("open", "changes_requested"), item("draft", "approved"),
+                     item("merged", "changes_requested"), item("closed", "approved")].map(\.status.label),
+                    ["In review", "Approved", "Changes requested", "Draft", "Merged", "Closed"], "state and review give one label")
+        Check.expect(item("open", "none").page != nil && ["file:///etc/hosts", "http://github.com/a", "https://github.com.evil.test/a", "javascript:1"]
+            .allSatisfy { item("open", "none", url: $0).page == nil }, "only GitHub pages open")
+    }
 }
 
 /// Also called with two devices on a disposable server.
@@ -310,5 +358,63 @@ func syncScenarios(_ name: String, team: WorkspaceTeam, first: TeamTaskAPI, seco
     a.relaunch()
     await settle()
     Check.expect(b.task(fine.id)?.label == "Switched away" && a.board == b.board, "and the change still arrives next time")
+}
+
+@MainActor
+func pullRequestScenarios(_ name: String, team: WorkspaceTeam, first: TeamTaskAPI, second: TeamTaskAPI,
+                          deliver: (TaskItem, _ number: Int, _ state: String, _ review: String) async -> Void) async {
+    Check.suite("Linked pull requests — \(name)") {}
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("FoglioPullRequests-\(UUID())")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let a = TestMac(folder.appendingPathComponent("a"), team, first), b = TestMac(folder.appendingPathComponent("b"), team, second)
+    let search = TaskItem(label: "Search"), other = TaskItem(label: "Other")
+    a.store.addTask(search); a.store.addTask(other)
+    await a.run(); await b.run()
+    func shown(_ mac: TestMac, _ id: UUID) -> [String] { (mac.store.pullRequests[id] ?? []).map { "\($0.name) \($0.status.label)" } }
+
+    await deliver(a.task(search.id)!, 5, "open", "none")
+    await a.run(); await b.run()
+    Check.expect(shown(a, search.id) == ["studio/app #5 In review"] && shown(b, search.id) == shown(a, search.id) && shown(a, other.id).isEmpty,
+                 "a pull request that names a task appears on every Mac")
+
+    a.store.editingTaskIds = [search.id]
+    b.edit(search.id) { $0.label = "Search members" }
+    await b.run()
+    await deliver(a.task(search.id)!, 5, "open", "changes_requested")
+    await a.run()
+    Check.expect(shown(a, search.id) == ["studio/app #5 Changes requested"] && a.task(search.id)?.label == "Search",
+                 "an open task shows a new review without changing what is being edited")
+    a.store.editingTaskIds = []
+    await a.run()
+    Check.equal(a.task(search.id)?.label, "Search members", "and gets the other changes once it closes")
+
+    let link = "https://github.com/studio/app/pull/5"
+    var refused = false
+    do { try await a.sync.link("https://github.com/studio/app/pull/999", to: other.id) } catch { refused = (error as? WorkspaceError)?.status == 404 }
+    Check.expect(refused && shown(a, other.id).isEmpty, "an unknown pull request is refused")
+    try? await a.sync.link(link, to: other.id)
+    Check.equal(shown(a, other.id), ["studio/app #5 Changes requested"], "a linked pull request appears at once")
+    await b.run()
+    Check.equal(shown(b, other.id), shown(a, other.id), "and reaches the other Mac")
+    let item = b.store.pullRequests[search.id]![0]
+    try? await b.sync.unlink(item, from: search.id)
+    try? await a.sync.unlink(item, from: search.id)
+    await a.run(); await b.run()
+    Check.expect(shown(a, search.id).isEmpty && shown(b, search.id).isEmpty && !shown(b, other.id).isEmpty, "two people can unlink the same one")
+
+    a.relaunch()
+    Check.expect(!shown(a, other.id).isEmpty, "pull requests are shown before the server answers")
+    let file = a.root.appendingPathComponent("team-sync.json")
+    var json = try! JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
+    json["pullRequests"] = nil
+    try! JSONSerialization.data(withJSONObject: json).write(to: file)
+    a.relaunch()
+    a.edit(other.id) { $0.label = "Edited offline" }
+    await a.run(); await b.run()
+    Check.expect(!shown(a, other.id).isEmpty && b.task(other.id)?.label == "Edited offline",
+                 "updating from the previous version finds earlier links and keeps unsent edits")
+    a.store.deleteTask(id: other.id)
+    await a.run(); await b.run()
+    Check.expect(b.store.pullRequests[other.id] == nil, "a deleted task leaves nothing behind")
 }
 #endif

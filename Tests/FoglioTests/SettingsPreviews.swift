@@ -65,6 +65,40 @@ func renderSettingsPreviewsIfRequested() {
         render("team-" + mode.rawValue, width: 900, height: 700,
                content: MainWindowView(state: state, store: session.store, calendar: calendar).environment(session))
     }
+    let team = session.store
+    for (label, status) in [("Search team members", TaskWorkflow.inProgress), ("Keep working offline", .inProgress), ("Refresh the download page", .todo), ("Join a team from a link", .done)] {
+        let item = TaskItem(label: label, meta: "Find a teammate by name when assigning a task.", type: .story)
+        team.addTask(item); team.setWorkflow(taskId: item.id, status: status)
+    }
+    var ready = false
+    Task { await session.syncTasks(); _ = await session.connect("north-studio/journal"); ready = true }
+    while !ready && Date() < deadline.addingTimeInterval(5) { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    func pull(_ number: Int, _ title: String, _ status: String, _ review: String) -> TaskPullRequest {
+        TaskPullRequest(repositoryId: 7, repository: "north-studio/journal", number: number, title: title,
+                        url: "https://github.com/north-studio/journal/pull/\(number)", state: status, review: review)
+    }
+    let named = Dictionary(uniqueKeysWithValues: team.tasks.map { ($0.label, $0) })
+    let example = named["Search team members"]!
+    team.pullRequests = [
+        example.id: [pull(128, "Add the member search endpoint", "open", "approved"), pull(131, "Search members in the sidebar", "open", "changes_requested")],
+        named["Keep working offline"]!.id: [pull(133, "Queue edits while offline", "draft", "none")],
+        named["Refresh the download page"]!.id: [pull(135, "Rewrite the download page", "open", "none")],
+        named["Join a team from a link"]!.id: [pull(119, "Accept invite links", "merged", "approved")]
+    ]
+    for mode in [ThemeMode.dark, .light] {
+        state.themeMode = mode
+        state.section = .tasks
+        render("pull-requests-board-" + mode.rawValue, width: 1280, height: 640,
+               content: MainWindowView(state: state, store: team, calendar: calendar).environment(session))
+        for (name, item, width) in [("", example, CGFloat(1040)), ("-narrow", example, 760)] {
+            render("pull-requests-editor\(name)-" + mode.rawValue, width: width, height: 780,
+                   content: TaskDetailEditor(task: item, isNew: false, store: team, theme: state.theme, onClose: {}, onDelete: {})
+                       .environment(\.theme, state.theme).environment(session).background(state.theme.raised))
+        }
+        session.manageOrganizations()
+        render("repositories-" + mode.rawValue, width: 900, height: 860,
+               content: MainWindowView(state: state, store: team, calendar: calendar).environment(session))
+    }
     session.usePersonal()
     state.section = .settings
     #endif

@@ -24,6 +24,7 @@ struct TaskCard: View {
                 TaskTitle(task: task, theme: theme, font: Theme.font(.document, .medium), lineLimit: 3, animateCompletion: animateCompletion)
                 if task.kind.isSubItem, let parent = store.parent(of: task) { ParentTag(parent: parent) }
             }
+            PullRequestLine(pullRequests: store.pullRequests[task.id] ?? [])
             details
         }
         .padding(Theme.spaced(12)).frame(maxWidth: .infinity, alignment: .leading)
