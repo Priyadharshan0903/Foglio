@@ -31,6 +31,9 @@ enum WorkspaceAction {
 protocol WorkspaceAPI: TeamTaskAPI {
     func memberships(_ action: WorkspaceAction) async throws -> Memberships
     func invite(team: UUID) async throws -> String
+    func members(organization: UUID) async throws -> [OrganizationMember]
+    func changeRole(organization: UUID, member: UUID, to role: String) async throws
+    func removeMember(organization: UUID, member: UUID) async throws
     func repositories(team: UUID) async throws -> [TeamRepository]
     func connect(team: UUID, repository: Int) async throws -> [TeamRepository]
     func disconnect(team: UUID, repository: Int) async throws
@@ -150,6 +153,19 @@ final class LocalWorkspaceAPI: NSObject, WorkspaceAPI, URLSessionTaskDelegate {
         struct Invite: Decodable { let code: String }
         let invite: Invite = try await request("teams/\(team)/invites", [:])
         return invite.code
+    }
+
+    func members(organization: UUID) async throws -> [OrganizationMember] {
+        struct Directory: Decodable { let members: [OrganizationMember] }
+        return try TeamChanges.decoder.decode(Directory.self, from: await send("GET", "orgs/\(organization)/members")).members
+    }
+
+    func changeRole(organization: UUID, member: UUID, to role: String) async throws {
+        _ = try await send("PATCH", "orgs/\(organization)/members/\(member)", body: JSONEncoder().encode(["role": role]))
+    }
+
+    func removeMember(organization: UUID, member: UUID) async throws {
+        _ = try await send("DELETE", "orgs/\(organization)/members/\(member)")
     }
 
     // Authorization headers and invitation bodies go only to the server they are meant for.

@@ -7,7 +7,7 @@ Start with the [local setup guide](local-development.md). For the next shared-bo
 ## What to pick up next
 
 - **Backend** — Confirm BizAuth discovery, client registration and token verification with the provider (#15). In parallel, connect the Mac app to the [task and note API](../server/README.md#team-tasks-and-changes) (#18, #20).
-- **Desktop handoff** — The [member API](../server/README.md#organization-member-api) is available for the organization settings work. Account settings [#27](https://github.com/Priyadharshan0903/Foglio/issues/27) depends on #15. Signing out must preserve unsynced work on the Mac.
+- **Desktop handoff** — The sign-in pages, account settings and member list are in Foglio Dev. They need real accounts from #15 to show names.
 - **Next collaboration test** — Check membership revocation with two signed-in accounts, then exercise offline edits and reconnection before adding live updates (#19).
 
 ## How we track progress
@@ -19,7 +19,7 @@ Start with the [local setup guide](local-development.md). For the next shared-bo
 | [#13 · M0 · App navigation](https://github.com/Priyadharshan0903/Foglio/issues/13) | Notes, Tasks, Calendar and Settings. Recently deleted lives in Notes. The Mac minimizes to the Dock. | Review the simplified navigation with an existing library and archive. The product decision to remove the floating bar and its pop-ups supersedes the original issue text. |
 | [#14 · M1 · Backend](https://github.com/Priyadharshan0903/Foglio/issues/14) | Go API, PostgreSQL, local Compose stack, readiness check and backend CI. | Revisit the [paused AWS configuration](../infra/README.md) when hosting is planned. Verify readiness over HTTPS. |
 | [#15 · M2 · BizAuth](https://github.com/Priyadharshan0903/Foglio/issues/15) | Loopback development identity in Keychain. | Confirm BizAuth client configuration and supported flows. Verify sign-in, token validation, silent refresh and sign-out. |
-| [#16 · M3 · Organizations](https://github.com/Priyadharshan0903/Foglio/issues/16) | Create organizations and teams, switch workspaces, list members, change roles and remove members. The API records organization membership changes. | Connect the desktop controls and verify revocation with two signed-in accounts. |
+| [#16 · M3 · Organizations](https://github.com/Priyadharshan0903/Foglio/issues/16) | Create organizations and teams, and switch workspaces. Settings → Organizations lists members, changes roles and removes people. The API records organization membership changes. | Verify revocation with two signed-in accounts once [#15](https://github.com/Priyadharshan0903/Foglio/issues/15) is done. |
 | [#17 · M4 · Invitations](https://github.com/Priyadharshan0903/Foglio/issues/17) | A single-use team code expires after seven days. | Implement email, deep links, revocation, resend and rate limits. Test expired and reused invitations. |
 | [#18 · M5 · Task sync](https://github.com/Priyadharshan0903/Foglio/issues/18) | The API stores team tasks with ticket numbers, versions and a change feed. Foglio Dev syncs them and sends offline changes later. Assignees are still free text on each Mac. | Add the SQLite cache. Add column editing to the API and share assignees. Verify convergence on two Macs. |
 | [#19 · M6 · Live updates](https://github.com/Priyadharshan0903/Foglio/issues/19) | Pending | Deliver ordered team changes and presence over WebSockets. Test reconnection and missing changes after sleep. |

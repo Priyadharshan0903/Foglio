@@ -191,6 +191,33 @@ private func renderSignInPreviews(state: AppState, store: Store, defaults: UserD
                 .environment(\.theme, state.theme).environment(session)))
         }
     }
+    let day = 86_400.0, joined = Date(timeIntervalSince1970: 1_790_000_000)
+    func members(_ roles: [(String, String?)], you: Int) -> [OrganizationMember] {
+        roles.enumerated().map { index, person in
+            OrganizationMember(userId: UUID(uuidString: ["3F2A", "91C4", "B07E", "5D18"][index] + "0000-0000-4000-8000-000000000000")!, role: person.0,
+                               joinedAt: joined + Double(index) * 9 * day, isCurrentUser: index == you, name: person.1,
+                               email: person.1.map { $0.split(separator: " ")[0].lowercased() + "@example.com" })
+        }
+    }
+    let named = [("owner", "Maya Collins"), ("admin", "Theo Park"), ("member", "Alexandria Montgomery-Fitzwilliam of North Studio"), ("member", "Ines Duarte")]
+    let unnamed = named.map { ($0.0, nil as String?) }
+    for (name, role, list, width) in [("owner", "owner", members(unnamed, you: 0), CGFloat(900)), ("member", "member", members(unnamed, you: 2), 900),
+                                      ("named", "owner", members(named, you: 0), 900), ("named-narrow", "admin", members(named, you: 1), 640),
+                                      ("alone", "owner", Array(members(unnamed, you: 0).prefix(1)), 900), ("offline", "owner", [], 900)] {
+        let api = FixtureWorkspaceAPI(), organization = Organization(id: UUID(), name: "North Studio", role: role, teams: [api.first])
+        api.directory[organization.id] = list
+        api.offline = name == "offline"
+        let session = WorkspaceSession(state: state, personal: store, defaults: defaults, api: api)
+        var done = api.offline
+        if !done { Task { _ = await session.loadMembers(of: organization.id); done = true } }
+        wait { done }
+        for mode in [ThemeMode.dark, .light] {
+            state.themeMode = mode
+            render("members-\(name)-\(mode.rawValue)", width, AnyView(ScrollView {
+                OrganizationMembers(session: session, organization: organization) {}.frame(maxWidth: 720).padding(24)
+            }.background(state.theme.page).environment(\.theme, state.theme)))
+        }
+    }
     page("server-down", saved: FixtureSignIn.maya) { session, _, api in api.offline = true; load(session) }
 }
 #endif

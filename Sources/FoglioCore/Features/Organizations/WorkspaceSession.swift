@@ -38,6 +38,8 @@ final class WorkspaceSession {
     private(set) var repositories: [TeamRepository]?
     /// The active organization's GitHub accounts, or `nil` until the server has answered.
     private(set) var github: GitHubConnection?
+    /// The people in the organization that was opened last.
+    private var directory: (organization: UUID, members: [OrganizationMember]?)?
     /// The person is choosing repositories in the browser.
     var waitingForGitHub = false
     private(set) var changingRepository: Int?
@@ -141,6 +143,7 @@ final class WorkspaceSession {
         }
         signIn?.signOut()
         organizations = []
+        directory = nil
         connection = .unknown
         defaults.removeObject(forKey: "activeTeam")
         defaults.set(false, forKey: "hasMemberships")
@@ -192,6 +195,47 @@ final class WorkspaceSession {
             connection = .connected
             return code
         } catch { failed(error); return nil }
+    }
+
+    /// `nil` until the server has answered for this organization.
+    func members(of organization: UUID) -> [OrganizationMember]? {
+        directory?.organization == organization ? directory?.members : nil
+    }
+
+    /// These return what went wrong, for the view to show. The last known list stays.
+    func loadMembers(of organization: UUID) async -> String? {
+        if directory?.organization != organization { directory = (organization, nil) }
+        do {
+            let members = try await api.members(organization: organization)
+            guard directory?.organization == organization else { return nil }
+            directory = (organization, members)
+            return nil
+        } catch {
+            guard directory?.organization == organization else { return nil }
+            return await explainMembers(error)
+        }
+    }
+
+    /// Without a role, the person is removed. The list is loaded again even after a
+    /// failure, because someone else may have made the change first.
+    func change(_ member: OrganizationMember, in organization: UUID, to role: String?) async -> String? {
+        var problem: String?
+        do {
+            if let role {
+                try await api.changeRole(organization: organization, member: member.id, to: role)
+            } else {
+                try await api.removeMember(organization: organization, member: member.id)
+            }
+        } catch { problem = await explainMembers(error) }
+        let reload = await loadMembers(of: organization)
+        return problem ?? reload
+    }
+
+    private func explainMembers(_ error: Error) async -> String {
+        if sessionEnded(error) { return SignIn.Problem.ended.message }
+        // The reader's own role may have changed, or they may have been removed.
+        if (error as? WorkspaceError)?.status == 403 { await refresh() }
+        return Self.explain(error)
     }
 
     func syncTasks() async {
