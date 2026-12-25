@@ -87,6 +87,8 @@ func renderPagePreviewsIfRequested() {
         if let task = store.tasks.first(where: { !($0.blockedBy ?? []).isEmpty }) { state.openTask(task) }
     }
     state.closeTask()
+    page("new-task", .tasks) { state.createTask(in: store) }
+    state.closeTask()
     render("style-settings", width: 1000, height: 1360, SettingsView(state: state, store: store).environment(\.theme, state.theme))
     render("style-settings-compact", width: 648, height: 900, SettingsView(state: state, store: store).environment(\.theme, state.theme))
     state.themeMode = .light

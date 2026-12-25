@@ -313,7 +313,6 @@ struct TasksView: View {
             .shadow(color: .black.opacity(state.appearance.shadows ? 0.05 : 0), radius: 1, y: 1)
             .hoverHighlight(theme, cornerRadius: Theme.Radius.card)
         }.buttonStyle(.flat)
-            .tracksTaskFrame(task.id, in: state)
             .overlay {
                 TaskCardDragSource(taskID: task.id, onOpen: { state.openTask(task) },
                                    onDragChanged: { draggedTaskID = $0; if $0 == nil { boardDragHover = nil } },
@@ -380,7 +379,6 @@ struct TasksView: View {
                          animateCompletion: completingTaskIDs.contains(task.id))
                 .overlay(alignment: .bottom) { if !last { Rectangle().fill(theme.lineSoft).frame(height: 1) } }
         }.buttonStyle(.flat)
-            .tracksTaskFrame(task.id, in: state)
             .overlay {
                 TaskCardDragSource(taskID: task.id, onOpen: { state.openTask(task) }, onDragChanged: { draggedTaskID = $0 })
                     .accessibilityHidden(true)

@@ -198,19 +198,13 @@ func taskEditorTests() {
         for name in ["First", "Second"] { store.addTask(TaskItem(label: name, lane: store.defaultLane)) }
         let first = store.tasks.first { $0.label == "First" }!, second = store.tasks.first { $0.label == "Second" }!
         let state = AppState(defaults: defaults)
-        let frame = CGRect(x: 300, y: 120, width: 240, height: 90)
-        state.taskFrames[first.id] = frame
         state.openTask(first)
-        Check.equal(state.taskSource, frame, "the editor opens from the task's own card")
         state.taskDraftChanged = true
         state.openTask(second); state.createTask(in: store)
         Check.equal(state.taskEdit?.id, first.id, "nothing replaces the task being edited")
         Check.expect(state.taskDraftChanged, "a blocked request keeps the draft marked as unsaved")
         state.closeTask()
         Check.expect(state.taskEdit == nil && !state.taskDraftChanged, "closing clears the draft")
-        state.openTask(first, fromPage: false)
-        Check.expect(state.taskSource == nil, "search results open the editor in place")
-        state.closeTask()
 
         // Hosted in the real window content, without showing it.
         state.section = .tasks
@@ -224,8 +218,6 @@ func taskEditorTests() {
             repeat { window.contentView?.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.02)) } while !done() && Date() < end
         }
         settle()
-        let card = state.taskFrames[second.id]
-        Check.expect((card?.minX ?? 0) >= AppState.sidebarWidths.min && (card?.width ?? 0) > 100, "cards report where they are in the window")
         state.openTask(second)
         settle(2) { store.editingTaskIds.contains(second.id) }
         Check.expect(store.editingTaskIds.contains(second.id), "agents can't edit a task while its editor is open")

@@ -30,7 +30,7 @@ struct SearchPalette: View {
     private func choose(_ result: SearchResult) {
         state.searching = false
         switch result.action {
-        case .openTask(let task): state.openTask(task, fromPage: false)
+        case .openTask(let task): state.openTask(task)
         case .openNote(let note): state.openNote(note)
         case .openPage(let section): state.search = ""; state.taskProject = nil; state.section = section
         case .newTask(let quick): state.createTask(in: store, quick: quick)

@@ -1,7 +1,8 @@
 import SwiftUI
 import AppKit
 
-/// Room for the document and its properties without putting metadata in prose.
+/// A new task is a form with labelled fields. An existing one opens as a page
+/// of properties, description and subtasks, for the drawer beside the board.
 struct TaskDetailEditor: View {
     let task: TaskItem
     let isNew: Bool
@@ -34,6 +35,7 @@ struct TaskDetailEditor: View {
     @State private var next: TaskItem?
     @State private var newSubtask = ""
     @State private var datePickerPresented = false
+    @State private var showsMore: Bool
     @FocusState private var nameFocused: Bool
     @FocusState private var cardFocused: Bool
 
@@ -55,6 +57,7 @@ struct TaskDetailEditor: View {
         _estimate = State(initialValue: task.estimate ?? 0)
         _parentID = State(initialValue: task.parentID)
         _blockedBy = State(initialValue: Set(task.blockedBy ?? []))
+        _showsMore = State(initialValue: task.estimate != nil || task.parentID != nil || task.blockedBy?.isEmpty == false)
     }
     private var labelValues: [String] {
         var seen = Set<String>()
@@ -87,23 +90,12 @@ struct TaskDetailEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            HStack(alignment: .top, spacing: 0) {
-                VStack(alignment: .leading, spacing: 0) {
-                    TextField("Task title", text: $name, axis: .vertical)
-                        .textFieldStyle(.plain).font(Theme.font(.title, .semibold)).foregroundStyle(theme.text)
-                        .lineLimit(1...4).focused($nameFocused).padding(.horizontal, 28).padding(.top, 22).padding(.bottom, 14)
-                    RichTextEditor(id: task.id, markdown: $details, controller: controller, theme: theme, baseURL: store.root,
-                                   placeholder: "Add a description…", accessibilityName: "Task description")
-                    subtasks
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                properties.frame(width: Theme.scaled(296)).frame(maxHeight: .infinity, alignment: .top)
-                    .overlay(alignment: .leading) { Rectangle().fill(theme.line).frame(width: 1) }
-            }
+            if isNew { form } else { page }
             footer
         }
-        // The panel behind is glass. The page colour keeps long text readable.
-        .background(theme.page.opacity(Glass.available ? 0.8 : 1)).tint(theme.accentDeep)
-        .environment(\.quietFields, true)
+        // Solid, because a form over a busy board is hard to read through glass.
+        .background(theme.surface).tint(theme.accentDeep)
+        .environment(\.quietFields, !isNew)
         .focusable().focused($cardFocused).focusEffectDisabled().defaultFocus($cardFocused, !isNew)
         .onChange(of: closeRequests) { _, _ in if !confirmingClose && !datePickerPresented { requestClose() } }
         .onChange(of: hasChanges, initial: true) { _, changed in onDraftChange(changed) }
@@ -120,11 +112,17 @@ struct TaskDetailEditor: View {
     }
     private var header: some View {
         HStack(spacing: 10) {
-            if !project.isEmpty { ProjectMark(name: project, store: store); Text(project).lineLimit(1) } else { Text(lane.label).lineLimit(1) }
-            GlyphIcon(.chevronRight, .small).accessibilityHidden(true)
-            TypeMark(type: type)
-            if isNew { Text("New \(type.rawValue)").foregroundStyle(theme.text) }
-            else {
+            if isNew {
+                Text("New \(type.rawValue)").font(Theme.font(.title, .medium)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
+                Spacer()
+                options
+                closeButton
+            } else {
+                closeButton
+                Rectangle().fill(theme.line).frame(width: 1, height: Theme.scaled(16))
+                if !project.isEmpty { ProjectMark(name: project, store: store); Text(project).lineLimit(1) } else { Text(lane.label).lineLimit(1) }
+                GlyphIcon(.chevronRight, .small).accessibilityHidden(true)
+                TypeMark(type: type)
                 Button {
                     NSPasteboard.general.clearContents(); NSPasteboard.general.setString(task.ticketID, forType: .string)
                 } label: {
@@ -133,80 +131,154 @@ struct TaskDetailEditor: View {
                         GlyphIcon(.copy, .small)
                     }.padding(.horizontal, 6).frame(height: Theme.Size.control).hoverHighlight(theme, cornerRadius: Theme.Radius.small)
                 }.buttonStyle(.flat).help("Copy ticket ID").accessibilityLabel("Copy ticket ID \(task.ticketID)")
+                Spacer()
+                options
             }
-            Spacer()
-            ThemedDropdown(title: "Task editor options", theme: theme, symbol: .ellipsis, options: [
-                DropdownOption("Close on outside click", selected: closeOnOutsideClick) { closeOnOutsideClick.toggle() }
-            ])
-            Button(action: requestClose) {
-                GlyphIcon(.x).foregroundStyle(theme.muted)
-                    .iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small)
-            }.buttonStyle(.flat).help("Close").accessibilityLabel("Close task editor")
-        }.font(Theme.font(.label)).foregroundStyle(theme.muted).padding(.leading, 28).padding(.trailing, 12).frame(height: Theme.Size.bar)
+        }.font(Theme.font(.label)).foregroundStyle(theme.muted)
+            .padding(.leading, isNew ? margin : 14).padding(.trailing, 14).frame(height: Theme.Size.bar + 4)
             .overlay(alignment: .bottom) { Rectangle().fill(theme.line).frame(height: 1) }
     }
-    private var properties: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 2) {
-                heading("Properties")
-                let status = store.statuses.first { $0.id == statusID } ?? store.status(for: task)
-                property("Type") {
-                    ThemedDropdown(title: "Type", theme: theme, value: type.label, image: type.image, field: true,
-                                   options: TaskType.allCases.map { value in
-                        DropdownOption(value.label, image: value.image, selected: value == type) { type = value }
-                    })
-                }
-                property("Status") {
-                    ThemedDropdown(title: "Status", theme: theme, value: status.name, image: status.image(theme),
-                                   field: true, options: store.statuses.map { item in
-                        DropdownOption(item.name, image: item.image(theme), selected: item.id == statusID) { statusID = item.id }
-                    })
-                }
-                property("Priority") {
-                    ThemedDropdown(title: "Priority", theme: theme, value: priority.label, image: priority.image(theme),
-                                   field: true, placeholder: priority == .none, options: TaskPriority.allCases.map { value in
-                        DropdownOption(value.label, image: value.image(theme), selected: value == priority) { priority = value }
-                    })
-                }
-                property("List") {
-                    ThemedDropdown(title: "List", theme: theme, value: lane.label, symbol: .list,
-                                   field: true, options: store.lanes.map { list in
-                        DropdownOption(list.label, .list, selected: list == lane) { lane = list }
-                    })
-                }
-                property("Assignee") {
-                    suggestions("Assignee", symbol: .user, placeholder: "Unassigned", selection: $assignee,
-                                values: store.tasks.compactMap(\.assignee))
-                }
-                property("Project") {
-                    suggestions("Project", symbol: .layers, placeholder: "No project", selection: $project,
-                                values: store.tasks.compactMap(\.project)) { ProjectMark.image($0, store: store) }
-                }
-                property("Labels") { labelPicker }
-                property("Due date") {
-                    ThemedDatePicker(selection: Binding(
-                        get: { hasDueDate ? dueDate : nil },
-                        set: { value in
-                            hasDueDate = value != nil
-                            if let value { dueDate = value }
-                        }), isPresented: $datePickerPresented, theme: theme)
-                }
-                property("Estimate") {
-                    ThemedDropdown(title: "Estimate", theme: theme, value: points(estimate), symbol: .chart,
-                                   field: true, placeholder: estimate == 0, search: "Find points (0–100)",
-                                   options: (0...100).map { value in
-                        DropdownOption(points(value), selected: estimate == value) { estimate = value }
-                    })
-                }
-                Divider().overlay(theme.line).padding(.vertical, 8)
-                heading("Relationships")
-                relationships
-                if !isNew {
-                    Text("Created " + task.createdAt.formatted(date: .abbreviated, time: .omitted))
-                        .font(Theme.font(.caption)).foregroundStyle(theme.muted).padding(.top, 10)
-                }
-            }.padding(.horizontal, 16).padding(.vertical, 18)
+    private var margin: CGFloat { 24 }
+    private var options: some View {
+        ThemedDropdown(title: "Task editor options", theme: theme, symbol: .ellipsis, options: [
+            DropdownOption("Close on outside click", selected: closeOnOutsideClick) { closeOnOutsideClick.toggle() }
+        ])
+    }
+    private var closeButton: some View {
+        Button(action: requestClose) {
+            GlyphIcon(.x).foregroundStyle(theme.muted)
+                .iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small)
+        }.buttonStyle(.flat).help("Close").accessibilityLabel("Close task editor")
+    }
+    private var title: some View {
+        TextField("Task title", text: $name, axis: .vertical).textFieldStyle(.plain).foregroundStyle(theme.text)
+            .lineLimit(1...4).focused($nameFocused)
+    }
+
+    /// Fills the drawer, and scrolls when the window is too short for it.
+    private var page: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    title.font(Theme.font(.title, .medium)).padding(.horizontal, margin).padding(.top, 20).padding(.bottom, 14)
+                    Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 2) {
+                        GridRow { property("Status", .loading) { statusField }; property("Due date", .calendar) { dueField } }
+                        GridRow { property("Priority", .flag) { priorityField }; property("Estimate", .chart) { estimateField } }
+                        GridRow { property("Assignee", .user) { assigneeField }; property("Labels", .tag) { labelPicker } }
+                        GridRow { property("Type", .shapes) { typeField }; property("List", .list) { listField } }
+                        GridRow { property("Project", .layers) { projectField }; property("Parent", .cornerUpLeft) { parentField } }
+                        GridRow {
+                            property("Blocked by", .ban) { blockersField }
+                            property("Created", .clock) {
+                                Text(task.createdAt.formatted(.dateTime.day().month(.abbreviated).year())).font(Theme.font(.label, .medium))
+                                    .foregroundStyle(theme.text).padding(.leading, 8)
+                            }
+                        }
+                    }.padding(.horizontal, margin)
+                    relatedTasks(store.tasks.filter { $0.id != task.id && blockedBy.contains($0.id) }).padding(.horizontal, margin - 8)
+                    description(inset: margin).frame(minHeight: Theme.scaled(210), maxHeight: .infinity).padding(.top, 16)
+                    subtasks
+                }.frame(minHeight: geometry.size.height, alignment: .top)
+            }
         }
+    }
+
+    private var form: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                field("Title") {
+                    title.font(Theme.font(.body)).padding(.horizontal, 10).padding(.vertical, 8).frame(minHeight: Theme.Size.row)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: Theme.Radius.control)
+                                .strokeBorder(nameFocused ? theme.accentDeep : theme.line, lineWidth: nameFocused ? 1.5 : 1)
+                        }
+                }
+                field("Description") {
+                    let shape = RoundedRectangle(cornerRadius: Theme.Radius.control)
+                    description(inset: 12).frame(height: Theme.scaled(176)).clipShape(shape).overlay { shape.strokeBorder(theme.line).allowsHitTesting(false) }
+                }
+                field("Priority") { priorityChips }
+                Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 16) {
+                    GridRow { field("Type") { typeField }; field("Status") { statusField } }
+                    GridRow { field("Assignee") { assigneeField }; field("Due date") { dueField } }
+                    GridRow { field("Project") { projectField }; field("Labels") { labelPicker } }
+                    if showsMore {
+                        GridRow { field("List") { listField }; field("Estimate") { estimateField } }
+                        GridRow { field("Parent") { parentField }; field("Blocked by") { blockersField } }
+                    }
+                }
+                Button { Motion.perform { showsMore.toggle() } } label: {
+                    HStack(spacing: 6) {
+                        GlyphIcon(.chevronDown, .small).rotationEffect(.degrees(showsMore ? 180 : 0))
+                        Text(showsMore ? "Fewer options" : "List, estimate and links")
+                    }.font(Theme.font(.label, .medium)).foregroundStyle(theme.accentDeep).frame(height: Theme.Size.control)
+                }.buttonStyle(.flat)
+            }.padding(.horizontal, margin).padding(.vertical, 18)
+        }.frame(maxHeight: .infinity)
+    }
+    private func description(inset: CGFloat) -> some View {
+        RichTextEditor(id: task.id, markdown: $details, controller: controller, theme: theme, baseURL: store.root,
+                       placeholder: "Add a description…", accessibilityName: "Task description", inset: inset)
+    }
+    private var priorityChips: some View {
+        HStack(spacing: 8) {
+            ForEach([TaskPriority.low, .normal, .high, .urgent]) { value in
+                let selected = priority == value
+                Button { priority = selected ? .none : value } label: {
+                    TaskChip(text: value.label, symbol: .flag, color: value.color(theme))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: Theme.Radius.small).strokeBorder(selected ? value.color(theme) : .clear, lineWidth: 1.5)
+                        }
+                }.buttonStyle(.flat).accessibilityLabel("\(value.label) priority").accessibilityAddTraits(selected ? .isSelected : [])
+                    .help(selected ? "Remove the priority" : "\(value.label) priority")
+            }
+        }
+    }
+
+    private var typeField: some View {
+        ThemedDropdown(title: "Type", theme: theme, value: type.label, image: type.image, field: true, options: TaskType.allCases.map { value in
+            DropdownOption(value.label, image: value.image, selected: value == type) { type = value }
+        })
+    }
+    private var statusField: some View {
+        let status = store.statuses.first { $0.id == statusID } ?? store.status(for: task)
+        return ThemedDropdown(title: "Status", theme: theme, value: status.name, image: status.image(theme), field: isNew,
+                              tint: isNew ? nil : status.color(theme), options: store.statuses.map { item in
+            DropdownOption(item.name, image: item.image(theme), selected: item.id == statusID) { statusID = item.id }
+        })
+    }
+    private var priorityField: some View {
+        let empty = priority == .none
+        return ThemedDropdown(title: "Priority", theme: theme, value: priority.label, image: priority.image(theme), field: empty,
+                              tint: empty ? nil : priority.color(theme), placeholder: empty, options: TaskPriority.allCases.map { value in
+            DropdownOption(value.label, image: value.image(theme), selected: value == priority) { priority = value }
+        })
+    }
+    private var listField: some View {
+        ThemedDropdown(title: "List", theme: theme, value: lane.label, symbol: isNew ? .list : nil, field: true, options: store.lanes.map { list in
+            DropdownOption(list.label, .list, selected: list == lane) { lane = list }
+        })
+    }
+    private var assigneeField: some View {
+        suggestions("Assignee", symbol: .user, placeholder: "Unassigned", selection: $assignee, values: store.tasks.compactMap(\.assignee))
+    }
+    private var projectField: some View {
+        suggestions("Project", symbol: .layers, placeholder: "No project", selection: $project,
+                    values: store.tasks.compactMap(\.project)) { ProjectMark.image($0, store: store) }
+    }
+    private var dueField: some View {
+        ThemedDatePicker(selection: Binding(
+            get: { hasDueDate ? dueDate : nil },
+            set: { value in
+                hasDueDate = value != nil
+                if let value { dueDate = value }
+            }), isPresented: $datePickerPresented, theme: theme)
+    }
+    private var estimateField: some View {
+        ThemedDropdown(title: "Estimate", theme: theme, value: points(estimate), symbol: isNew ? .chart : nil,
+                       field: true, placeholder: estimate == 0, search: "Find points (0–100)", options: (0...100).map { value in
+            DropdownOption(points(value), selected: estimate == value) { estimate = value }
+        })
     }
     private func points(_ n: Int) -> String {
         n == 0 ? "No estimate" : (n == 1 ? "1 point" : "\(n) points")
@@ -216,7 +288,7 @@ struct TaskDetailEditor: View {
                              values: [String], image: @escaping (String) -> NSImage? = { _ in nil }) -> some View {
         let all = Set(values + [selection.wrappedValue]).filter { !$0.isEmpty }.sorted()
         let empty = selection.wrappedValue.isEmpty
-        return ThemedDropdown(title: title, theme: theme, value: empty ? placeholder : selection.wrappedValue, symbol: symbol,
+        return ThemedDropdown(title: title, theme: theme, value: empty ? placeholder : selection.wrappedValue, symbol: isNew ? symbol : nil,
                               image: empty ? nil : image(selection.wrappedValue), field: true, placeholder: empty, search: "Find or enter \(title.lowercased())",
                               add: { selection.wrappedValue = $0 }, options: [
             DropdownOption(placeholder, .minus, selected: empty) { selection.wrappedValue = "" }
@@ -228,7 +300,7 @@ struct TaskDetailEditor: View {
     private var labelPicker: some View {
         let choices = Set(store.tasks.flatMap { $0.labels ?? [] } + labelValues).sorted()
         return ThemedDropdown(title: "Labels", theme: theme, value: labelValues.isEmpty ? "Add labels" : labelValues.joined(separator: ", "),
-                              symbol: .tag, field: true, placeholder: labelValues.isEmpty, search: "Find or add labels",
+                              symbol: isNew ? .tag : nil, field: true, placeholder: labelValues.isEmpty, search: "Find or add labels",
                               add: { labels = (labelValues + [$0]).joined(separator: ", ") }, multiple: true,
                               options: choices.map { name in
             let selected = labelValues.contains(name)
@@ -238,55 +310,55 @@ struct TaskDetailEditor: View {
         })
     }
 
-    @ViewBuilder private var relationships: some View {
+    private var parentField: some View {
         let others = store.tasks.filter { $0.id != task.id }
         let parent = others.first { $0.id == parentID }
         // Offers stories and bugs, and keeps any other parent that is already set.
         let parents = others.filter { $0.taskType != .task || $0.id == parentID }
-        property("Parent") {
-            ThemedDropdown(title: "Parent", theme: theme, value: parent.map(taskName) ?? "No parent", symbol: .cornerUpLeft,
-                           image: parent?.taskType.image, field: true, placeholder: parent == nil, search: "Find a story or bug", options: [
-                DropdownOption("No parent", .minus, selected: parentID == nil) { parentID = nil }
-            ] + parents.map { item in
-                DropdownOption(taskName(item), image: item.taskType.image, selected: parentID == item.id) { parentID = item.id }
-            })
-        }
-        property("Blocked by") {
-            ThemedDropdown(title: "Blocked by", theme: theme, value: blockedBy.isEmpty ? "No blockers" : "\(blockedBy.count) selected",
-                           symbol: .link, field: true, placeholder: blockedBy.isEmpty, search: "Find by title or ID",
-                           multiple: true, options: [DropdownOption("Clear blockers", .minus, enabled: !blockedBy.isEmpty) {
-                blockedBy.removeAll()
-            }] + others.map { item in
-                DropdownOption(taskName(item), selected: blockedBy.contains(item.id)) {
-                    if !blockedBy.insert(item.id).inserted { blockedBy.remove(item.id) }
-                }
-            })
-        }
-        relatedTasks(others.filter { blockedBy.contains($0.id) })
+        return ThemedDropdown(title: "Parent", theme: theme, value: parent.map(taskName) ?? "No parent", symbol: isNew ? .cornerUpLeft : nil,
+                              image: parent?.taskType.image, field: true, placeholder: parent == nil, search: "Find a story or bug", options: [
+            DropdownOption("No parent", .minus, selected: parentID == nil) { parentID = nil }
+        ] + parents.map { item in
+            DropdownOption(taskName(item), image: item.taskType.image, selected: parentID == item.id) { parentID = item.id }
+        })
+    }
+    private var blockersField: some View {
+        ThemedDropdown(title: "Blocked by", theme: theme, value: blockedBy.isEmpty ? "No blockers" : blockedBy.count == 1 ? "1 task" : "\(blockedBy.count) tasks",
+                       symbol: isNew ? .link : nil, field: true, placeholder: blockedBy.isEmpty, search: "Find by title or ID",
+                       multiple: true, options: [DropdownOption("Clear blockers", .minus, enabled: !blockedBy.isEmpty) {
+            blockedBy.removeAll()
+        }] + store.tasks.filter { $0.id != task.id }.map { item in
+            DropdownOption(taskName(item), selected: blockedBy.contains(item.id)) {
+                if !blockedBy.insert(item.id).inserted { blockedBy.remove(item.id) }
+            }
+        })
     }
     /// Subtasks saved under a plain task stay visible.
     @ViewBuilder private var subtasks: some View {
         let children = store.manuallyOrderedTasks.filter { $0.parentID == task.id }
         if !children.isEmpty || takesSubtasks {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text("Subtasks").font(Theme.font(.label, .medium)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 7) {
+                    Text("Subtasks").font(Theme.font(.heading, .medium)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
                     if !children.isEmpty {
-                        Text("\(children.filter(\.done).count) of \(children.count) done").font(Theme.font(.label)).foregroundStyle(theme.muted)
+                        let done = children.filter(\.done).count
+                        ProgressRing(value: Double(done) / Double(children.count))
+                        Text("\(done)/\(children.count)").font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted)
+                            .accessibilityLabel("\(done) of \(children.count) done")
                     }
-                }.padding(.horizontal, 8).padding(.bottom, 4)
-                ScrollView {
-                    VStack(spacing: 0) { ForEach(children) { subtask($0) } }
-                }.frame(height: CGFloat(min(5, children.count)) * Theme.Size.row)
+                }
+                ForEach(children) { subtask($0) }
                 if takesSubtasks {
                     HStack(spacing: 2) {
                         GlyphIcon(.plus).foregroundStyle(theme.muted).iconButtonFrame()
                         TextField("Add a subtask", text: $newSubtask).textFieldStyle(.plain).font(Theme.font(.body))
                             .foregroundStyle(theme.text).onSubmit { addSubtask() }
-                    }.frame(height: Theme.Size.row)
+                    }.padding(.horizontal, 4).frame(height: Theme.Size.listRow)
+                        .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(theme.line) }
                 }
             }
-            .padding(.horizontal, 20).padding(.vertical, 12)
+            .padding(.horizontal, margin).padding(.vertical, 16)
             .overlay(alignment: .top) { Rectangle().fill(theme.line).frame(height: 1) }
         }
     }
@@ -303,9 +375,10 @@ struct TaskDetailEditor: View {
                         .foregroundStyle(child.done ? theme.muted : theme.text)
                     Spacer(minLength: 8)
                     if let name = child.assignee, !name.isEmpty { AssigneeMark(name: name) }
-                }.frame(height: Theme.Size.row).padding(.trailing, 8)
+                }.frame(height: Theme.Size.listRow).padding(.trailing, 8)
             }.buttonStyle(.flat).help("Open " + taskName(child))
-        }.hoverHighlight(theme, cornerRadius: Theme.Radius.small)
+        }.padding(.leading, 4).background(theme.track, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
+            .hoverHighlight(theme, cornerRadius: Theme.Radius.control)
     }
     private func taskName(_ item: TaskItem) -> String { item.ticketID + " · " + item.label }
     private func related(_ item: TaskItem) -> some View {
@@ -320,15 +393,21 @@ struct TaskDetailEditor: View {
                 .hoverHighlight(theme, cornerRadius: Theme.Radius.small)
         }
     }
-    private func heading(_ title: String) -> some View {
-        Text(title).font(Theme.font(.label, .medium)).foregroundStyle(theme.muted)
-            .accessibilityAddTraits(.isHeader).padding(.bottom, 6)
-    }
-    private func property<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        HStack(spacing: 6) {
-            Text(title).font(Theme.font(.label)).foregroundStyle(theme.muted).frame(width: Theme.scaled(78), alignment: .leading)
+    /// A labelled control in the form.
+    private func field<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(Theme.font(.label, .medium)).foregroundStyle(theme.text).accessibilityHidden(true)
             content()
         }
+    }
+    /// A named value on the task's page.
+    private func property<Content: View>(_ title: String, _ symbol: Glyph, @ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: 6) {
+            Label(title, icon: symbol).font(Theme.font(.label)).foregroundStyle(theme.muted)
+                .frame(width: Theme.scaled(104), alignment: .leading)
+            content()
+            Spacer(minLength: 0)
+        }.frame(maxWidth: .infinity).frame(height: Theme.Size.row)
     }
     private var footer: some View {
         HStack(spacing: 12) {
@@ -343,7 +422,7 @@ struct TaskDetailEditor: View {
             Button("Cancel", action: requestClose).buttonStyle(.secondaryAction)
             Button(isNew ? "Create task" : "Save changes", action: save).buttonStyle(.primaryAction).disabled(!valid)
                 .keyboardShortcut(.return, modifiers: [.command, .shift]).help("Save (⇧⌘Return)")
-        }.padding(.leading, 20).padding(.trailing, 12).frame(height: Theme.Size.bar)
+        }.padding(.leading, isNew ? margin : 14).padding(.trailing, isNew ? margin : 14).frame(height: Theme.Size.bar + 8)
             .overlay(alignment: .top) { Rectangle().fill(theme.line).frame(height: 1) }
     }
     private func requestClose() { leave(for: nil) }

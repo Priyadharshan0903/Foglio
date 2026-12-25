@@ -181,6 +181,20 @@ struct SubtaskProgress: View {
     private var fill: Color { theme.ownDone ?? Mark.green.vivid(theme) }
 }
 
+/// A small circle that fills as work is finished.
+struct ProgressRing: View {
+    let value: Double
+    @Environment(\.theme) private var theme
+    var body: some View {
+        Circle().stroke(theme.selected, lineWidth: 2.5)
+            .overlay {
+                Circle().trim(from: 0, to: value).stroke(theme.ownDone ?? Mark.green.vivid(theme), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+            .frame(width: Theme.scaled(14), height: Theme.scaled(14)).motion(value: value).accessibilityHidden(true)
+    }
+}
+
 struct AssigneeMark: View {
     let name: String
     var size: CGFloat = 20

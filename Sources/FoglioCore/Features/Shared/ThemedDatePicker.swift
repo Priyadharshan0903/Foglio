@@ -52,9 +52,9 @@ struct ThemedDatePicker: View {
                 Spacer(minLength: 0)
                 GlyphIcon(.chevronDown, .small).foregroundStyle(theme.muted)
             }.font(Theme.font(.label, .medium)).padding(.horizontal, 8).frame(height: Theme.Size.row)
-                .background(isPresented ? theme.accentSoft : quiet ? .clear : theme.field, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
+                .background(isPresented ? theme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
                 .hoverHighlight(theme, cornerRadius: Theme.Radius.control, active: !isPresented)
-                .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).stroke(isPresented ? theme.accentDeep : .clear) }
+                .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(isPresented ? theme.accentDeep : quiet ? .clear : theme.line) }
                 .contentShape(Rectangle())
         }.buttonStyle(.flat).modifier(DatePickerFocus(theme: theme)).accessibilityLabel("Due date")
             .accessibilityValue(selection.map { dates.string($0, template: "yMMMMd") } ?? "Not set")
