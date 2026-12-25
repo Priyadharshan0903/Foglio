@@ -57,7 +57,6 @@ struct MainWindowView: View {
         .navigationSplitViewStyle(.balanced)
         .background(theme.page)
         .environment(\.sidebarVisible, $state.sidebarVisible)
-        .environment(\.searching, $state.searching)
         .onAppear { if openingWidth == nil { openingWidth = state.sidebarWidth } }
         .accessibilityHidden(state.searching)
         .overlay {

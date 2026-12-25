@@ -13,13 +13,15 @@ struct SearchPalette: View {
 
     var body: some View {
         let results = SearchIndex.results(for: query, in: store, teamActive: teamActive, workspaces: workspaces)
-        ZStack(alignment: .topTrailing) {
-            Color.black.opacity(theme.isDark ? 0.3 : Glass.available ? 0.06 : 0.18).contentShape(Rectangle())
-                .onTapGesture { state.searching = false }.accessibilityHidden(true)
-            SearchPanel(query: $query, theme: theme, results: results, choose: choose, close: { state.searching = false })
-                .frame(width: 480).glassPanel(theme, cornerRadius: 14)
-                // Directly under the search button in the top bar.
-                .padding(.top, PageHeader<Text, EmptyView>.height + 6).padding(.trailing, 10)
+        GeometryReader { geometry in
+            ZStack(alignment: .top) {
+                Color.black.opacity(theme.isDark ? 0.3 : Glass.available ? 0.06 : 0.18).contentShape(Rectangle())
+                    .onTapGesture { state.searching = false }.accessibilityHidden(true)
+                SearchPanel(query: $query, theme: theme, results: results, choose: choose, close: { state.searching = false })
+                    .frame(width: 580).glassPanel(theme, cornerRadius: 14)
+                    // Centred at its full height, so the field stays put as results change.
+                    .padding(.top, max(44, (geometry.size.height - 480) / 2))
+            }
         }
         .ignoresSafeArea()
         .tint(theme.accentDeep)

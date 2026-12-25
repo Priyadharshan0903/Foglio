@@ -1,13 +1,10 @@
 import SwiftUI
 
-/// The bar at the top of every page: a title, the page's own controls, then search.
+/// The bar at the top of every page: a title, then the page's own controls.
 struct PageHeader<Title: View, Controls: View>: View {
     static var height: CGFloat { 44 }
     @Environment(\.theme) private var theme
     @Environment(\.sidebarVisible) private var sidebarVisible
-    /// Below this width search is an icon, leaving room for the page's controls.
-    var searchFieldWidth: CGFloat = 520
-    @State private var width: CGFloat = 0
     @ViewBuilder let title: Title
     @ViewBuilder let controls: Controls
 
@@ -20,36 +17,11 @@ struct PageHeader<Title: View, Controls: View>: View {
             title.font(Typo.sans(13, .semibold)).foregroundStyle(theme.text).lineLimit(1).accessibilityAddTraits(.isHeader)
                 .allowsHitTesting(false)
             controls
-            SearchButton(labelled: width >= searchFieldWidth)
         }
         .padding(.leading, 20).padding(.trailing, 10)
         .frame(maxWidth: .infinity, alignment: .leading).frame(height: Self.height)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .background { TitleBarArea().accessibilityHidden(true) }
         .overlay(alignment: .bottom) { Rectangle().fill(theme.line).frame(height: 1) }
-    }
-}
-
-/// Opens search from the right end of the top bar.
-private struct SearchButton: View {
-    let labelled: Bool
-    @Environment(\.theme) private var theme
-    @Environment(\.searching) private var searching
-    var body: some View {
-        Button { searching.wrappedValue = true } label: {
-            HStack(spacing: 7) {
-                Image(systemName: "magnifyingglass").font(.system(size: 12))
-                if labelled {
-                    Text("Search").font(Typo.sans(12))
-                    Spacer(minLength: 4)
-                    Text("⌘K").font(Typo.sans(11))
-                }
-            }
-            .foregroundStyle(theme.muted).padding(.horizontal, labelled ? 9 : 0).frame(width: labelled ? 170 : 28, height: 28)
-            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(theme.line) }
-            .hoverHighlight(theme, cornerRadius: 6)
-        }
-        .buttonStyle(.flat).help("Search tasks, notes and commands (⌘K)").accessibilityLabel("Search")
     }
 }
 
@@ -69,12 +41,7 @@ struct SidebarToggle: View {
 }
 
 private struct SidebarVisibleKey: EnvironmentKey { static let defaultValue: Binding<Bool> = .constant(true) }
-private struct SearchingKey: EnvironmentKey { static let defaultValue: Binding<Bool> = .constant(false) }
 extension EnvironmentValues {
-    var searching: Binding<Bool> {
-        get { self[SearchingKey.self] }
-        set { self[SearchingKey.self] = newValue }
-    }
     var sidebarVisible: Binding<Bool> {
         get { self[SidebarVisibleKey.self] }
         set { self[SidebarVisibleKey.self] = newValue }
