@@ -106,6 +106,7 @@ enum Exporter {
         var out = ["# Tasks", ""]
         func properties(_ task: TaskItem) -> [String] {
             var fields: [String] = []
+            if task.taskType != .task { fields.append("Type: " + task.taskType.label) }
             if task.taskPriority != .none { fields.append("Priority: " + task.taskPriority.label) }
             if let project = task.project { fields.append("Project: " + project) }
             if let assignee = task.assignee { fields.append("Assignee: " + assignee) }

@@ -5,15 +5,18 @@ import SwiftUI
 struct DropdownOption {
     let title: String
     let symbol: Lucide?
+    /// A colored mark in place of `symbol`.
+    let image: NSImage?
     let selected: Bool
     let enabled: Bool
     let hint: String?
     let action: () -> Void
 
-    init(_ title: String, _ symbol: Lucide? = nil, selected: Bool = false, enabled: Bool = true,
+    init(_ title: String, _ symbol: Lucide? = nil, image: NSImage? = nil, selected: Bool = false, enabled: Bool = true,
          hint: String? = nil, action: @escaping () -> Void) {
         self.title = title
         self.symbol = symbol
+        self.image = image
         self.selected = selected
         self.enabled = enabled
         self.hint = hint
@@ -37,6 +40,7 @@ struct ThemedDropdown: View {
     let theme: Theme
     var value: String?
     var symbol: Lucide?
+    var image: NSImage?
     var field = false
     var placeholder = false
     var search: String?
@@ -51,7 +55,7 @@ struct ThemedDropdown: View {
     var body: some View {
         Button(action: open) {
             HStack(spacing: 7) {
-                if let symbol {
+                if let image { Image(nsImage: image).accessibilityHidden(true) } else if let symbol {
                     LucideIcon(symbol).frame(width: 15)
                 }
                 if let value {
@@ -179,7 +183,7 @@ struct DropdownPanel: View {
     private func row(_ option: DropdownOption, index: Int) -> some View {
         Button { choose(option) } label: {
             HStack(spacing: 8) {
-                if let symbol = option.symbol {
+                if let image = option.image { Image(nsImage: image).accessibilityHidden(true) } else if let symbol = option.symbol {
                     LucideIcon(symbol).frame(width: 16).foregroundStyle(option.selected ? theme.accentDeep : theme.muted)
                 }
                 Text(option.title).lineLimit(1)

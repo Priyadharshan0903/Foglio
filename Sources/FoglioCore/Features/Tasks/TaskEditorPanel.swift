@@ -15,8 +15,9 @@ struct TaskEditorPanel: View {
             TaskDetailEditor(task: presentation.task, isNew: presentation.isNew, store: store, theme: state.theme,
                              closeOnOutsideClick: $state.closeTaskOnOutsideClick, closeRequests: state.taskCloseRequests,
                              onDraftChange: { if presented { state.taskDraftChanged = $0 } },
-                             onClose: state.closeTask,
+                             onClose: state.closeTask, onOpen: state.showRelatedTask,
                              onDelete: { state.deleteTask(presentation.task, in: store); state.closeTask() })
+                .id(presentation.id)
                 .accessibilityElement(children: .contain).accessibilityLabel(presentation.isNew ? "New task" : "Task \(presentation.task.ticketID)")
                 .accessibilityAddTraits(.isModal)
         }

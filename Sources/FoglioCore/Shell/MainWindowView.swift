@@ -68,7 +68,7 @@ struct MainWindowView: View {
             if let shown = state.taskEdit ?? closingTask {
                 TaskEditorPanel(presentation: shown, state: state, store: store,
                                 onClosed: { if closingTask?.id == shown.id { closingTask = nil } })
-                    .id(shown.id).onAppear { closingTask = shown }
+                    .onChange(of: shown.id, initial: true) { closingTask = shown }
             }
         }
         .overlay {

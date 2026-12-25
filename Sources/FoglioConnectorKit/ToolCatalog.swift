@@ -47,6 +47,7 @@ public enum ToolCatalog {
     private static let body = string("Markdown content, including headings, lists, checklists, code, and tables.", max: 262144)
     private static let start = string("ISO 8601 date-time with a timezone offset, for example 2026-10-10T09:00:00+05:30.")
     private static let status = string("Status ID from task_statuses. Built-in IDs remain backlog, todo, in_progress, done.")
+    private static let type: JSON = ["type": "string", "enum": ["story", "task", "bug"], "description": "Kind of work. New tasks default to task."]
     private static let page: [String: JSON] = [
         "query": string("Case-insensitive text search."),
         "limit": ["type": "integer", "minimum": 1, "maximum": 200],
@@ -63,6 +64,7 @@ public enum ToolCatalog {
             "assignee": string("Person responsible; a local text field, not an account or notification.", max: 120),
             "labels": ["type": "array", "items": ["type": "string", "maxLength": 80], "maxItems": 20, "description": "Replace labels; [] clears them."],
             "due_date": string("ISO 8601 date-time with timezone; empty string clears the due date."),
+            "type": type,
             "parent_id": string("Parent task UUID or ticket ID; empty string clears the parent."),
             "blocked_by": ["type": "array", "items": ["type": "string", "maxLength": 80], "maxItems": 20, "description": "Replace blocking task UUIDs or ticket IDs. [] clears. Circular dependencies are rejected."],
             "estimate": ["type": "integer", "minimum": 0, "maximum": 100, "description": "Effort points; 0 clears the estimate."]]
@@ -76,7 +78,7 @@ public enum ToolCatalog {
             tool("task_statuses", "List ordered board statuses, stable IDs, categories, and workspace revisions."),
             tool("task_status_create", "Create a custom status within a category. Categories determine completion semantics.", ["name": string("Unique status name.", max: 80), "category": ["type": "string", "enum": ["backlog", "todo", "in_progress", "done"]]], ["name", "category"], read: false),
             tool("task_status_update", "Rename and/or reorder a status without changing task identity. Get a fresh revision from task_statuses first.", edit.merging(["name": string("Unique status name.", max: 80), "position": ["type": "integer", "minimum": 0, "maximum": 19]]) { _, n in n }, ["id", "revision"], read: false),
-            tool("tasks_list", "Search and list tasks in saved manual order with IDs, descriptions, statuses, revisions, and order_revision for rearranging cards.", page.merging(["list": id, "status": status, "project": string("Filter by project name."), "priority": ["type": "integer", "minimum": 0, "maximum": 4]]) { _, n in n }),
+            tool("tasks_list", "Search and list tasks in saved manual order with IDs, descriptions, statuses, revisions, and order_revision for rearranging cards.", page.merging(["list": id, "status": status, "type": type, "project": string("Filter by project name."), "priority": ["type": "integer", "minimum": 0, "maximum": 4]]) { _, n in n }),
             tool("task_get", "Read a task by UUID or ticket ID (e.g. FOG-42) and get its current revision before editing.", ["id": id], ["id"]),
             tool("task_create", "Add a task. Optionally choose its list and board status.", taskFields, ["title"], read: false),
             tool("task_update", "Edit task content, properties, list, or custom status. Rejects stale revisions and tasks with an open editor.", edit.merging(taskFields) { _, n in n }, ["id", "revision"], read: false),

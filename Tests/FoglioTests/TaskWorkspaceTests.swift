@@ -115,6 +115,23 @@ func taskWorkspaceTests() {
         store.deleteTask(id: child.id)
         Check.equal(store.tasks.first { $0.id == follow.id }?.blockedBy, [], "deleting a blocker clears its links")
     }
+    Check.suite("Task types — older data and persistence") {
+        let (store, root) = fresh()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let old = try? JSONDecoder().decode(TaskItem.self, from: JSONSerialization.data(withJSONObject:
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(TaskItem(label: "Older"))) as! [String: Any]))
+        Check.expect(old != nil && old?.type == nil && old?.taskType == .task, "a task saved without a type is a plain task")
+        store.addTask(TaskItem(label: "Crash on save", type: .bug)); store.addTask(TaskItem(label: "Plain"))
+        let reloaded = Store(root: root); reloaded.load()
+        Check.equal(reloaded.tasks.first { $0.label == "Crash on save" }?.taskType, .bug, "a bug stays a bug after restart")
+        Check.expect(reloaded.tasks.first { $0.label == "Plain" }?.type == nil, "types are not written into tasks that have none")
+        var plain = TaskItem(label: "Older"); plain.setType(.task)
+        Check.expect(plain.type == nil, "saving an older task unchanged leaves its type out")
+        plain.setType(.story); plain.setType(.task)
+        Check.equal(plain.type, .task, "changing the type and back is saved")
+        let text = Exporter.tasksMarkdown(reloaded.tasks)
+        Check.expect(text.contains("Type: Bug") && !text.contains("Type: Task"), "the export names stories and bugs")
+    }
     Check.suite("Ticket allocation — persistence failure") {
         let (store, root) = fresh()
         defer { try? FileManager.default.removeItem(at: root) }

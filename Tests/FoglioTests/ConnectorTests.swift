@@ -165,6 +165,16 @@ func connectorIntegrationTests() async {
         await fails("task_status_create", ["name": "Forbidden", "category": "todo"], code: "read_only")
         edits = true
 
+        Check.suite("Agents — task types") {}
+        let bug = try await call("task_create", ["title": "Totals are wrong", "type": "bug"])
+        Check.equal(bug["type"]?.string, "bug", "agents can create a bug")
+        let story = try await call("task_update", ["id": bug["id"]!, "revision": bug["revision"]!, "type": "story"])
+        Check.equal(story["type"]?.string, "story", "agents can change a type")
+        let retitled = try await call("task_update", ["id": story["id"]!, "revision": story["revision"]!, "title": "Totals"])
+        Check.equal(retitled["type"]?.string, "story", "other edits keep the type")
+        let stories = try await call("tasks_list", ["type": "story"])
+        Check.expect(stories["tasks"]?.array?.allSatisfy { $0.object?["type"]?.string == "story" } == true && stories["total"]?.number == 1, "tasks can be filtered by type")
+        await fails("task_create", ["title": "Large", "type": "epic"], code: "invalid_arguments")
         Check.suite("Agents — parent tasks and blockers") {}
         let parentTask = try await call("task_create", ["title": "Parent release"])
         let childTask = try await call("task_create", ["title": "Child review", "parent_id": parentTask["ticket_id"]!])
