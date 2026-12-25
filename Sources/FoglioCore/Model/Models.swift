@@ -260,6 +260,22 @@ struct TaskItem: Identifiable, Equatable, Codable {
 enum TaskPriority: Int, Codable, CaseIterable, Identifiable {
     case none = 0, urgent, high, normal, low
     var id: Int { rawValue }
-    var label: String { ["No priority", "Urgent", "High", "Normal", "Low"][rawValue] }
-    var symbol: Lucide { [.minus, .squareAlert, .signalHigh, .signalMedium, .signalLow][rawValue] }
+    var label: String {
+        switch self {
+        case .none: "No priority"
+        case .urgent: "Urgent"
+        case .high: "High"
+        case .normal: "Normal"
+        case .low: "Low"
+        }
+    }
+    var symbol: Lucide {
+        switch self {
+        case .none: .minus
+        case .urgent: .squareAlert
+        case .high: .signalHigh
+        case .normal: .signalMedium
+        case .low: .signalLow
+        }
+    }
 }
