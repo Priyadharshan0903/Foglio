@@ -50,7 +50,7 @@ struct OrganizationsPage: View {
                 SettingsRow(team.name, hint: "Tasks start with \(team.ticketKey)") {
                     HStack(spacing: 8) {
                         if org.canManage {
-                            Button("Invite…") { Task { await createInvite(for: team) } }.buttonStyle(.secondaryAction)
+                            Button("Invite") { Task { await createInvite(for: team) } }.buttonStyle(.secondaryAction)
                                 .accessibilityLabel("Invite someone to \(team.name)")
                         }
                         if session.activeTeam == team {
