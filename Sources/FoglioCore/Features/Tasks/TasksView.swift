@@ -30,17 +30,20 @@ struct TasksView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            filterChips
-            if laneEdit != nil { listNameField.padding(.horizontal, 24).padding(.bottom, 12) }
-            Group {
-                switch state.taskLayout {
-                case .board: board.transition(.opacity)
-                case .list: list.transition(.opacity)
-                case .timeline: TaskTimeline(tasks: visible, state: state, store: store, onOpen: { state.openTask($0) }).transition(.opacity)
-                }
-            }.motion(Motion.fade, value: state.taskLayout)
+        Group {
+            switch state.taskLayout {
+            case .board: board.transition(.opacity)
+            case .list: list.transition(.opacity)
+            case .timeline: TaskTimeline(tasks: visible, state: state, store: store, onOpen: { state.openTask($0) }).transition(.opacity)
+            }
+        }
+        .motion(Motion.fade, value: state.taskLayout)
+        .pageBar(theme) {
+            VStack(alignment: .leading, spacing: 0) {
+                header
+                filterChips
+                if laneEdit != nil { listNameField.padding(.horizontal, Theme.Size.gutter).padding(.top, 12) }
+            }.padding(.bottom, 12)
         }
         .motion(Motion.fade, value: activeFilters.map(\.label))
         .background(theme.page).tint(theme.accentDeep).environment(\.theme, theme)
@@ -227,7 +230,7 @@ struct TasksView: View {
                         }
                     }
                     if visible.isEmpty { emptyList }
-                }.padding(.horizontal, Theme.Size.gutter).padding(.vertical, 16)
+                }.padding(.horizontal, Theme.Size.gutter).padding(.bottom, 16)
             }
         }
     }
@@ -273,15 +276,11 @@ struct TasksView: View {
 
     private var emptyList: some View {
         let filtered = hasFilters || status != .all
-        return VStack(spacing: 6) {
-            Text(filtered ? "No matching tasks" : "No tasks yet").font(Theme.font(.heading, .semibold)).foregroundStyle(theme.text)
-            Text(filtered ? "Change or clear the filters to see more." : "Add the first task to get started.")
-                .font(Theme.font(.body)).foregroundStyle(theme.muted)
-            Group {
-                if filtered { Button("Clear filters", action: clearFilters).buttonStyle(.secondaryAction) }
-                else { Button("New task") { state.createTask(in: store) }.buttonStyle(.primaryAction) }
-            }.padding(.top, 10)
-        }.frame(maxWidth: .infinity).padding(.top, 120)
+        return EmptyMessage(filtered ? "No matching tasks" : "No tasks yet",
+                            filtered ? "Change or clear the filters to see more." : "Add the first task to get started.") {
+            if filtered { Button("Clear filters", action: clearFilters).buttonStyle(.secondaryAction) }
+            else { Button("New task") { state.createTask(in: store) }.buttonStyle(.primaryAction) }
+        }.padding(.top, 120)
     }
 
     /// A board passes the card's cell, as a grouped status spans several rows.
@@ -327,14 +326,13 @@ struct TasksView: View {
     private func delete(_ task: TaskItem) { state.deleteTask(task, in: store) }
 
     private var listNameField: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             TextField("List name", text: Binding(get: { laneEdit?.text ?? "" }, set: { laneEdit?.text = $0 }))
-                .textFieldStyle(.plain).focused($laneFieldFocused).onSubmit(commitLaneEdit).onExitCommand { laneEdit = nil }
-            Button("Cancel") { laneEdit = nil }.buttonStyle(.flat)
-            Button("Save", action: commitLaneEdit).buttonStyle(.flat).foregroundStyle(theme.accentDeep)
-        }
-        .font(Theme.font(.body)).foregroundStyle(theme.text).padding(14).background(theme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card)).onAppear { laneFieldFocused = true }
+                .font(Theme.font(.body)).focused($laneFieldFocused).inputField(focused: laneFieldFocused).frame(maxWidth: Theme.scaled(280))
+                .onSubmit(commitLaneEdit).onExitCommand { laneEdit = nil }
+            Button("Cancel") { laneEdit = nil }.buttonStyle(.secondaryAction)
+            Button("Save", action: commitLaneEdit).buttonStyle(.primaryAction)
+        }.onAppear { laneFieldFocused = true }
     }
     private func commitLaneEdit() {
         guard let edit = laneEdit, !edit.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }

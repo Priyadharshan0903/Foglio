@@ -16,8 +16,19 @@ struct MainWindowView: View {
 
     /// Stays set while the task editor returns to its card.
     @State private var closingTask: TaskPresentation?
+    @State private var windowWidth: CGFloat = 0
 
     private var theme: Theme { state.theme }
+
+    /// The side panel lies over the right of the page, which keeps its full
+    /// width. The rest of the page stays usable when enough of it shows.
+    private var panelBesidePage: Bool {
+        let page = windowWidth - (state.sidebarVisible ? state.sidebarWidth : 0) - state.sidePanelWidth
+        return state.taskPlacement == .drawer && page >= Self.pageMinWidth
+    }
+    /// The page is covered while a dialog, or a side panel without room beside it, is open.
+    private var pageCovered: Bool { state.searching || (state.taskEdit != nil && !panelBesidePage) }
+    private static let pageMinWidth: CGFloat = 560
 
     var body: some View {
         NavigationSplitView(columnVisibility: Binding(
@@ -31,15 +42,9 @@ struct MainWindowView: View {
                                                 max: AppState.sidebarWidths.max)
         } detail: {
             VStack(spacing: 0) {
-                // These draw their own, with figures and views in it.
-                if ![.today, .tasks, .calendar].contains(state.section) { header }
                 #if FOGLIO_DEV
                 if let workspaces, let message = workspaces.message, state.section != .settings {
-                    HStack {
-                        WorkspaceNotice(message: message)
-                        Spacer()
-                        Button("Dismiss") { workspaces.message = nil }.buttonStyle(.flat).foregroundStyle(theme.accentDeep)
-                    }.padding(10).background(theme.accentSoft)
+                    NoticeBar(message) { Button("Dismiss") { workspaces.message = nil } }.padding(.horizontal, 12).padding(.vertical, 8)
                 }
                 #endif
                 content.transition(.opacity)
@@ -51,7 +56,7 @@ struct MainWindowView: View {
                 }
             }
             .motion(value: state.deletedTask?.id)
-            .frame(minWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: Self.pageMinWidth, maxWidth: .infinity, maxHeight: .infinity)
             .background(theme.page)
             // The page runs to the top of the window, so the native window
             // controls sit over the sidebar instead of a separate title bar.
@@ -61,12 +66,13 @@ struct MainWindowView: View {
         .background(theme.page)
         .environment(\.sidebarVisible, $state.sidebarVisible)
         .onAppear { if openingWidth == nil { openingWidth = state.sidebarWidth } }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
         // Keeps the keyboard out of the page while something is open over it.
-        .disabled(state.searching || state.taskEdit != nil)
-        .accessibilityHidden(state.searching || state.taskEdit != nil)
+        .disabled(pageCovered)
+        .accessibilityHidden(pageCovered)
         .overlay {
             if let shown = state.taskEdit ?? closingTask {
-                TaskEditorPanel(presentation: shown, state: state, store: store,
+                TaskEditorPanel(presentation: shown, state: state, store: store, besidePage: panelBesidePage,
                                 onClosed: { if closingTask?.id == shown.id { closingTask = nil } })
                     .onChange(of: shown.id, initial: true) { closingTask = shown }
             }
@@ -111,16 +117,6 @@ struct MainWindowView: View {
         .buttonStyle(.flat).font(Theme.font(.body, .medium)).padding(.horizontal, 16).frame(height: 40)
         .fixedSize().glassPanel(theme, cornerRadius: Theme.Radius.pill)
         .accessibilityElement(children: .contain)
-    }
-
-    // MARK: - Header
-
-    private var header: some View {
-        PageHeader(state.section.label) {
-            if state.section == .notes {
-                PageFilterField(state: state, placeholder: state.showingDeletedNotes ? "Filter deleted notes" : "Filter notes")
-            }
-        }.overlay(alignment: .bottom) { PageLine() }
     }
 
     // MARK: - Content

@@ -9,8 +9,12 @@ struct WorkspaceWindow: View {
     var body: some View {
         Group {
             if session.restoring {
-                ProgressView("Checking team access…")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(theme.bg)
+                WelcomePage {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("Checking team access…").font(Theme.font(.body)).foregroundStyle(theme.muted)
+                    }
+                }
             } else if session.onboarding {
                 WorkspaceWelcome(session: session)
             } else {
@@ -19,6 +23,7 @@ struct WorkspaceWindow: View {
                     .environment(session)
             }
         }
+        .motion(Motion.fade, value: session.restoring).motion(Motion.fade, value: session.onboarding)
         .environment(\.theme, theme)
         .preferredColorScheme(theme.isDark ? .dark : .light)
         .task {
@@ -45,80 +50,104 @@ struct WorkspaceWindow: View {
     }
 }
 
+/// Foglio's icon above centered content, for the screens shown before a workspace opens.
+private struct WelcomePage<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 24) {
+                    Image(nsImage: NSApp.applicationIconImage).resizable().interpolation(.high)
+                        .frame(width: Theme.scaled(72), height: Theme.scaled(72)).accessibilityHidden(true)
+                    content
+                }
+                .frame(maxWidth: Theme.scaled(460)).padding(.horizontal, 24).padding(.vertical, 40)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+            }.scrollBounceBehavior(.basedOnSize)
+        }
+        // The window has no title bar of its own to drag.
+        .overlay(alignment: .top) { TitleBarArea().frame(height: 40).accessibilityHidden(true) }
+        .background(theme.page).tint(theme.accentDeep)
+    }
+}
+
 struct WorkspaceWelcome: View {
     let session: WorkspaceSession
     @Environment(\.theme) private var theme
     @State private var form: OrganizationForm.Mode?
 
+    init(session: WorkspaceSession, form: OrganizationForm.Mode? = nil) {
+        self.session = session; _form = State(initialValue: form)
+    }
+
     var body: some View {
-        VStack(spacing: 24) {
-            if let form {
-                SettingsCard(form.title, hint: form.hint, theme: theme) {
-                    OrganizationForm(session: session, mode: form) {
-                        session.message = nil
-                        self.form = nil
-                    }
-                }
-            } else {
-                VStack(spacing: 10) {
-                    HStack(spacing: 5) {
-                        Rectangle().fill(theme.text).frame(width: 2, height: 32)
-                            .overlay { Circle().fill(theme.accent).frame(width: 9, height: 9) }
-                        VStack(alignment: .leading, spacing: 6) {
-                            ForEach([17, 18, 11], id: \.self) { width in
-                                Capsule().fill(theme.text).frame(width: CGFloat(width), height: 2)
-                            }
-                        }
-                    }.frame(width: 58, height: 58).background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.panel))
-                        .overlay { RoundedRectangle(cornerRadius: Theme.Radius.panel).stroke(theme.line) }.accessibilityHidden(true)
-                    Text("Welcome to Foglio").font(Theme.font(.display, .semibold)).foregroundStyle(theme.text)
-                        .accessibilityAddTraits(.isHeader)
-                    Text("Choose where to start. You can switch anytime in the sidebar.")
-                        .font(Theme.font(.body)).foregroundStyle(theme.muted)
-                }
-                VStack(spacing: 0) {
-                    choice("Continue in Personal", "Keep your own notes, tasks and calendar on this Mac.", .user, session.usePersonal)
-                    Divider().overlay(theme.line)
-                    choice("Create an organization", "Set up your first team and invite people.", .building) {
-                        session.message = nil
-                        self.form = .create
-                    }
-                    Divider().overlay(theme.line)
-                    choice("Join an organization", "Enter an invite code from a team owner or admin.", .users) {
-                        session.message = nil
-                        self.form = .join
-                    }
-                }
-                .padding(6).background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.panel))
-                .overlay { RoundedRectangle(cornerRadius: Theme.Radius.panel).stroke(theme.line) }
-                if let message = session.message {
-                    WorkspaceNotice(message: message)
-                    Button("Retry connection") { Task { await session.start() } }
-                        .disabled(session.busy)
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+        WelcomePage {
+            VStack(spacing: 6) {
+                Text(form?.title ?? "Welcome to Foglio").font(Theme.font(.display, .medium)).foregroundStyle(theme.text)
+                    .accessibilityAddTraits(.isHeader)
+                Text(form?.hint ?? "Choose where to start. You can switch at any time in the sidebar.")
+                    .font(Theme.font(.body)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)
+            }.multilineTextAlignment(.center).id(form?.title).transition(.opacity)
+            // One card for the choices and the form, so it changes size between them.
+            VStack(spacing: 0) {
+                if let form {
+                    SettingsBlock { OrganizationForm(session: session, mode: form) { show(nil) } }.padding(.top, -1).transition(.opacity)
                 } else {
-                    Text("In Foglio Dev, teams and their tasks are stored on your local server.\nNotes stay on this Mac.")
-                        .font(Theme.font(.label)).foregroundStyle(theme.muted).multilineTextAlignment(.center)
+                    choices.transition(.opacity)
                 }
             }
+            .background(theme.card).clipShape(shape).overlay { shape.strokeBorder(theme.line).allowsHitTesting(false) }
+            if form == nil {
+                Group {
+                    if let message = session.message {
+                        NoticeBar(message) {
+                            Button("Try again") { Task { await session.start() } }.disabled(session.busy)
+                        }
+                    } else {
+                        Text("Teams and their tasks in Foglio Dev use your local server. Notes stay on this Mac.")
+                            .font(Theme.font(.label)).foregroundStyle(theme.muted).multilineTextAlignment(.center)
+                    }
+                }.transition(.opacity)
+            }
         }
-        .frame(width: 488).padding(36)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.bg).tint(theme.accentDeep)
+    }
+
+    private func show(_ mode: OrganizationForm.Mode?) {
+        session.message = nil
+        Motion.perform { form = mode }
+    }
+
+    private var choices: some View {
+        VStack(spacing: 0) {
+            choice("Continue in Personal", "Keep your own notes, tasks and calendar on this Mac.", .user, session.usePersonal)
+            Rectangle().fill(theme.lineSoft).frame(height: 1).padding(.horizontal, 16)
+            choice("Create an organization", "Set up your first team and invite people.", .building) { show(.create) }
+            Rectangle().fill(theme.lineSoft).frame(height: 1).padding(.horizontal, 16)
+            choice("Join an organization", "Enter an invite code from a team owner or admin.", .users) { show(.join) }
+        }
     }
 
     private func choice(_ title: String, _ hint: String, _ symbol: Glyph, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 15) {
-                GlyphIcon(symbol, .large).foregroundStyle(theme.accentDeep)
-                    .frame(width: 38, height: 38).background(theme.accentSoft, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(Theme.font(.heading, .semibold)).foregroundStyle(theme.text)
+            HStack(spacing: 14) {
+                GlyphIcon(symbol, .large).foregroundStyle(theme.text)
+                    .frame(width: Theme.scaled(38), height: Theme.scaled(38))
+                    .background(theme.track, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(Theme.font(.body, .medium)).foregroundStyle(theme.text)
                     Text(hint).font(Theme.font(.label)).foregroundStyle(theme.muted)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer()
-                GlyphIcon(.chevronRight).foregroundStyle(theme.muted)
-            }.padding(16).hoverHighlight(theme)
-        }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme)).disabled(session.busy)
+                Spacer(minLength: 0)
+                GlyphIcon(.chevronRight, .small).foregroundStyle(theme.muted)
+            }
+            .padding(.horizontal, 10).padding(.vertical, Theme.spaced(11))
+            .hoverHighlight(theme, cornerRadius: Theme.Radius.control)
+        }
+        .buttonStyle(.flat).modifier(SettingsFocus()).padding(6).disabled(session.busy)
     }
 }
 
@@ -192,7 +221,7 @@ struct TeamSyncStatus: View {
                 Text("\(conflict.ticketID) was also edited by a teammate. Open your version.")
                     .font(Theme.font(.caption)).foregroundStyle(theme.accentDeep).multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-            }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme))
+            }.buttonStyle(.flat).modifier(SettingsFocus())
         } else {
             Text(session.syncProblem ?? "Team tasks are shared. Notes stay on this Mac.")
                 .font(Theme.font(.caption)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)

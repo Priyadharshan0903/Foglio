@@ -4,27 +4,33 @@ A native Mac workspace for notes, tasks, and your calendar—with a local MCP co
 
 Write in a familiar editor, organize tasks on a board, list or timeline, and turn meetings into notes and follow-ups. Choose a theme and accent color; your notes stay in Markdown and your task data stays on your Mac.
 
-![Foglio task board in Ember, showing ticket IDs, custom statuses, priorities, and project details](docs/images/tasks-board.png)
+![Foglio task board in the Dark theme, with a sidebar of projects, status lanes, stories and their sub-items, due dates and priorities](docs/images/tasks-board.png)
 
 *Actual app renders from the test preview fixtures. All notes, tasks, and connection states shown here are examples.*
 
 ## A closer look
 
 <table>
-<tr><th>Notes</th><th>Task details</th></tr>
+<tr><th>Today</th><th>Task details</th></tr>
 <tr>
-<td><img src="docs/images/notes-editor.png" alt="Foglio Notes with a studio-launch checklist and rich text" width="720"></td>
-<td><img src="docs/images/task-editor.png" alt="Task description editor with a separate properties panel and a stable ticket ID" width="720"></td>
+<td><img src="docs/images/today.png" alt="Today as one timeline: earlier meetings, the current time, the next meeting, tasks that need attention and what is coming up" width="720"></td>
+<td><img src="docs/images/task-editor.png" alt="A story open over the board, with its description and sub-items beside its properties" width="720"></td>
+</tr>
+<tr><th>Notes</th><th>Calendar</th></tr>
+<tr>
+<td><img src="docs/images/notes-editor.png" alt="Notes with folders, a list by date and a note with a checklist" width="720"></td>
+<td><img src="docs/images/calendar.png" alt="A week of meetings from three calendars, each with its own color" width="720"></td>
 </tr>
 </table>
 
+- **Today:** the day as one timeline: meetings that are over, a line at the current time, the meeting under way or next, tasks that are overdue, due today or in progress, the rest of the day and what is due soon. Recent notes sit under the title.
 - **Notes:** rich text, headings, highlights, nested numbered and unordered lists, circular checklists, quotes, code, tables, links, and attachments. Paste from a web page and the formatting stays; paste or drop images and files straight into a note. Markdown files remain readable outside Foglio.
 - **Tasks:** board, list and timeline views, drag between or within status columns with saved manual ordering, custom statuses, stable `FOG-42` ticket IDs, story, task, and bug types with subtasks and sub-bugs, priorities, projects, assignees, labels, due dates, estimates, and blocking relationships.
 - **Calendar:** day, week and month views of macOS Calendar, a calendar URL, or an `.ics` file. Create a meeting note or a follow-up task without leaving the workspace.
 - **Make it yours:** four themes with nine accent colors or your own, custom colors, corners and spacing, your own fonts and text sizes, a themed date picker, quick capture, a customizable global New Note shortcut, and focused Settings pages.
 - **Take your work with you:** export readable Markdown and a restorable archive with attachments. Import asks before replacing your library.
 
-Open **Notes → Recently deleted** at the bottom of the note list to find or restore a note for 10 days. Older libraries and archives still load. Foglio ignores retired activity logs and goals and leaves their original files untouched. New exports omit those sections.
+Folders are filters above the notes, which are listed by when you last edited them; drop a note on a folder pill to move it. **•••** has **Select notes…**, to move or delete several at once, **Show folders** (which gives folders their own column), and **Recently deleted**, where a note can be restored for 10 days. Older libraries and archives still load. Foglio ignores retired activity logs and goals and leaves their original files untouched. New exports omit those sections.
 
 ## Get started
 
@@ -78,23 +84,23 @@ Each project shows an avatar made from its name. To use a logo instead, right-cl
 
 **⌘M** minimizes Foglio to the Dock. Click Foglio in the Dock to restore a minimized or closed window. **⇧⌘Space** opens Quick notes in the main window and **⇧⌘T** opens Tasks.
 
-**⌘K** searches tasks, notes, pages and commands, ignoring case and accents. Type something new to draft a task; a date or priority at the end, such as "Send the proofs by Friday, urgent", is filled in for you to review. **⌘1** to **⌘4** open Today, Tasks, Notes and Calendar, and **⌘F** filters the current page. While you are writing a note, **⌘K** inserts a link, **⌘F** finds text in that note and **⇧⌘F** opens search.
+**⌘K** (or **Search…** at the top of the sidebar) searches tasks, notes, pages and commands, ignoring case and accents. Type something new to draft a task; a date or priority at the end, such as "Send the proofs by Friday, urgent", is filled in for you to review. **⌘1** to **⌘4** open Today, Tasks, Notes and Calendar, and **⌘F** filters the current page. While you are writing a note, **⌘K** inserts a link, **⌘F** finds text in that note and **⇧⌘F** opens search.
 
 Drag the edge of the sidebar to resize it, and press **⌃⌘S** to hide or show it. Foglio remembers both. Double-clicking the top of the window follows your macOS setting for title bars.
 
 Choose **Settings → Appearance** to pick a theme (Light, Paper, Dark or Midnight) and, separately, one of nine accent colors. The accent is used for main actions, links and the current date. Themes chosen in earlier versions open as the closest new theme and accent.
 
-The same page also lets you use any accent color, change the background, sidebar, card, text and status colors of each theme, and adjust corners, spacing, line strength, status tint, transparency, shadows and animations. Foglio warns you when text becomes hard to read, and **Restore default style** undoes all of it.
+The same page also lets you use any accent color, change the background, sidebar, card, text and status colors of each theme, and adjust corners, spacing, line strength, status tint, transparency, shadows and animations. On macOS 26 and later, the sidebar, page headers, buttons and panels are Liquid Glass; **Glass** sets it from frosted to clear, and turning off **Transparency** makes every surface solid. Foglio warns you when text becomes hard to read, and **Restore default style** undoes all of it.
 
-Choose **Settings → Fonts & text** to change the app font, the font of notes and the code font to any font installed on your Mac, and to set text sizes and line spacing. Buttons and icons grow with the text. Your Markdown files are not changed.
+Choose **Settings → Fonts & text** to change the app font, the font of notes and the code font to any font installed on your Mac, and to set text sizes, line spacing and how wide the text of a note may get. Buttons and icons grow with the text. Your Markdown files are not changed.
 
-In **Settings → Shortcuts**, click the New Note shortcut and press a new combination. Letters, numbers, punctuation, function keys, and navigation keys work with Command, Control, or Option, optionally adding Shift. The recorder uses your keyboard's actual key codes and labels. Escape cancels; **Reset to ⇧⌘N** restores the default. Changes apply immediately and survive restarts. Foglio reports unavailable combinations and keeps the previous shortcut if registration fails. macOS may reserve some keys for system actions. The in-app **⌘N** menu command remains available.
+In **Settings → Shortcuts**, click the New Note shortcut and press a new combination. Letters, numbers, punctuation, function keys, and navigation keys work with Command, Control, or Option, optionally adding Shift. The recorder uses your keyboard's actual key codes and labels. Escape cancels; the arrow beside a changed shortcut restores ⇧⌘N. The page also lists the other shortcuts. Changes apply immediately and survive restarts. Foglio reports unavailable combinations and keeps the previous shortcut if registration fails. macOS may reserve some keys for system actions. The in-app **⌘N** menu command remains available.
 
 ## Calendar
 
 **Day**, **Week** and **Month** show your meetings, with one color for each calendar. The arrows move by a day, week or month, **Today** returns to the current time, and the date button goes to any date. Meetings that overlap are shown side by side, and one that runs past midnight continues on the next day. In a month, click a day's number to open that day.
 
-Click a meeting for its details, to join it, or to start a note or a follow-up task from it; these are also in its context menu. **•••** has **Refresh** and **Calendar source…**, where you choose macOS Calendar, a calendar URL, or an `.ics` file. Foglio says so when a source cannot be read or an export is out of date. It does not show all-day events or create meetings.
+Click a meeting for its details in a panel at the right edge (drag its edge to resize it), to join it, or to start a note or a follow-up task from it; these are also in its context menu. Today shows the same meetings in its timeline, where the next one can be joined from its row. **•••** has **Refresh** and **Calendar source…**, where you choose macOS Calendar, a calendar URL, or an `.ics` file. Foglio says so when a source cannot be read or an export is out of date. It does not show all-day events or create meetings.
 
 ## Connect your agents
 
@@ -106,6 +112,8 @@ Foglio ships **FoglioMCP**, a local **MCP stdio server** for **Codex, Claude Cod
 2. Copy the setup for your agent. Use the command in Terminal for Codex or Claude Code, or add the JSON configuration to Claude Desktop’s MCP settings.
 3. Keep Foglio open, and start a new agent session or reconnect so it discovers the tools.
 4. Enable **Allow changes** when you want agents to create or update content.
+
+While connections are allowed, the sidebar shows **Agents can connect** above Settings, or a warning when they cannot. Click it to open these settings.
 
 For an app installed in your personal Applications folder:
 
@@ -169,9 +177,9 @@ Lift a task card to drag a full-size preview with a shadow. A theme-colored plac
 
 Ordering survives restarts and archive export/import; new tasks appear first. Board and list share **Manual order**. The row under the views searches tasks and filters them by person, story, type and priority; choose several of each. **More** has status, project, list and sorting. **Clear** removes everything. **Group by** splits the board into rows by assignee, story or priority; dropping a card in another row gives it that value. Choosing a date/priority sort is still available; dragging or using **Move up / Move down** switches back to Manual order. Filtered views move only the chosen task and preserve the other tasks' relative order.
 
-A card shows its title, its story, labels, due date and project, then its key, estimate, priority and assignee. A blocked card is tinted and has a flag. The **+** after the last lane adds a status. To delete one you added, use **•••** on its lane and choose where its tasks go. The four built-in statuses can only be renamed. The list groups tasks by status, and a group can be collapsed. A task opens in a dialog with its description and sub-items on the left and its properties on the right. **Settings → Tasks** (or **•••** in the dialog) opens it in a side drawer instead. **New task** opens the same dialog.
+A card shows its key, estimate and priority above its title, followed by its story, labels, due date, project and assignee. A blocked card has an amber edge stripe and a **Blocked** pill. The **+** after the last lane adds a status. To delete one you added, use **•••** on its lane and choose where its tasks go. The four built-in statuses can only be renamed. The list groups tasks by status, and a group can be collapsed. A task opens in a side panel over the right edge of the window, so the board keeps its full width, with its properties below the title. Drag its left edge to make it wider; double-click the edge for the usual width. The rest of the page stays usable: click another card to switch, and unsaved changes ask first. A long description is folded under a fade; **Show more** opens it in full. **Settings → Tasks** (or **•••** in the panel) opens tasks in a dialog instead, with the properties in a column on the right. **New task** opens the same way.
 
-A story can be split into **subtasks** and **sub-bugs**. They are listed in a table inside the story, where the type, status and title can be changed in place and the key opens the item. A bug has no sub-items. A sub-item shows its story on the board and at the top of its own dialog, where a click goes back to it. Any two tasks can be linked: **Link item** records that one blocks, relates to or duplicates the other, and the link shows on both. **Attach**, or a file dropped on the dialog, keeps a copy of the file with the item. Click it for Quick Look.
+A story can be split into **subtasks** and **sub-bugs**. They are listed in a table inside the story, where the type, status and title can be changed in place and the key opens the item. A bug has no sub-items. A sub-item shows its story on the board and at the top of its own editor, where a click goes back to it. Any two tasks can be linked: **Link item** records that one blocks, relates to or duplicates the other, and the link shows on both. **Attach**, or a file dropped on the editor, keeps a copy of the file with the item. Click it for Quick Look.
 
 The timeline shows each task from the day it was created to its due date, grouped by project. Open work that is long overdue stays at the left edge, and tasks without a due date are counted below the chart.
 

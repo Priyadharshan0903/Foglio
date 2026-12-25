@@ -4,7 +4,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     #if FOGLIO_DEV
     case organizations, integrations
     #endif
-    case appearance, text, workflow, agents, storage, shortcuts
+    case appearance, text, workflow, shortcuts, agents, storage
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -28,10 +28,10 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         #endif
         case .appearance: "Choose the theme, colors, shape and effects of the app."
         case .text: "Choose the fonts and sizes for the app and your notes."
-        case .workflow: "Choose how the task editor behaves."
+        case .workflow: "Choose how tasks open and the steps they move through."
         case .agents: "Connect your assistants to the workspace on this Mac."
         case .storage: "Find your files, export a backup, or restore your library."
-        case .shortcuts: "Keep the things you do most close at hand."
+        case .shortcuts: "See every shortcut and choose your own for new notes."
         }
     }
     var symbol: Glyph {
@@ -50,77 +50,93 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     }
 }
 
+/// A titled group of settings. Every row and block draws a line above itself,
+/// and the group cuts off the first one.
 struct SettingsCard<Content: View>: View {
     let title: String
-    let hint: String?
-    let theme: Theme
-    @ViewBuilder var content: () -> Content
+    var hint: String?
+    let content: Content
+    @Environment(\.theme) private var theme
 
-    init(_ title: String, hint: String? = nil, theme: Theme, @ViewBuilder content: @escaping () -> Content) {
-        self.title = title; self.hint = hint; self.theme = theme; self.content = content
+    init(_ title: String, hint: String? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title; self.hint = hint; self.content = content()
     }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(title).font(Theme.font(.heading, .semibold)).foregroundStyle(theme.text)
-                    .accessibilityAddTraits(.isHeader)
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(Theme.font(.heading, .semibold)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
                 if let hint { Text(hint).font(Theme.font(.label)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true) }
             }
-            content()
-        }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.surface).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.panel))
-            .overlay { RoundedRectangle(cornerRadius: Theme.Radius.panel).stroke(theme.line, lineWidth: 1) }
+            VStack(alignment: .leading, spacing: 0) { content }
+                .padding(.top, -1).frame(maxWidth: .infinity, alignment: .leading)
+                .background(theme.card).clipShape(shape).overlay { shape.strokeBorder(theme.line).allowsHitTesting(false) }
+        }.accessibilityElement(children: .contain)
     }
+}
+
+/// Anything in a card that is not a title with one control.
+struct SettingsBlock<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) { content }.frame(maxWidth: .infinity, alignment: .leading).settingsInset()
+    }
+}
+
+private struct SettingsInset: ViewModifier {
+    @Environment(\.theme) private var theme
+    func body(content: Content) -> some View {
+        content.padding(.horizontal, 16).padding(.vertical, Theme.spaced(13))
+            .overlay(alignment: .top) { Rectangle().fill(theme.lineSoft).frame(height: 1).accessibilityHidden(true) }
+    }
+}
+private extension View {
+    func settingsInset() -> some View { modifier(SettingsInset()) }
 }
 
 struct SettingsRow<Control: View>: View {
     let title: String
-    let hint: String
-    let theme: Theme
-    @ViewBuilder var control: () -> Control
-    init(_ title: String, hint: String, theme: Theme, @ViewBuilder control: @escaping () -> Control) {
-        self.title = title; self.hint = hint; self.theme = theme; self.control = control
+    var hint: String?
+    let control: Control
+    @Environment(\.theme) private var theme
+
+    init(_ title: String, hint: String? = nil, @ViewBuilder control: () -> Control) {
+        self.title = title; self.hint = hint; self.control = control()
     }
-    private var label: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(Theme.font(.body, .medium)).foregroundStyle(theme.text)
-            Text(hint).font(Theme.font(.label)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)
-        }.frame(minWidth: 200, idealWidth: 200, maxWidth: .infinity, alignment: .leading)
-    }
+
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 26) { label; control().fixedSize() }
-            VStack(alignment: .leading, spacing: 12) { label; control() }
+            HStack(spacing: 24) { label; control.fixedSize() }
+            VStack(alignment: .leading, spacing: 10) { label; control }
+        }.settingsInset()
+    }
+
+    private var label: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(Theme.font(.body, .medium)).foregroundStyle(theme.text)
+            if let hint { Text(hint).font(Theme.font(.label)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true) }
+        }.frame(minWidth: 180, idealWidth: 180, maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct SettingsToggle: View {
+    let title: String
+    let hint: String
+    @Binding var isOn: Bool
+    @Environment(\.theme) private var theme
+
+    init(_ title: String, hint: String, isOn: Binding<Bool>) { self.title = title; self.hint = hint; _isOn = isOn }
+
+    var body: some View {
+        SettingsRow(title, hint: hint) {
+            Toggle(title, isOn: $isOn).labelsHidden().toggleStyle(.switch).controlSize(.small).tint(theme.accent)
         }
     }
 }
 
-/// The switch uses palette colors rather than the system accent.
-struct SettingsSwitch: ToggleStyle {
-    let theme: Theme
-    @Environment(\.isEnabled) private var enabled
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    private var reduceMotion: Bool { Motion.isReduced(systemReduceMotion) }
-    func makeBody(configuration: Configuration) -> some View {
-        Button {
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { configuration.isOn.toggle() }
-        } label: {
-            RoundedRectangle(cornerRadius: 11)
-                .fill(configuration.isOn ? theme.accent : theme.muted.opacity(0.4))
-                .frame(width: 36, height: 21)
-                .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                    Circle().fill(configuration.isOn ? theme.onAccent : theme.surface)
-                        .frame(width: 15, height: 15).padding(3)
-                }.contentShape(Rectangle())
-        }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme)).opacity(enabled ? 1 : 0.45)
-            .accessibilityRepresentation {
-                Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
-            }
-    }
-}
-
 struct SettingsFocus: ViewModifier {
-    let theme: Theme
+    @Environment(\.theme) private var theme
     @FocusState private var focused: Bool
     func body(content: Content) -> some View {
         content.focused($focused).focusEffectDisabled().overlay {

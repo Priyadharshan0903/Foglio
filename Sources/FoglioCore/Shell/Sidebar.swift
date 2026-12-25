@@ -35,13 +35,14 @@ struct Sidebar: View {
             #if FOGLIO_DEV
             if let workspaces { WorkspaceSwitcher(session: workspaces).padding(.bottom, 10) }
             #endif
+            SidebarSearch(action: openSearch).padding(.bottom, 8)
             ForEach(Section.primaryItems(teamActive: teamActive)) { item in
                 row(item.label, count: item == .tasks ? openTasks.count : 0,
                     active: state.section == item && (item != .tasks || state.taskProject == nil),
                     action: { open(item) }) { GlyphIcon(item.icon) }
             }
             if projects.isEmpty { Spacer(minLength: 0) } else {
-                Text("Projects").font(Theme.font(.label)).foregroundStyle(theme.muted)
+                Text("Projects").font(Theme.font(.caption, .semibold)).foregroundStyle(theme.muted)
                     .padding(.horizontal, 9).padding(.top, 20).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
                 ScrollView {
                     VStack(spacing: 2) {
@@ -64,6 +65,8 @@ struct Sidebar: View {
                 }.padding(.horizontal, 9).padding(.vertical, 10)
             }
             #endif
+            agentStatus
+            Rectangle().fill(theme.lineSoft).frame(height: 1).padding(.horizontal, 9).padding(.vertical, 6).accessibilityHidden(true)
             row(Section.settings.label, active: state.section == .settings, action: { open(.settings) }) {
                 GlyphIcon(Section.settings.icon)
             }
@@ -71,13 +74,49 @@ struct Sidebar: View {
         .environment(\.theme, theme)
         .padding(.horizontal, 10).padding(.bottom, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        // Tints the system's glass with the palette, or replaces older materials.
-        .background { theme.chrome.opacity(Glass.available && theme.sidebar == nil ? 0.88 : 1).ignoresSafeArea() }
+        // A sidebar color chosen in Settings is shown as it is.
+        .background {
+            let glass = Glass.available && theme.sidebar == nil
+            ZStack {
+                if glass { DesktopBlur() }
+                theme.chrome.opacity(glass ? Glass.Film.sidebar.opacity : 1)
+            }.ignoresSafeArea().accessibilityHidden(true)
+        }
         .motion(value: state.section).motion(value: state.taskProject)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
             // Widths outside the range are the sidebar sliding in or out.
             if state.sidebarVisible, width >= AppState.sidebarWidths.min, width <= AppState.sidebarWidths.max { state.sidebarWidth = width }
         }
+    }
+
+    /// Whether agents can reach this workspace, shown only while connections are
+    /// allowed. It opens their settings.
+    @ViewBuilder private var agentStatus: some View {
+        let status = state.agentConnectorStatus
+        if status != .off {
+            let failed = if case .failed = status { true } else { false }
+            Button {
+                state.requestedSettingsPane = .agents
+                open(.settings)
+            } label: {
+                HStack(spacing: 8) {
+                    Circle().fill(failed ? theme.attention : theme.done).frame(width: 7, height: 7)
+                    Text(failed ? "Agents can’t connect" : "Agents can connect").font(Theme.font(.label)).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(theme.muted).padding(.horizontal, 9).frame(height: Theme.Size.control)
+                .hoverHighlight(theme, cornerRadius: Theme.Radius.control)
+            }
+            .buttonStyle(.flat).help(status.label).accessibilityLabel("Agent connections: \(status.label)")
+        }
+    }
+
+    /// Follows ⌘K, which waits while a workspace is being opened.
+    private func openSearch() {
+        #if FOGLIO_DEV
+        if let workspaces, !workspaces.canCapture { return }
+        #endif
+        state.searching = true
     }
 
     private func open(_ section: Section, project: String? = nil) {
@@ -91,13 +130,14 @@ struct Sidebar: View {
                                     @ViewBuilder leading: () -> Leading) -> some View {
         Button(action: action) {
             HStack(spacing: 9) {
-                leading().foregroundStyle(active ? theme.accentDeep : theme.muted)
-                Text(label).font(Theme.font(.body, active ? .medium : .regular)).lineLimit(1)
+                leading().foregroundStyle(active ? theme.onAccent : theme.muted)
+                Text(label).font(Theme.font(.body, active ? .semibold : .regular)).lineLimit(1)
                 Spacer(minLength: 4)
-                if count > 0 { Text("\(count)").font(Theme.font(.caption)).monospacedDigit().foregroundStyle(theme.muted)
+                if count > 0 { Text("\(count)").font(Theme.font(.caption, active ? .semibold : .regular)).monospacedDigit()
+                    .foregroundStyle(active ? theme.onAccent.opacity(0.85) : theme.muted)
                     .contentTransition(.numericText()).motion(value: count) }
             }
-            .foregroundStyle(active ? theme.text : theme.muted)
+            .foregroundStyle(active ? theme.onAccent : theme.text)
             .padding(.horizontal, 9).frame(height: Theme.Size.row)
             .background {
                 if active { SidebarSelection(theme: theme).matchedGeometryEffect(id: "selection", in: selection) }
@@ -110,14 +150,37 @@ struct Sidebar: View {
     }
 }
 
-/// The highlight that slides between rows, with a mark on the window's edge.
+/// Opens the search palette. It looks like a field, because that is where
+/// people expect to find search, but typing happens in the palette.
+private struct SidebarSearch: View {
+    let action: () -> Void
+    @Environment(\.theme) private var theme
+    @State private var hovering = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+        Button(action: action) {
+            HStack(spacing: 9) {
+                GlyphIcon(.search)
+                Text("Search…").font(Theme.font(.body)).lineLimit(1)
+                Spacer(minLength: 4)
+                ShortcutLabel("⌘K").font(Theme.font(.caption))
+            }
+            .foregroundStyle(theme.muted)
+            .padding(.horizontal, 9).frame(height: Theme.Size.control)
+            .background(hovering ? theme.selected : theme.hover, in: shape)
+            .overlay { shape.strokeBorder(theme.lineSoft).allowsHitTesting(false) }
+        }
+        .buttonStyle(.flat).onHover { hovering = $0 }.motion(Motion.fade, value: hovering)
+        .help("Search tasks, notes and commands (⌘K)").accessibilityLabel("Search")
+    }
+}
+
+/// The highlight that slides between rows: the accent, so the current page is
+/// clear at a glance on any sidebar color.
 private struct SidebarSelection: View {
     let theme: Theme
     var body: some View {
-        RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(theme.accentSoft)
-            .overlay(alignment: .leading) {
-                UnevenRoundedRectangle(bottomTrailingRadius: 2, topTrailingRadius: 2).fill(theme.accentDeep)
-                    .frame(width: 3).padding(.vertical, 8).offset(x: -10)
-            }
+        RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(theme.accent)
     }
 }

@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The Notes section: folders / list / editor (Day Log.dc.html:129-277).
+/// The notes in the selected folder and the open one, with the folders above
+/// the list or, when chosen, in a column of their own.
 struct NotesView: View {
     @Bindable var state: AppState
     let store: Store
@@ -13,11 +14,7 @@ struct NotesView: View {
     /// not because it can't be undone. One list rather than one note, because
     /// the same dialog confirms a whole selection.
     @State private var pendingDeletion: [Note] = []
-    @State private var showFolders = false
-
-    /// The folder currently being named, or renamed — see `FolderEdit`.
-    @State private var folderEdit: FolderEdit?
-    @FocusState private var folderFieldFocused: Bool
+    @State private var width: CGFloat = 1000
 
     private var theme: Theme { state.theme }
 
@@ -25,10 +22,11 @@ struct NotesView: View {
         state.search.trimmingCharacters(in: .whitespaces)
     }
 
+    /// Newest first, as the groups in the list are by date.
     private var visibleNotes: [Note] {
         store.notes
-            .filter { state.folderFilter == nil || $0.folder == state.folderFilter }
-            .filter { $0.matches(query) }
+            .filter { (state.folderFilter == nil || $0.folder == state.folderFilter) && $0.matches(query) }
+            .sorted { $0.updatedAt > $1.updatedAt }
     }
 
     private var activeNote: Note? {
@@ -37,29 +35,31 @@ struct NotesView: View {
     }
 
     var body: some View {
-        if state.showingDeletedNotes {
-            TrashView(state: state, store: store)
-        } else {
-            activeNotes
-        }
-    }
-
-    private var activeNotes: some View {
         HStack(spacing: 0) {
-            if showFolders {
-                folderPane
-                Divider().overlay(theme.line)
+            if showsFolders {
+                NoteFolders(state: state, store: store).frame(width: Theme.scaled(190))
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+                ColumnLine()
             }
-            listPane
-            Divider().overlay(theme.line)
-            editorPane
+            if state.showingDeletedNotes { DeletedNotes(state: state, store: store) }
+            else if showsFolders && visibleNotes.isEmpty { emptyPage } else {
+                listPane
+                ColumnLine()
+                if visibleNotes.isEmpty { emptyPage } else { editorPane }
+            }
         }
+        .pageBar(theme) {
+            if state.showingDeletedNotes { DeletedNotesHeader(state: state, store: store) } else { header }
+        }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
+        .background(theme.page).environment(\.theme, theme)
         .onChange(of: state.folderFilter) { _, _ in reconcileSelection() }
         .onChange(of: state.search) { _, _ in
             state.endNoteSelection()
             reconcileSelection()
         }
         .onChange(of: store.notes.map(\.id)) { _, _ in reconcileSelection() }
+        .onChange(of: visibleNotes.map(\.id)) { _, ids in pruneNoteSelection(to: ids) }
         .confirmationDialog(
             deletionTitle,
             isPresented: Binding(get: { !pendingDeletion.isEmpty }, set: { if !$0 { pendingDeletion = [] } }),
@@ -82,13 +82,9 @@ struct NotesView: View {
     private var deletionTitle: String {
         guard let first = pendingDeletion.first else { return "" }
         if pendingDeletion.count == 1 {
-            return "Delete “\(title(of: first))”?"
+            return "Delete “\(first.displayTitle)”?"
         }
         return "Delete \(pendingDeletion.count) notes?"
-    }
-
-    private func title(of note: Note) -> String {
-        note.title.isEmpty ? "Untitled note" : note.title
     }
 
     private func reconcileSelection() {
@@ -96,6 +92,15 @@ struct NotesView: View {
             state.activeNoteId = visibleNotes.first?.id
             state.activeBlock = nil
         }
+    }
+
+    /// A move, drop or connector write can take ticked notes out of the list.
+    /// Selection mode ends when none of them are left.
+    private func pruneNoteSelection(to visible: [UUID]) {
+        let remaining = state.noteSelection.intersection(visible)
+        guard remaining != state.noteSelection else { return }
+        state.noteSelection = remaining
+        if remaining.isEmpty { state.selectingNotes = false }
     }
 
     private func confirmDeletion() {
@@ -125,88 +130,53 @@ struct NotesView: View {
         return visible[..<last].last { !ids.contains($0.id) }?.id
     }
 
-    // MARK: - Folders
+    // MARK: - Header
 
-    /// The inline folder text field — one piece of state, because it is one
-    /// control: `folder == nil` is naming a new folder, otherwise it is
-    /// renaming that one.
-    private struct FolderEdit: Equatable {
-        var folder: Folder?
-        var text: String
+    /// A narrow window keeps its space for the note, with the folders above the
+    /// list instead.
+    private var fitsFolders: Bool { width >= Theme.scaled(900) }
+    private var showsFolders: Bool { state.noteFoldersVisible && fitsFolders }
+
+    private var chosen: [Note] { visibleNotes.filter { state.noteSelection.contains($0.id) } }
+
+    private var subtitle: String {
+        let count = visibleNotes.count
+        if state.selectingNotes { return "\(chosen.count) of \(count) selected" }
+        if !query.isEmpty { return count == 1 ? "1 match" : "\(count) matches" }
+        return count == 1 ? "1 note" : "\(count) notes"
     }
 
-    private var folderPane: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            newNoteButton
-
-            HStack(spacing: 4) {
-                Text("Folders")
-                    .font(Theme.font(.label, .medium))
-                    .foregroundStyle(theme.muted)
-                Spacer(minLength: 4)
-                Button {
-                    folderEdit = FolderEdit(folder: nil, text: "")
-                    folderFieldFocused = true
-                } label: {
-                    GlyphIcon(.plus, .small)
-                        .foregroundStyle(theme.muted)
-                        .padding(3)
-                        .hoverHighlight(theme, cornerRadius: Theme.Radius.small)
-                }
-                .buttonStyle(.flat)
-                .help("New folder")
-            }
-            .padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 6)
-
-            // Scrolls because the list is no longer three fixed rows: enough
-            // folders would otherwise push the pane past the bottom of the
-            // window with no way to reach them.
-            ScrollView {
-                VStack(alignment: .leading, spacing: 4) {
-                    folderList
-                }
+    private var header: some View {
+        PageHeader(state.folderFilter?.label ?? "All notes", subtitle: subtitle) {
+            if state.selectingNotes { selectionActions } else {
+                PageFilterField(state: state, placeholder: "Filter notes", width: fitsFolders ? 220 : 150)
+                newNoteButton
+                ThemedDropdown(title: "Notes options", theme: theme, symbol: .ellipsis, options: [
+                    DropdownOption("Select notes…", .circleCheck, enabled: !visibleNotes.isEmpty) { state.selectingNotes = true },
+                    DropdownOption(state.noteFoldersVisible ? "Hide folders" : "Show folders", .folder, enabled: fitsFolders) {
+                        Motion.perform { state.noteFoldersVisible.toggle() }
+                    },
+                    .divider,
+                    DropdownOption("Recently deleted (\(store.activeTrash().count))", .trash) { state.showingDeletedNotes = true }
+                ])
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 16)
-        .frame(width: Theme.scaled(168))
-        .frame(maxHeight: .infinity)
-        .background(theme.surface)
+        .overlay(alignment: .bottom) { PageLine() }
+        .motion(Motion.fade, value: state.selectingNotes)
     }
 
-    @ViewBuilder
-    private var folderList: some View {
-        folderRow(nil, label: "All notes", icon: .files, count: store.notes.count)
-
-        ForEach(store.folders) { folder in
-            if folderEdit?.folder == folder {
-                folderField(placeholder: folder.label)
-            } else {
-                folderRow(
-                    folder,
-                    label: folder.label,
-                    icon: .folder,
-                    count: store.notes.filter { $0.folder == folder }.count
-                )
-                .contextMenu {
-                    Button("Rename…") {
-                        folderEdit = FolderEdit(folder: folder, text: folder.rawValue)
-                        folderFieldFocused = true
-                    }
-                    // Scratch is where the notes of a deleted folder land,
-                    // so it is the one folder that has to stay.
-                    if folder != .scratch {
-                        Button("Delete Folder", role: .destructive) { deleteFolder(folder) }
-                    }
-                }
-            }
-        }
-
-        // Naming a new folder: the field sits at the end of the list,
-        // where the folder itself is about to appear.
-        if let edit = folderEdit, edit.folder == nil {
-            folderField(placeholder: "Folder name")
-        }
+    /// Takes the place of the page's actions while notes are being ticked.
+    @ViewBuilder private var selectionActions: some View {
+        let all = !visibleNotes.isEmpty && chosen.count == visibleNotes.count
+        Button(all ? "Select none" : "Select all") { state.noteSelection = all ? [] : Set(visibleNotes.map(\.id)) }
+            .buttonStyle(.secondaryAction).disabled(visibleNotes.isEmpty)
+        ThemedDropdown(title: "Move to a folder", theme: theme, value: "Move to", symbol: .folder, outlined: true,
+                       options: store.folders.map { folder in
+            DropdownOption(folder.label) { store.move(noteIds: chosen.map(\.id), to: folder) }
+        }).disabled(chosen.isEmpty).opacity(chosen.isEmpty ? 0.45 : 1)
+        Button { pendingDeletion = chosen } label: { Label("Delete…", icon: .trash) }
+            .buttonStyle(.secondaryAction).disabled(chosen.isEmpty)
+        Button("Done") { state.endNoteSelection() }.buttonStyle(.primaryAction).help("Stop selecting (Esc)")
     }
 
     private var newNoteButton: some View {
@@ -216,443 +186,42 @@ struct NotesView: View {
             state.activeNoteId = note.id
             state.activeBlock = 0
             state.endNoteSelection()
-        } label: {
-            HStack(spacing: 8) {
-                GlyphIcon(.plus)
-                Text("New note").font(Theme.font(.body, .semibold))
-            }
-            .foregroundStyle(theme.onAccent)
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.accent)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
-        }
-        .buttonStyle(.flat)
-        .padding(.bottom, 8)
-        // Says where it will land, since a new note joins whichever folder is
-        // showing rather than always going to Scratch.
-        .help("New note in \(state.folderFilter?.label ?? Folder.scratch.label)")
+        } label: { Label("New note", icon: .plus) }
+            .buttonStyle(.primaryAction)
+            .help("New note in \(state.folderFilter?.label ?? Folder.scratch.label) (⌘N)")
     }
 
-    private func folderField(placeholder: String) -> some View {
-        TextField(placeholder, text: Binding(
-            get: { folderEdit?.text ?? "" },
-            set: { folderEdit?.text = $0 }
-        ))
-        .textFieldStyle(.plain)
-        .font(Theme.font(.body))
-        .foregroundStyle(theme.text)
-        .focused($folderFieldFocused)
-        // Focus is taken here rather than where the edit starts: the field
-        // doesn't exist yet at that point, so a `@FocusState` set from the
-        // button would land on nothing.
-        .onAppear { folderFieldFocused = true }
-        .onSubmit { commitFolderEdit() }
-        // Escape abandons the name. Without this it would fall through to the
-        // window, which reads Escape as "close" — a heavy answer to a typo.
-        .onExitCommand { cancelFolderEdit() }
-        // Clicking away is a cancel, not a commit: a half-typed name shouldn't
-        // become a folder because focus moved.
-        .onChange(of: folderFieldFocused) { _, focused in
-            if !focused { folderEdit = nil }
-        }
-        .padding(.horizontal, 10).padding(.vertical, 8)
-        .background(theme.field)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                .strokeBorder(theme.line, lineWidth: 1)
-        )
-    }
+    // MARK: - List and editor
 
-    private func cancelFolderEdit() {
-        folderEdit = nil
-        folderFieldFocused = false
-    }
-
-    private func commitFolderEdit() {
-        guard let edit = folderEdit,
-              !edit.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        if let existing = edit.folder {
-            store.renameFolder(existing, to: edit.text)
-            // Follow the rename, so the pane doesn't jump back to All notes.
-            if state.folderFilter == existing { state.folderFilter = Folder(edit.text) }
-        } else if let created = store.addFolder(named: edit.text) {
-            state.folderFilter = created
-        }
-        folderEdit = nil
-        folderFieldFocused = false
-    }
-
-    private func deleteFolder(_ folder: Folder) {
-        if state.folderFilter == folder { state.folderFilter = nil }
-        store.deleteFolder(folder)
-    }
-
-    private func folderRow(_ folder: Folder?, label: String, icon: Glyph, count: Int) -> some View {
-        let selected = state.folderFilter == folder
-        return Button {
-            state.folderFilter = folder
-            // A selection made under one filter would act on notes you can no
-            // longer see, so changing filter ends it.
-            state.endNoteSelection()
-        } label: {
-            HStack(spacing: 9) {
-                GlyphIcon(icon)
-                Text(label).font(Theme.font(.body)).lineLimit(1)
-                Spacer(minLength: 4)
-                Text("\(count)").font(Theme.code(.caption)).foregroundStyle(theme.muted)
-            }
-            .foregroundStyle(selected ? theme.text : theme.muted)
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(selected ? theme.accentSoft : .clear)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
-        }
-        .buttonStyle(.flat)
-        .modifier(FolderDrop(folder: folder, theme: theme) { ids in
-            guard let folder else { return }
-            store.move(noteIds: ids, to: folder)
-        })
-    }
-
-    /// Notes dropped on a folder row are filed there. "All notes" isn't a
-    /// folder, so it takes no drops.
-    private struct FolderDrop: ViewModifier {
-        let folder: Folder?
-        let theme: Theme
-        let onDrop: ([UUID]) -> Void
-
-        @State private var targeted = false
-
-        func body(content: Content) -> some View {
-            guard folder != nil else { return AnyView(content) }
-            return AnyView(
-                content
-                    .background(
-                        RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                            .fill(targeted ? theme.accentSoft : .clear)
-                    )
-                    .dropDestination(for: String.self) { payload, _ in
-                        let ids = payload.flatMap(NoteDrag.ids(from:))
-                        guard !ids.isEmpty else { return false }
-                        onDrop(ids)
-                        return true
-                    } isTargeted: { targeted = $0 }
-            )
-        }
-    }
-
-    // MARK: - Note list
-
+    /// The folders stay when the chosen one is empty, to get back out of it.
     private var listPane: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Button { showFolders.toggle() } label: {
-                    Label("Folders", icon: .panelLeft)
-                        .font(Theme.font(.label)).foregroundStyle(showFolders ? theme.accentDeep : theme.muted)
-                }
-                .buttonStyle(.flat).help("Show or hide folders")
-                Spacer(minLength: 0)
-                newNoteButton.fixedSize()
-            }
-            .padding(.horizontal, 14).padding(.top, 14)
-            listHeader
-
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(visibleNotes) { note in
-                        noteRow(note)
-                    }
-                }
-            }
-
-            if state.selectingNotes {
-                selectionBar
-            } else {
-                Divider().overlay(theme.lineSoft)
-                Button { state.showingDeletedNotes = true } label: {
-                    HStack(spacing: 8) {
-                        GlyphIcon(.trash)
-                        Text("Recently deleted").font(Theme.font(.label))
-                        Spacer()
-                        Text("\(store.activeTrash().count)").font(Theme.code(.caption))
-                    }
-                    .foregroundStyle(theme.muted)
-                    .padding(10)
-                    .contentShape(Rectangle())
-                    .hoverHighlight(theme)
-                }
-                .buttonStyle(.flat)
-                .padding(6)
-                .help("Recover notes deleted in the last \(Store.trashRetentionDays) days")
+        VStack(spacing: 0) {
+            if !showsFolders { NoteFolderBar(state: state, store: store) }
+            if visibleNotes.isEmpty { Spacer(minLength: 0) } else {
+                NoteList(state: state, notes: visibleNotes, activeID: activeNote?.id, folders: store.folders,
+                         onMove: { store.move(noteIds: $0, to: $1) }, onDelete: { pendingDeletion = $0 })
             }
         }
-        .frame(width: Theme.scaled(260))
-        .frame(maxHeight: .infinity)
-        .background(theme.bg)
+        .frame(width: Theme.scaled(fitsFolders && !showsFolders ? 284 : 264))
+        // The page header is glass, and a tint must not run up behind it.
+        .background(theme.track, ignoresSafeAreaEdges: [])
     }
 
-    private var listHeader: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(query.isEmpty ? (state.folderFilter?.label ?? "All notes") : "Search results")
-                .font(Theme.font(.label, .medium))
-                .foregroundStyle(theme.muted)
-                .lineLimit(1)
-            Spacer(minLength: 4)
-            Button {
-                if state.selectingNotes {
-                    state.endNoteSelection()
-                } else {
-                    state.selectingNotes = true
-                }
-            } label: {
-                Text(state.selectingNotes ? "Done" : "Select")
-                    .font(Theme.font(.caption))
-                    .foregroundStyle(state.selectingNotes ? theme.accentDeep : theme.muted)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .hoverHighlight(theme, cornerRadius: Theme.Radius.small)
-            }
-            .buttonStyle(.flat)
-            .help(state.selectingNotes ? "Leave selection (⎋)" : "Select several notes to move or delete")
-
-            Text("\(visibleNotes.count)")
-                .font(Theme.code(.caption))
-                .foregroundStyle(theme.muted)
-        }
-        .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 10)
-    }
-
-    private var selectionBar: some View {
-        let chosen = state.noteSelection
-
-        return HStack(spacing: 8) {
-            // The bar needs nearly all the width of the list pane. So the
-            // count — the one part that can be
-            // read from the ticks themselves — yields first, rather than the
-            // Delete button losing its edge off the end of the pane.
-            Text("\(chosen.count) selected")
-                .font(Theme.font(.label))
-                .foregroundStyle(theme.muted)
-                .lineLimit(1)
-
-            Spacer(minLength: 4)
-
-            Button(chosen.count == visibleNotes.count ? "None" : "All") {
-                state.noteSelection = chosen.count == visibleNotes.count
-                    ? []
-                    : Set(visibleNotes.map(\.id))
-            }
-            .buttonStyle(.flat)
-            .font(Theme.font(.label))
-            .foregroundStyle(theme.muted)
-            .layoutPriority(1)
-
-            Menu {
-                ForEach(store.folders) { folder in
-                    Button(folder.label) { store.move(noteIds: chosen, to: folder) }
-                }
-            } label: {
-                Text("Move").font(Theme.font(.label))
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .foregroundStyle(theme.muted)
-            .layoutPriority(1)
-            .disabled(chosen.isEmpty)
-
-            Button {
-                pendingDeletion = visibleNotes.filter { chosen.contains($0.id) }
-            } label: {
-                HStack(spacing: 5) {
-                    GlyphIcon(.trash, .small)
-                    Text("Delete").font(Theme.font(.label))
-                }
-                .foregroundStyle(chosen.isEmpty ? theme.muted : theme.clay)
-                .padding(.horizontal, 7).padding(.vertical, 3)
-                .hoverHighlight(theme, cornerRadius: Theme.Radius.control, active: !chosen.isEmpty)
-            }
-            .buttonStyle(.flat)
-            .layoutPriority(1)
-            .disabled(chosen.isEmpty)
-        }
-        .padding(.horizontal, 14).padding(.vertical, 9)
-        .background(theme.surface)
-        .overlay(alignment: .top) { Rectangle().fill(theme.line).frame(height: 1) }
-    }
-
-    private func noteRow(_ note: Note) -> some View {
-        let selected = note.id == activeNote?.id
-        let ticked = state.noteSelection.contains(note.id)
-
-        return Button {
-            if state.selectingNotes {
-                toggle(note)
-            } else {
-                state.activeNoteId = note.id
-                state.activeBlock = nil
-            }
-        } label: {
-            HStack(alignment: .top, spacing: 10) {
-                if state.selectingNotes {
-                    checkbox(ticked: ticked).padding(.top, 1)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 7) {
-                        Text(title(of: note))
-                            .font(Theme.font(.body, .medium))
-                            .foregroundStyle(theme.text)
-                            .lineLimit(1)
-                        if note.pin != nil {
-                            GlyphIcon(.pin, .small)
-                                .foregroundStyle(theme.accentDeep)
-                        }
-                        Spacer(minLength: 4)
-                        Text(Relative.label(for: note.updatedAt))
-                            .font(Theme.code(.micro))
-                            .foregroundStyle(theme.muted)
-                    }
-                    Text(note.snippet)
-                        .font(Theme.font(.label))
-                        .foregroundStyle(theme.muted)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                        .lineSpacing(3)
-                }
-            }
-            .padding(.horizontal, 14).padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(background(selected: selected, ticked: ticked))
-            .overlay(alignment: .top) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
-        }
-        .buttonStyle(.flat)
-        .draggable(NoteDrag.payload(for: note, selection: state.noteSelection))
-        .contextMenu { rowMenu(note) }
-    }
-
-    /// While selecting, a tick is what the row is saying; the editor's
-    /// selection would otherwise read as a second, competing highlight.
-    private func background(selected: Bool, ticked: Bool) -> Color {
-        if state.selectingNotes { return ticked ? theme.accentSoft : .clear }
-        return selected ? theme.accentSoft : .clear
-    }
-
-    private func checkbox(ticked: Bool) -> some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous)
-                .fill(ticked ? theme.accentDeep : .clear)
-            RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous)
-                .strokeBorder(ticked ? theme.accentDeep : theme.muted, lineWidth: 1.5)
-            if ticked {
-                GlyphIcon(.check, .small).foregroundStyle(theme.surface)
-            }
-        }
-        .frame(width: 16, height: 16)
-    }
-
-    private func toggle(_ note: Note) {
-        if state.noteSelection.contains(note.id) {
-            state.noteSelection.remove(note.id)
-        } else {
-            state.noteSelection.insert(note.id)
-        }
-    }
-
-    /// A right-click acts on the selection when the row is part of one, and on
-    /// that row alone otherwise — clicking a note outside the selection to
-    /// delete "it" should not take the selection with it.
-    private func targets(of note: Note) -> [Note] {
-        guard state.noteSelection.contains(note.id) else { return [note] }
-        return visibleNotes.filter { state.noteSelection.contains($0.id) }
-    }
-
-    @ViewBuilder
-    private func rowMenu(_ note: Note) -> some View {
-        let chosen = targets(of: note)
-
-        Menu("Move to") {
-            ForEach(store.folders) { folder in
-                Button(folder.label) { store.move(noteIds: chosen.map(\.id), to: folder) }
-                    .disabled(chosen.allSatisfy { $0.folder == folder })
-            }
-        }
-        Button(state.selectingNotes ? "Deselect All" : "Select…") {
-            if state.selectingNotes {
-                state.endNoteSelection()
-            } else {
-                state.selectingNotes = true
-                state.noteSelection = [note.id]
-            }
-        }
-        Divider()
-        Button(chosen.count == 1 ? "Delete Note…" : "Delete \(chosen.count) Notes…", role: .destructive) {
-            pendingDeletion = chosen
-        }
-    }
-
-    // MARK: - Editor
-
-    @ViewBuilder
-    private var editorPane: some View {
+    @ViewBuilder private var editorPane: some View {
         if let note = activeNote {
             NoteEditor(state: state, store: store, note: note, onDelete: { pendingDeletion = [note] })
                 .id(note.id)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(theme.bg)
-        } else {
-            VStack(spacing: 12) {
-                GlyphIcon(query.isEmpty ? .stickyNote : .search, .hero)
-                    .foregroundStyle(theme.muted)
-                Text(query.isEmpty ? "A place for your thoughts" : "No notes found")
-                    .font(Theme.font(.heading, .medium)).foregroundStyle(theme.text)
-                Text(query.isEmpty ? "Create a note and start writing." : "Try another search or choose All notes.")
-                    .font(Theme.font(.body)).foregroundStyle(theme.muted)
-                if query.isEmpty {
-                    newNoteButton.frame(width: Theme.scaled(150))
-                } else {
-                    Button("Clear search") { state.search = "" }
-                        .buttonStyle(.flat).foregroundStyle(theme.accentDeep)
-                }
+        }
+    }
+
+    private var emptyPage: some View {
+        EmptyMessage(query.isEmpty ? "No notes here yet" : "No matching notes",
+                     query.isEmpty ? "Create a note and start writing." : "Change or clear the filter to see more.") {
+            if query.isEmpty { newNoteButton } else {
+                Button("Clear filter") { state.search = "" }.buttonStyle(.secondaryAction)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(theme.bg)
         }
-    }
-}
-
-/// What a dragged note row carries.
-///
-/// A plain string rather than a custom `Transferable`: both ends are this app,
-/// and a string drops harmlessly into anything else. Dragging a note that is
-/// part of a selection brings the whole selection, which is what dragging one
-/// of several highlighted things means everywhere else.
-enum NoteDrag {
-    static func payload(for note: Note, selection: Set<UUID>) -> String {
-        let ids = selection.contains(note.id) ? Array(selection) : [note.id]
-        return ids.map(\.uuidString).joined(separator: " ")
-    }
-
-    static func ids(from payload: String) -> [UUID] {
-        payload.split(separator: " ").compactMap { UUID(uuidString: String($0)) }
-    }
-}
-
-/// "14:20" today, "Yesterday", a weekday inside the last week, else "3 Aug"
-/// — matching the `updated` strings in the design's sample data (:647).
-enum Relative {
-    static func label(for date: Date) -> String {
-        let cal = Calendar.current
-        let f = DateFormatter()
-        if cal.isDateInToday(date) {
-            f.dateFormat = "HH:mm"
-        } else if cal.isDateInYesterday(date) {
-            return "Yesterday"
-        } else if let days = cal.dateComponents([.day], from: date, to: Date()).day, days < 7 {
-            f.dateFormat = "EEE"
-        } else {
-            f.dateFormat = "d MMM"
-        }
-        return f.string(from: date)
+        .padding(.top, 120).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }

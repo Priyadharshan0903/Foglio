@@ -1,6 +1,6 @@
 # Foglio team API
 
-Start with the [contributor setup guide](../docs/local-development.md). The [HTTP contract](../contracts/openapi.yaml) covers readiness, GitHub webhooks and development-only organization, team and invite routes. Membership is stored in PostgreSQL. Notes, tasks and agent connections remain on the Mac.
+Start with the [contributor setup guide](../docs/local-development.md). The [HTTP contract](../contracts/openapi.yaml) covers readiness, GitHub webhooks and development-only organization, team, invite, task and note routes. Membership, team tasks and team notes are stored in PostgreSQL. The Mac app does not call the task and note routes yet, so its notes, tasks and agent connections remain on the Mac.
 
 ## Local development
 
@@ -42,7 +42,7 @@ Add versioned SQL files with Goose Up and Down sections in `internal/database/mi
 
 ## Membership model
 
-A user is identified by the pair of issuer and subject. Email can change. Roles belong to organization memberships. Teams have distinct ticket keys within each organization, and a team member must also belong to that team's organization. Removing an organization membership removes the associated team grants. Rejoining requires explicit team membership again.
+A user is identified by the pair of issuer and subject. Email can change. Roles belong to organization memberships. Teams have distinct ticket keys within each organization. A team created without one gets a free key from its name, such as `PLAT` or `PLAT2`. Keys are the prefix of ticket IDs, and a team member must also belong to that team's organization. Removing an organization membership removes the associated team grants. Rejoining requires explicit team membership again.
 
 The local Compose override enables `FOGLIO_LOCAL_DEV=1` on the API. This is a loopback-only development mode. Never enable it on a public or shared deployment. The client generates a random 32-byte credential and sends it as a hex bearer token. The server maps its SHA-256 digest to a device user and checks membership for each operation. A new device is registered on its first successful write. BizAuth sign-in is pending.
 
@@ -66,7 +66,7 @@ Migration 00003 adds `org_member_events`. The workspace API writes an event in t
 
 `POST /v1/webhooks/github` stores pull request and review changes from GitHub. The route exists only when `GITHUB_WEBHOOK_SECRET` is set to at least 32 characters. It does not depend on `FOGLIO_LOCAL_DEV`. GitHub signs each request with that secret, and the server rejects a missing or wrong signature before parsing the body.
 
-Subscribe to `pull_request` and `pull_request_review` with the content type `application/json`. Other signed events, including `ping`, return `204` and are ignored. A repeated `X-GitHub-Delivery` ID also returns `204` and changes nothing. If saving fails the server returns `500` and forgets the ID, so the event can be redelivered from GitHub.
+Subscribe to `pull_request` and `pull_request_review` with the content type `application/json`. When a GitHub App is set up, `installation` and `installation_repositories` make the server ask GitHub which repositories are still shared. Other signed events, including `ping`, return `204` and are ignored. A repeated `X-GitHub-Delivery` ID also returns `204` and changes nothing. If saving fails the server returns `500` and forgets the ID, so the event can be redelivered from GitHub.
 
 To try it with a test repository you administer, create a secret in the ignored `.env` file at the repository root. Compose reads it when `make dev-backend` starts the API.
 
@@ -80,4 +80,74 @@ gh webhook forward --repo=OWNER/TEST-REPO --events=pull_request,pull_request_rev
 
 Leave the last command running, then open or edit a pull request in that repository. Forwarding adds a temporary webhook to the repository and is for development only. It covers repository webhooks, not GitHub App events. Browse the result in the `github_pull_requests` table with `make dev-db`.
 
-The server currently stores events for every repository that signs with the secret. Limiting them to repositories connected to a team, and linking pull requests to tasks, is tracked in [#21](https://github.com/Priyadharshan0903/Foglio/issues/21).
+### Connect GitHub
+
+An organization connects GitHub through a GitHub App that can only read pull requests, repository details and organization members. To register one for development, run `make github-app` and choose **Create GitHub App** in the browser. It saves these settings in the ignored `.env` file. Run `make dev-backend` afterwards. An app made this way can only be installed on your own GitHub account.
+
+| Setting | Value |
+| --- | --- |
+| `GITHUB_APP_SLUG` | The name in `github.com/apps/<slug>`. |
+| `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` | From the app's settings page. |
+| `GITHUB_APP_PRIVATE_KEY` | The PEM file, or its base64 on one line. |
+| `FOGLIO_PUBLIC_URL` | Where a browser reaches this server. The default is `http://127.0.0.1:8788`. Other addresses need `https`. |
+
+For a hosted server, register the app by hand with the callback URL `<public URL>/v1/github/callback`, the setup URL `<public URL>/v1/github/setup` with **Redirect on update**, and the webhook URL `<public URL>/v1/webhooks/github`. Leave **Request user authorization during installation** off. Grant read access to pull requests and to organization members, and subscribe to `pull_request` and `pull_request_review`.
+
+| Method and path | Access | Result |
+| --- | --- | --- |
+| `GET /v1/orgs/{org}/github` | Members | Connected accounts. Owners and admins also see the shared repositories. |
+| `POST /v1/orgs/{org}/github/connect` | Owners | A link to open in a browser. It works once, for 15 minutes. |
+| `POST /v1/orgs/{org}/github/refresh` | Owners and admins | Asks GitHub what is shared now. |
+| `DELETE /v1/orgs/{org}/github/{installation}` | Owners | Disconnects an account and removes its pull requests from every team. |
+
+The browser signs in to GitHub first. If the app is already installed, the person chooses one of those accounts. Otherwise GitHub asks which repositories to share. Both end on a page that names the Foglio organization. Nothing is saved until the person chooses **Connect** there. They must own the GitHub account, or be an owner of the GitHub organization. Repositories the account shares later appear without another check, so only someone who controls the whole account may connect it. GitHub sign-in tokens are used for that check and never stored.
+
+### Link pull requests to tasks
+
+An owner or admin connects a shared repository to a team they belong to. A pull request is then linked to a task when its title, description or branch contains the ticket ID, such as `PLAT-42` or `feature/plat-42-search`. This also works when the pull request came before the task. Linked pull requests are part of each task as `pullRequests`, and a change to one sends the task in the change feed again.
+
+Foglio also asks GitHub every two to three minutes for pull requests that changed in connected repositories, so a missed event is not lost. Each check covers the 100 most recently updated ones. Large servers check up to 20 repositories a minute, oldest first, and fewer while many reviews have to be loaded. This needs the GitHub App and works without webhooks.
+
+| Method and path | Access | Result |
+| --- | --- | --- |
+| `GET /v1/teams/{team}/repositories` | Team members | Connected repositories. |
+| `PUT /v1/teams/{team}/repositories/{repository}` | Owners and admins on the team | Connect by GitHub's numeric ID. Loads the 100 most recently updated pull requests, with reviews for up to 30 that mention one of the team's tickets. |
+| `DELETE /v1/teams/{team}/repositories/{repository}` | Owners and admins on the team | Disconnect by GitHub's numeric ID and remove its links. |
+| `POST /v1/teams/{team}/tasks/{task}/pull-requests` | Team members | Link by URL. |
+| `DELETE /v1/teams/{team}/tasks/{task}/pull-requests/{repository}/{number}` | Team members | Unlink. Later events do not add it again. |
+
+The last two need an `Idempotency-Key` header, like other task writes. Links never move a task to another column.
+
+The server saves events from every repository that signs with the secret, but only shows them to teams that connected the repository. Connections made before migration `00008` did not need GitHub's approval and stay until someone disconnects them. Pull requests received before migration `00007` are linked after their next event.
+
+## Team tasks and changes
+
+These routes use the same development credential. Every route checks that the caller belongs to the team. The [contract](../contracts/openapi.yaml) lists the fields and limits.
+
+| Method and path | Result |
+| --- | --- |
+| `GET /v1/teams/{team}/statuses` | The board columns in order. |
+| `GET /v1/teams/{team}/changes?after=<cursor>` | Up to 100 items changed since the cursor, each with its current content. |
+| `POST /v1/teams/{team}/tasks` | Create a task with an ID chosen by the client. The server assigns the ticket number. |
+| `PATCH /v1/teams/{team}/tasks/{task}` | Change the fields that are sent. |
+| `DELETE /v1/teams/{team}/tasks/{task}` | Delete a task permanently. |
+
+Each write needs an `Idempotency-Key` header with a new UUID. Reuse it when retrying. A repeated operation returns the current item and changes nothing.
+
+Edits to different fields are all kept. For the same field, the last write to reach the server wins. A description edit also sends `baseVersion`. If someone changed the description after that version, the server returns `412` and saves nothing from the request.
+
+To catch up, start at cursor 0, apply each page, save its `cursor` and continue while `hasMore` is true. An item without content was deleted. Changes are never pruned, so an old cursor always works.
+
+## Team notes
+
+Notes use the same operation IDs and change feed as tasks.
+
+| Method and path | Result |
+| --- | --- |
+| `POST /v1/teams/{team}/notes` | Create a Markdown note with an ID chosen by the client. |
+| `PATCH /v1/teams/{team}/notes/{note}` | Change the fields that are sent. Use `trashed` to move a note to or from the trash. |
+| `DELETE /v1/teams/{team}/notes/{note}` | Permanently delete a note that is in the trash. |
+
+A body edit also sends `baseVersion`. If the body changed after that version, the saved text stays and the incoming text becomes a separate note with `conflictOf` set. Its ID is the operation ID, so a retry finds the same copy. The response includes it as `conflictCopy`.
+
+Folders are names on each note. Attachments are not uploaded. The server does not empty the trash.

@@ -35,22 +35,13 @@ struct CalendarView: View {
             }
         }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
+        .sidePanel(item: selected, width: $state.sidePanelWidth) { event in
+            EventDetailPanel(event: event, mark: calendar.mark(for: event.calendar), actions: actions) { selected = nil }
+        }
         .background(theme.page).tint(theme.accentDeep).environment(\.theme, theme)
         // Not `.task`, which would cancel a download when the dates change.
         .onChange(of: period.range, initial: true) { _, range in Task { await calendar.refresh(range: range) } }
-        .onChange(of: state.selectedEventId, initial: true) { openSelected() }
-        .onChange(of: calendar.events) { openSelected() }
         .sheet(isPresented: $choosingSource, onDismiss: reloadEditedAddress) { sourceSheet }
-        .sheet(item: $selected) { event in
-            EventDetailSheet(event: event, mark: calendar.mark(for: event.calendar), theme: theme, actions: actions)
-        }
-    }
-
-    /// Opens the event that was clicked in Today.
-    private func openSelected() {
-        guard let id = state.selectedEventId, let event = calendar.events.first(where: { $0.id == id }) else { return }
-        state.selectedEventId = nil
-        date = event.start; selected = event
     }
 
     /// The address field only saves what is typed, so closing the sheet reads it.
@@ -105,10 +96,11 @@ struct CalendarView: View {
     @ViewBuilder private var notice: some View {
         if let status = calendar.status {
             NoticeBar(status) { Button("Calendar source…") { choosingSource = true } }
+                .padding(.horizontal, Theme.Size.gutter).padding(.top, 12)
         } else if calendar.snapshotIsStale, let age = calendar.snapshotAge {
             NoticeBar("This calendar was exported \(age). Later changes are not in it.") {
                 Button("Export again") { NSWorkspace.shared.open(CalendarSource.googleExportURL) }
-            }
+            }.padding(.horizontal, Theme.Size.gutter).padding(.top, 12)
         }
     }
 
@@ -139,27 +131,7 @@ struct CalendarView: View {
             Button("Done") { choosingSource = false }.buttonStyle(.secondaryAction).keyboardShortcut(.cancelAction)
         }
         .padding(20).frame(width: Theme.scaled(600)).environment(\.theme, theme)
-        .background(theme.bg).tint(theme.accentDeep).preferredColorScheme(theme.isDark ? .dark : .light)
+        .sheetSurface(theme)
         .onAppear { openedURL = calendar.subscriptionURL }
-    }
-}
-
-/// One line about a problem, with the way to solve it.
-struct NoticeBar<Action: View>: View {
-    let message: String
-    @ViewBuilder let action: Action
-    @Environment(\.theme) private var theme
-    init(_ message: String, @ViewBuilder action: () -> Action) { self.message = message; self.action = action() }
-    var body: some View {
-        HStack(spacing: 9) {
-            GlyphIcon(.triangleAlert).foregroundStyle(theme.attention)
-            Text(message).font(Theme.font(.label)).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
-            action.buttonStyle(.secondaryAction).fixedSize()
-        }
-        .padding(.leading, 12).padding(.trailing, 5).padding(.vertical, 5)
-        .background(theme.attention.opacity(0.08), in: RoundedRectangle(cornerRadius: Theme.Radius.control))
-        .padding(.horizontal, Theme.Size.gutter).padding(.top, 12)
-        .accessibilityElement(children: .contain)
     }
 }
