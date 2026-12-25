@@ -152,8 +152,8 @@ struct DueLabel: View {
     }
 }
 
-/// How many subtasks are done, as a count above one segment for each.
-struct SubtaskProgress: View {
+/// How many sub-items are done, as a count above one segment for each.
+struct SubItemProgress: View {
     let done: Int
     let total: Int
     @Environment(\.theme) private var theme
@@ -161,7 +161,7 @@ struct SubtaskProgress: View {
         VStack(spacing: 7) {
             HStack(spacing: 6) {
                 GlyphIcon(.listChecks, .small)
-                Text("Subtasks")
+                Text("Sub-items")
                 Spacer(minLength: 0)
                 Text("\(done)/\(total)").monospacedDigit()
             }.font(Theme.font(.label)).foregroundStyle(theme.muted)
@@ -176,7 +176,7 @@ struct SubtaskProgress: View {
                 }
             }.frame(height: 4)
         }
-        .accessibilityElement(children: .ignore).accessibilityLabel("\(done) of \(total) subtasks done")
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(done) of \(total) sub-items done")
     }
     private var fill: Color { theme.ownDone ?? Mark.green.vivid(theme) }
 }
@@ -208,19 +208,33 @@ struct AssigneeMark: View {
     }
 }
 
-/// The colored square for a story, task or bug.
-struct TypeMark: View {
-    let type: TaskType
+/// The parent of a sub-item, by its key and title.
+struct ParentLabel: View {
+    let parent: TaskItem
+    @Environment(\.theme) private var theme
     var body: some View {
-        Image(nsImage: type.image).help(type.label)
-            .accessibilityElement(children: .ignore).accessibilityLabel(type.label)
+        HStack(spacing: 5) {
+            Image(nsImage: parent.kind.image).resizable().frame(width: Theme.scaled(13), height: Theme.scaled(13))
+            Text(parent.ticketID).font(Theme.font(.caption, .medium)).monospacedDigit().foregroundStyle(theme.text)
+            Text(parent.label).font(Theme.font(.caption)).foregroundStyle(theme.muted)
+        }.lineLimit(1).help("Part of \(parent.ticketID) · \(parent.label)")
+            .accessibilityElement(children: .ignore).accessibilityLabel("Part of \(parent.ticketID), \(parent.label)")
     }
 }
 
-extension TaskType {
-    /// White on a color that is strong enough for both light and dark pages.
+/// The colored square for a story, task or bug. Sub-items have an outlined one.
+struct TypeMark: View {
+    let kind: TaskKind
+    var body: some View {
+        Image(nsImage: kind.image).help(kind.label)
+            .accessibilityElement(children: .ignore).accessibilityLabel(kind.label)
+    }
+}
+
+extension TaskKind {
+    /// Strong enough for white letters, and for both light and dark pages.
     private var fill: NSColor {
-        switch self {
+        switch type {
         case .story: NSColor(Color(hex: 0x2B8A57))
         case .task: NSColor(Color(hex: 0x2F7CD3))
         case .bug: NSColor(Color(hex: 0xD6452A))
@@ -229,19 +243,20 @@ extension TaskType {
     /// One image for rows, cards and native menus.
     @MainActor var image: NSImage {
         if let image = Self.images[self] { return image }
-        let glyph: Glyph? = switch self { case .story: .bookmark; case .task: .check; case .bug: nil }
-        let mark = glyph?.image(.small), fill = fill
+        let glyph: Glyph? = switch type { case .story: .bookmark; case .task: .check; case .bug: nil }
+        let mark = glyph?.image(.small), fill = fill, outlined = isSubItem, ink = outlined ? fill : .white
         let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
-            fill.setFill()
-            NSBezierPath(roundedRect: rect, xRadius: 3.5, yRadius: 3.5).fill()
+            let square = NSBezierPath(roundedRect: outlined ? rect.insetBy(dx: 0.75, dy: 0.75) : rect, xRadius: 3.5, yRadius: 3.5)
+            fill.withAlphaComponent(outlined ? 0.14 : 1).setFill(); square.fill()
+            if outlined { fill.setStroke(); square.lineWidth = 1.5; square.stroke() }
             guard let mark else {
-                NSColor.white.setFill()
+                ink.setFill()
                 NSBezierPath(ovalIn: rect.insetBy(dx: 4.5, dy: 4.5)).fill()
                 return true
             }
             let tinted = NSImage(size: mark.size, flipped: false) { bounds in
                 mark.draw(in: bounds)
-                NSColor.white.setFill(); bounds.fill(using: .sourceAtop)
+                ink.setFill(); bounds.fill(using: .sourceAtop)
                 return true
             }
             // Drawn twice, because the thin outline fades at this size.
@@ -251,5 +266,5 @@ extension TaskType {
         Self.images[self] = image
         return image
     }
-    @MainActor private static var images: [TaskType: NSImage] = [:]
+    @MainActor private static var images: [TaskKind: NSImage] = [:]
 }

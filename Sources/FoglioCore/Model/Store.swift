@@ -698,6 +698,8 @@ final class Store {
         saveTasks()
     }
 
+    func parent(of task: TaskItem) -> TaskItem? { task.parentID.flatMap { id in tasks.first { $0.id == id } } }
+
     func deleteTask(id: UUID) {
         tasks.removeAll { $0.id == id }
         if taskWorkspace.taskOrder != nil {

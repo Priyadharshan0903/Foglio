@@ -19,7 +19,7 @@ Write in a familiar editor, organize tasks on a board, list or timeline, and tur
 </table>
 
 - **Notes:** rich text, headings, highlights, nested numbered and unordered lists, circular checklists, quotes, code, tables, links, and attachments. Paste from a web page and the formatting stays; paste or drop images and files straight into a note. Markdown files remain readable outside Foglio.
-- **Tasks:** board, list and timeline views, drag between or within status columns with saved manual ordering, custom statuses, stable `FOG-42` ticket IDs, story, task, and bug types, priorities, projects, assignees, labels, due dates, estimates, subtasks, and blocking relationships.
+- **Tasks:** board, list and timeline views, drag between or within status columns with saved manual ordering, custom statuses, stable `FOG-42` ticket IDs, story, task, and bug types with subtasks and sub-bugs, priorities, projects, assignees, labels, due dates, estimates, subtasks, and blocking relationships.
 - **Calendar:** read from macOS Calendar, a calendar URL, or an `.ics` file. Create a meeting note or a follow-up task without leaving the workspace.
 - **Make it yours:** four themes with nine accent colors or your own, custom colors, corners and spacing, your own fonts and text sizes, a themed date picker, quick capture, a customizable global New Note shortcut, and focused Settings pages.
 - **Take your work with you:** export readable Markdown and a restorable archive with attachments. Import asks before replacing your library.
@@ -161,7 +161,9 @@ Lift a task card to drag a full-size preview with a shadow. A theme-colored plac
 
 Ordering survives restarts and archive export/import; new tasks appear first. Board and list share **Manual order**. **Filter**, next to the views, narrows tasks by status, project, type, priority or list and sorts them; active filters appear under the tabs, where a click removes one. Choosing a date/priority sort is still available; dragging or using **Move up / Move down** switches back to Manual order. Filtered views move only the chosen task and preserve the other tasks' relative order.
 
-Each status has its own color on the board and in the list, where a group can be collapsed. A task opens in a dialog with its description and subtasks on the left and its properties on the right. **Settings → Tasks** (or **•••** in the dialog) opens it in a side drawer instead. **New task** opens the same dialog.
+Each status has its own color on the board and in the list, where a group can be collapsed. A task opens in a dialog with its description and sub-items on the left and its properties on the right. **Settings → Tasks** (or **•••** in the dialog) opens it in a side drawer instead. **New task** opens the same dialog.
+
+A story can be split into **subtasks** and **sub-bugs**. They are listed in a table inside the story, where the type, status and title can be changed in place and the key opens the item. A bug has no sub-items. A sub-item shows its story on the board and at the top of its own dialog, where a click goes back to it.
 
 The timeline shows each task from the day it was created to its due date, grouped by project. Open work that is long overdue stays at the left edge, and tasks without a due date are counted below the chart.
 
