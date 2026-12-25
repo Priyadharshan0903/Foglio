@@ -39,7 +39,7 @@ extension View {
 
     /// The highlight behind a selected control. Shapes with the same namespace
     /// flow into each other when the selection moves.
-    @ViewBuilder func selectionHighlight(_ theme: Theme, cornerRadius: CGFloat = 7, in namespace: Namespace.ID) -> some View {
+    @ViewBuilder func selectionHighlight(_ theme: Theme, cornerRadius: CGFloat = Theme.Radius.control, in namespace: Namespace.ID) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         background { shape.fill(theme.selected).matchedGeometryEffect(id: "selection", in: namespace) }
     }
@@ -79,7 +79,7 @@ struct MorphPanel<Content: View>: View {
     /// Distance from the top, or centred when nil. Centring needs a height.
     /// Either way the row with the window controls stays clear.
     var top: CGFloat?
-    var cornerRadius: CGFloat = 16
+    var cornerRadius: CGFloat = Theme.Radius.panel
     let onBackdrop: () -> Void
     let onClosed: () -> Void
     @ViewBuilder let content: Content

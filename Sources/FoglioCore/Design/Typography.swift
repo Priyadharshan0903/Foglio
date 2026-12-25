@@ -70,14 +70,14 @@ enum Typo {
         return "families=\(names) wghtTrait=[\(postscript)]"
     }
 
-    static func sans(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+    fileprivate static func sans(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         guard let sansFamily,
               let font = instance(of: sansFamily, size: size, weight: axisValue(weight))
         else { return .system(size: size, weight: weight) }
         return font
     }
 
-    static func mono(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+    fileprivate static func mono(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         guard let monoFamily,
               let font = instance(of: monoFamily, size: size, weight: axisValue(weight))
         else { return .system(size: size, weight: weight, design: .monospaced) }
@@ -138,4 +138,10 @@ enum Typo {
         default: .regular
         }
     }
+}
+
+extension Theme {
+    /// The only way for a view to pick a font, so every page uses the same sizes.
+    static func font(_ size: TextSize, _ weight: Font.Weight = .regular) -> Font { Typo.sans(size.rawValue, weight) }
+    static func code(_ size: TextSize, _ weight: Font.Weight = .regular) -> Font { Typo.mono(size.rawValue, weight) }
 }

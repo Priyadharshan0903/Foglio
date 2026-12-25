@@ -75,7 +75,7 @@ struct CalendarView: View {
     private var toolbar: some View {
         HStack(spacing: 12) {
             Text(weekLabel)
-                .font(Typo.sans(15, .semibold))
+                .font(Theme.font(.heading, .semibold))
                 .kerning(-0.3)
                 .foregroundStyle(theme.text)
 
@@ -86,11 +86,11 @@ struct CalendarView: View {
 
             Button { anchor = Date() } label: {
                 Text("Today")
-                    .font(Typo.sans(11.5, .medium))
+                    .font(Theme.font(.label, .medium))
                     .foregroundStyle(theme.text)
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
                             .strokeBorder(theme.line, lineWidth: 1)
                     )
             }
@@ -99,10 +99,10 @@ struct CalendarView: View {
             Spacer()
 
             if calendar.isLoading {
-                Text("Loading…").font(Typo.sans(11.5)).foregroundStyle(theme.muted)
+                Text("Loading…").font(Theme.font(.label)).foregroundStyle(theme.muted)
             } else if !calendar.events.isEmpty {
                 Text("\(calendar.events.count) events")
-                    .font(Typo.sans(11.5)).foregroundStyle(theme.muted)
+                    .font(Theme.font(.label)).foregroundStyle(theme.muted)
             }
 
             if calendar.backend == .file, let age = calendar.snapshotAge, !calendar.needsSetup {
@@ -111,19 +111,19 @@ struct CalendarView: View {
 
             Button { showSourcePicker.toggle() } label: {
                 Text(showSourcePicker ? "Done" : "Source")
-                    .font(Typo.sans(11.5, .medium))
+                    .font(Theme.font(.label, .medium))
                     .foregroundStyle(theme.muted)
                     .padding(.horizontal, 9).padding(.vertical, 4)
-                    .hoverHighlight(theme, cornerRadius: 5)
+                    .hoverHighlight(theme, cornerRadius: Theme.Radius.small)
             }
             .buttonStyle(.flat)
 
             Button { Task { await calendar.refresh(range: week) } } label: {
                 Text("Refresh")
-                    .font(Typo.sans(11.5, .medium))
+                    .font(Theme.font(.label, .medium))
                     .foregroundStyle(theme.muted)
                     .padding(.horizontal, 9).padding(.vertical, 4)
-                    .hoverHighlight(theme, cornerRadius: 5)
+                    .hoverHighlight(theme, cornerRadius: Theme.Radius.small)
             }
             .buttonStyle(.flat)
         }
@@ -133,10 +133,10 @@ struct CalendarView: View {
     private func stepButton(_ glyph: String, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(glyph)
-                .font(.system(size: 15))
+                .font(Theme.symbol(.large))
                 .foregroundStyle(theme.muted)
                 .frame(width: 24, height: 24)
-                .hoverHighlight(theme, cornerRadius: 5)
+                .hoverHighlight(theme, cornerRadius: Theme.Radius.small)
         }
         .buttonStyle(.flat)
         .help(help)
@@ -168,13 +168,13 @@ struct CalendarView: View {
         let stale = calendar.snapshotIsStale
         return HStack(spacing: 6) {
             Circle().fill(stale ? theme.clay : theme.ok).frame(width: 5, height: 5)
-            Text("exported \(age)")
-                .font(Typo.sans(11))
+            Text("exported \(age)").lineLimit(1).fixedSize()
+                .font(Theme.font(.caption))
                 .foregroundStyle(stale ? theme.text : theme.muted)
             if stale {
                 Button { NSWorkspace.shared.open(CalendarSource.googleExportURL) } label: {
                     Text("Re-export")
-                        .font(Typo.sans(11, .semibold))
+                        .font(Theme.font(.caption, .semibold))
                         .foregroundStyle(theme.accentDeep)
                 }
                 .buttonStyle(.flat)
@@ -182,7 +182,7 @@ struct CalendarView: View {
         }
         .padding(.horizontal, 9).padding(.vertical, 4)
         .background(stale ? theme.accentSoft : theme.field)
-        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))
         .help(stale ? "This snapshot predates anything scheduled since" : "When this export was made")
     }
 
@@ -226,11 +226,11 @@ struct CalendarView: View {
                 let isToday = cal.isDateInToday(day)
                 VStack(spacing: 2) {
                     Text(weekdayName(day).uppercased())
-                        .font(Typo.sans(9.5))
+                        .font(Theme.font(.micro))
                         .kerning(1.1)
                         .foregroundStyle(isToday ? theme.accentDeep : theme.muted)
                     Text("\(cal.component(.day, from: day))")
-                        .font(Typo.sans(12.5, isToday ? .semibold : .regular))
+                        .font(Theme.font(.body, isToday ? .semibold : .regular))
                         .foregroundStyle(isToday ? theme.onAccent : theme.text)
                         .frame(width: 20, height: 20)
                         .background(Circle().fill(isToday ? theme.accent : .clear))
@@ -254,7 +254,7 @@ struct CalendarView: View {
         VStack(spacing: 0) {
             ForEach(hours, id: \.self) { hour in
                 Text(String(format: "%02d:00", hour))
-                    .font(Typo.mono(10))
+                    .font(Theme.code(.micro))
                     .foregroundStyle(theme.muted)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.trailing, 8)
@@ -324,12 +324,12 @@ struct CalendarView: View {
         Button { selected = event } label: {
             VStack(alignment: .leading, spacing: 1) {
                 Text(event.title)
-                    .font(Typo.sans(11, .medium))
+                    .font(Theme.font(.caption, .medium))
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 if height(for: event) > 34 {
                     Text(Clock.hhmm(event.start))
-                        .font(Typo.mono(9.5))
+                        .font(Theme.code(.micro))
                         .opacity(0.7)
                 }
                 Spacer(minLength: 0)
@@ -341,7 +341,7 @@ struct CalendarView: View {
             .overlay(alignment: .leading) {
                 Rectangle().fill(theme.accentDeep).frame(width: 2)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))
             .opacity(event.isPast ? 0.55 : 1)
         }
         .buttonStyle(.flat)
@@ -354,10 +354,10 @@ struct CalendarView: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Where should meetings come from?")
-                    .font(Typo.sans(14, .medium))
+                    .font(Theme.font(.heading, .medium))
                     .foregroundStyle(theme.text)
                 Text("Google Workspace admins can block third-party apps from signing in, so Foglio reads your calendar without an account connection.")
-                    .font(Typo.sans(12.5))
+                    .font(Theme.font(.body))
                     .foregroundStyle(theme.muted)
                     .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -368,26 +368,26 @@ struct CalendarView: View {
                     let isSelected = calendar.backend == option
                     Button { calendar.backend = option } label: {
                         Text(option.label)
-                            .font(Typo.sans(11.5, .medium))
+                            .font(Theme.font(.label, .medium))
                             .foregroundStyle(isSelected ? theme.onAccent : theme.muted)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
                             .background(isSelected ? theme.accent : .clear)
-                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
                     }
                     .buttonStyle(.flat)
                 }
             }
             .padding(3)
             .background(theme.field)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
                     .strokeBorder(theme.line, lineWidth: 1)
             )
 
             Text(calendar.backend.hint)
-                .font(Typo.sans(11.5))
+                .font(Theme.font(.label))
                 .foregroundStyle(theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -399,7 +399,7 @@ struct CalendarView: View {
 
             if let status = calendar.status {
                 Text(status)
-                    .font(Typo.sans(11.5))
+                    .font(Theme.font(.label))
                     .foregroundStyle(theme.clay)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -407,9 +407,9 @@ struct CalendarView: View {
         .padding(20)
         .frame(maxWidth: 560, alignment: .leading)
         .background(theme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
                 .strokeBorder(theme.line, lineWidth: 1)
         )
     }
@@ -419,7 +419,7 @@ struct CalendarView: View {
         switch calendar.access {
         case .granted:
             Text("Connected to the Calendar app.")
-                .font(Typo.sans(11.5)).foregroundStyle(theme.muted)
+                .font(Theme.font(.label)).foregroundStyle(theme.muted)
         case .denied, .restricted:
             Button {
                 if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") {
@@ -439,13 +439,13 @@ struct CalendarView: View {
         HStack(spacing: 8) {
             TextField("https://calendar.google.com/calendar/ical/…/basic.ics", text: subscriptionBinding)
                 .textFieldStyle(.plain)
-                .font(Typo.mono(11.5))
+                .font(Theme.code(.label))
                 .foregroundStyle(theme.text)
                 .padding(.horizontal, 10).padding(.vertical, 8)
                 .background(theme.field)
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
                         .strokeBorder(theme.line, lineWidth: 1)
                 )
                 .onSubmit { Task { await calendar.refresh(range: week) } }
@@ -481,10 +481,10 @@ struct CalendarView: View {
             if let description = calendar.importDescription {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Reading \(description)")
-                        .font(Typo.mono(11))
+                        .font(Theme.code(.caption))
                         .foregroundStyle(theme.muted)
                     Text("Watching that location — a new export is picked up automatically.")
-                        .font(Typo.sans(11))
+                        .font(Theme.font(.caption))
                         .foregroundStyle(theme.muted)
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -508,13 +508,13 @@ struct CalendarView: View {
 
     private func pillLabel(_ text: String, filled: Bool) -> some View {
         Text(text)
-            .font(Typo.sans(12, filled ? .semibold : .medium))
+            .font(Theme.font(.label, filled ? .semibold : .medium))
             .foregroundStyle(filled ? theme.onAccent : theme.text)
             .padding(.horizontal, 14).padding(.vertical, 8)
             .background(filled ? theme.accent : .clear)
-            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
                     .strokeBorder(filled ? .clear : theme.line, lineWidth: 1)
             )
     }

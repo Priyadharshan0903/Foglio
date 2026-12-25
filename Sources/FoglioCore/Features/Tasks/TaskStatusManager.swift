@@ -13,8 +13,8 @@ struct TaskStatusManager: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Workflow statuses").font(Typo.sans(22, .semibold))
-                    Text("Name the steps your work moves through.").font(Typo.sans(12)).foregroundStyle(theme.muted)
+                    Text("Workflow statuses").font(Theme.font(.title, .semibold))
+                    Text("Name the steps your work moves through.").font(Theme.font(.label)).foregroundStyle(theme.muted)
                 }
                 Spacer()
                 Button("Done") { dismiss() }.buttonStyle(.flat).foregroundStyle(theme.accentDeep)
@@ -25,8 +25,8 @@ struct TaskStatusManager: View {
                         HStack(spacing: 12) {
                             Image(systemName: status.symbol).foregroundStyle(theme.accentDeep)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(status.name).font(Typo.sans(13, .medium))
-                                Text(status.category.label + " category").font(Typo.sans(11)).foregroundStyle(theme.muted)
+                                Text(status.name).font(Theme.font(.body, .medium))
+                                Text(status.category.label + " category").font(Theme.font(.caption)).foregroundStyle(theme.muted)
                             }
                             Spacer()
                             Button { move(status, to: index - 1) } label: { Image(systemName: "arrow.up") }
@@ -35,17 +35,17 @@ struct TaskStatusManager: View {
                                 .disabled(index == store.statuses.count - 1).help("Move status right")
                             Button("Rename") { editingID = status.id; name = status.name; error = nil }
                         }
-                        .buttonStyle(.flat).font(Typo.sans(12)).padding(13)
+                        .buttonStyle(.flat).font(Theme.font(.label)).padding(13)
                         .background(editingID == status.id ? theme.accentSoft : theme.surface)
                         .overlay(alignment: .bottom) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
                     }
-                }.clipShape(RoundedRectangle(cornerRadius: 8))
+                }.clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
             }
             VStack(alignment: .leading, spacing: 12) {
-                Text(editingID == nil ? "Add a status" : "Rename status").font(Typo.sans(13, .semibold))
+                Text(editingID == nil ? "Add a status" : "Rename status").font(Theme.font(.body, .semibold))
                 HStack(spacing: 12) {
                     TextField("Status name", text: $name).textFieldStyle(.plain)
-                        .padding(10).background(theme.field).clipShape(RoundedRectangle(cornerRadius: 6))
+                        .padding(10).background(theme.field).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
                         .onSubmit(save)
                     if editingID == nil {
                         ThemedDropdown(title: "Category", theme: theme, value: category.label, symbol: category.symbol,
@@ -55,15 +55,15 @@ struct TaskStatusManager: View {
                     }
                     Button(editingID == nil ? "Add" : "Save", action: save).buttonStyle(.flat)
                         .foregroundStyle(theme.onAccent).padding(.horizontal, 14).padding(.vertical, 10)
-                        .background(theme.accent).clipShape(RoundedRectangle(cornerRadius: 6))
+                        .background(theme.accent).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
                         .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     if editingID != nil {
                         Button("Cancel") { editingID = nil; name = ""; error = nil }.buttonStyle(.flat)
                     }
-                }.font(Typo.sans(12))
+                }.font(Theme.font(.label))
                 Text("Statuses in the Done category complete tasks. Renaming keeps every task in its current column.")
-                    .font(Typo.sans(11)).foregroundStyle(theme.muted)
-                if let error { Text(error).font(Typo.sans(12)).foregroundStyle(theme.clay) }
+                    .font(Theme.font(.caption)).foregroundStyle(theme.muted)
+                if let error { Text(error).font(Theme.font(.label)).foregroundStyle(theme.clay) }
             }
         }
         .padding(24).frame(width: 600, height: 620).foregroundStyle(theme.text)

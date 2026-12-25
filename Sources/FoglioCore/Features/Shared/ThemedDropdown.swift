@@ -49,22 +49,22 @@ struct ThemedDropdown: View {
         Button { presented.toggle() } label: {
             HStack(spacing: 7) {
                 if let symbol {
-                    Image(systemName: symbol).font(.system(size: 12)).frame(width: 15)
+                    Image(systemName: symbol).font(Theme.symbol(.regular)).frame(width: 15)
                 }
                 if let value {
-                    Text(value).font(Typo.sans(12, .medium)).lineLimit(1)
+                    Text(value).font(Theme.font(.label, .medium)).lineLimit(1)
                         .truncationMode(.tail)
                     if field { Spacer(minLength: 0) }
-                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .medium))
+                    Image(systemName: "chevron.down").font(Theme.symbol(.small, .medium))
                         .foregroundStyle(theme.muted)
                 }
             }
             .foregroundStyle(placeholder ? theme.muted : theme.text)
-            .padding(.horizontal, 8).frame(height: field ? (quiet ? 30 : 34) : 28)
+            .padding(.horizontal, 8).frame(height: field ? Theme.Size.row : Theme.Size.control)
             .frame(maxWidth: field ? .infinity : nil, alignment: .leading)
-            .background(presented ? theme.accentSoft : field && !quiet ? theme.field : .clear, in: RoundedRectangle(cornerRadius: 6))
-            .hoverHighlight(theme, cornerRadius: 6, active: !presented)
-            .overlay { RoundedRectangle(cornerRadius: 6).stroke(focused || presented ? theme.accentDeep : .clear) }
+            .background(presented ? theme.accentSoft : field && !quiet ? theme.field : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
+            .hoverHighlight(theme, cornerRadius: Theme.Radius.control, active: !presented)
+            .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).stroke(focused || presented ? theme.accentDeep : .clear) }
         }.buttonStyle(.flat).focused($focused).focusEffectDisabled()
             .accessibilityLabel(title).accessibilityValue(value ?? "")
             .help(value.map { title + " · " + $0 } ?? title)
@@ -124,9 +124,9 @@ struct DropdownPanel: View {
                         .accessibilityLabel(search)
                         .onSubmit { if choices.indices.contains(cursor) { choose(choices[cursor]) } }
                         .onChange(of: query) { _, _ in cursor = choices.firstIndex(where: \.enabled) ?? 0 }
-                }.padding(8).background(theme.field, in: RoundedRectangle(cornerRadius: 6))
+                }.padding(8).background(theme.field, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
             } else {
-                Text(title).font(Typo.sans(11.5, .medium)).foregroundStyle(theme.muted)
+                Text(title).font(Theme.font(.label, .medium)).foregroundStyle(theme.muted)
                     .padding(.horizontal, 8).padding(.top, 5)
             }
             if choices.isEmpty {
@@ -140,7 +140,7 @@ struct DropdownPanel: View {
                                 row(choices[index], index: index).id(index)
                             }
                         }
-                    }.frame(height: CGFloat(min(8, choices.count)) * 31)
+                    }.frame(height: CGFloat(min(8, choices.count)) * Theme.Size.control)
                         .onChange(of: cursor, initial: true) { _, i in proxy.scrollTo(i) }
                 }
             }
@@ -153,7 +153,7 @@ struct DropdownPanel: View {
                 }.padding(.horizontal, 8).padding(.vertical, 4)
             }
         }
-        .font(Typo.sans(12.5)).foregroundStyle(theme.text).padding(7).frame(width: search == nil ? 234 : 284)
+        .font(Theme.font(.body)).foregroundStyle(theme.text).padding(7).frame(width: search == nil ? 234 : 284)
         .popoverSurface(theme).tint(theme.accentDeep).preferredColorScheme(theme.isDark ? .dark : .light)
         .focusable(search == nil).focused($listening).focusEffectDisabled()
         .onAppear {
@@ -181,10 +181,10 @@ struct DropdownPanel: View {
                 }
                 Text(option.title).lineLimit(1)
                 Spacer(minLength: 4)
-                if let hint = option.hint { Text(hint).font(Typo.sans(11)).foregroundStyle(theme.muted) }
+                if let hint = option.hint { Text(hint).font(Theme.font(.caption)).foregroundStyle(theme.muted) }
                 if option.selected { Image(systemName: "checkmark").foregroundStyle(theme.accentDeep) }
-            }.padding(.horizontal, 8).frame(height: 31)
-                .background(cursor == index && option.enabled ? theme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 5))
+            }.padding(.horizontal, 8).frame(height: Theme.Size.control)
+                .background(cursor == index && option.enabled ? theme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.small))
         }.buttonStyle(.flat).disabled(!option.enabled).opacity(option.enabled ? 1 : 0.5)
             .onHover { if $0 && option.enabled { cursor = index } }
             .accessibilityAddTraits(option.selected ? .isSelected : []).help(option.title)

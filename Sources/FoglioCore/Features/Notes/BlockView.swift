@@ -18,7 +18,7 @@ struct BlockView: View {
         switch block {
         case .h1(let text):
             Text(text)
-                .font(Typo.sans(20, .semibold))
+                .font(Theme.font(.title, .semibold))
                 .kerning(-0.3)
                 .foregroundStyle(theme.text)
                 .padding(.top, 12).padding(.bottom, 5).padding(.horizontal, 9)
@@ -28,7 +28,7 @@ struct BlockView: View {
 
         case .h2(let text):
             Text(text)
-                .font(Typo.sans(15.5, .semibold))
+                .font(Theme.font(.heading, .semibold))
                 .foregroundStyle(theme.text)
                 .padding(.top, 10).padding(.bottom, 4).padding(.horizontal, 9)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -58,18 +58,18 @@ struct BlockView: View {
         case .image(let alt, _):
             VStack(spacing: 5) {
                 Text(alt.isEmpty ? "Image" : alt)
-                    .font(Typo.sans(12.5))
+                    .font(Theme.font(.body))
                     .foregroundStyle(theme.muted)
                 Text("Drop an image or paste a screenshot")
-                    .font(Typo.sans(11))
+                    .font(Theme.font(.caption))
                     .foregroundStyle(theme.muted.opacity(0.8))
             }
             .frame(maxWidth: .infinity)
             .padding(30)
             .background(theme.field)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
                     .strokeBorder(theme.line, lineWidth: 1.5)
             )
             .padding(.vertical, 10)
@@ -95,7 +95,7 @@ struct BlockView: View {
                 .frame(width: markerWidth, alignment: .trailing)
             Text(text).foregroundStyle(theme.text)
         }
-        .font(Typo.sans(14))
+        .font(Theme.font(.document))
         .lineSpacing(9.5)
         .padding(.vertical, 4).padding(.horizontal, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -112,7 +112,7 @@ struct BlockView: View {
             // links become their own views and the rest flows as text.
             WrappingSpans(spans: spans, theme: theme, onOpenLink: onOpenLink)
         }
-        .font(Typo.sans(14))
+        .font(Theme.font(.document))
         .lineSpacing(9.5)
         .padding(.vertical, 5).padding(.horizontal, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -126,12 +126,12 @@ struct BlockView: View {
         HStack(alignment: .top, spacing: 11) {
             Button(action: onToggleCheck) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous)
                         .fill(checked ? theme.ok : .clear)
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous)
                         .strokeBorder(checked ? theme.ok : theme.muted, lineWidth: 1.5)
                     if checked {
-                        Text("✓").font(.system(size: 10, weight: .bold)).foregroundStyle(theme.bg)
+                        Text("✓").font(Theme.symbol(.small, .bold)).foregroundStyle(theme.bg)
                     }
                 }
                 .frame(width: 16, height: 16)
@@ -142,7 +142,7 @@ struct BlockView: View {
             StrikeText(
                 text: text,
                 struck: checked,
-                font: Typo.sans(14),
+                font: Theme.font(.document),
                 color: checked ? theme.muted : theme.text,
                 strikeColor: theme.ok
             )
@@ -154,12 +154,12 @@ struct BlockView: View {
 
             Button(action: onSendToTasks) {
                 Text(alreadySent ? "IN TASKS" : "→ TASK")
-                    .font(Typo.sans(10))
+                    .font(Theme.font(.micro))
                     .kerning(0.6)
                     .foregroundStyle(theme.muted)
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
                             .strokeBorder(theme.line, lineWidth: 1)
                     )
             }
@@ -176,13 +176,13 @@ struct BlockView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(language.uppercased())
-                    .font(Typo.mono(10.5))
+                    .font(Theme.code(.micro))
                     .kerning(1.05)
                     .foregroundStyle(theme.muted)
                 Spacer()
                 Button("edit", action: onEdit)
                     .buttonStyle(.flat)
-                    .font(Typo.sans(10.5))
+                    .font(Theme.font(.micro))
                     .foregroundStyle(theme.muted)
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
@@ -195,7 +195,7 @@ struct BlockView: View {
                     HStack(spacing: 0) {
                         ForEach(Array(GoSyntax.tokenize(line).enumerated()), id: \.offset) { _, token in
                             Text(token.text)
-                                .font(Typo.mono(12.5))
+                                .font(Theme.code(.body))
                                 .foregroundStyle(color(for: token.role))
                                 .fixedSize()
                         }
@@ -210,9 +210,9 @@ struct BlockView: View {
             .onTapGesture(perform: onEdit)
         }
         .background(theme.codeBg)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
                 .strokeBorder(theme.line, lineWidth: 1)
         )
         .padding(.vertical, 9)
@@ -237,7 +237,7 @@ struct BlockView: View {
                 HStack(spacing: 0) {
                     ForEach(Array(cells.enumerated()), id: \.offset) { _, cell in
                         Text(cell)
-                            .font(Typo.sans(12.5, rowIndex == 0 ? .semibold : .regular))
+                            .font(Theme.font(.body, rowIndex == 0 ? .semibold : .regular))
                             .foregroundStyle(rowIndex == 0 ? theme.text : theme.muted)
                             .padding(.horizontal, 12).padding(.vertical, 9)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -251,9 +251,9 @@ struct BlockView: View {
                 }
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
                 .strokeBorder(theme.line, lineWidth: 1)
         )
         .padding(.vertical, 10)
@@ -290,7 +290,7 @@ private struct WrappingSpans: View {
                             .foregroundStyle(theme.accentDeep)
                             .padding(.horizontal, 5).padding(.vertical, 1)
                             .background(theme.accentSoft)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
                             .onTapGesture { onOpenLink(target) }
                     }
                 }

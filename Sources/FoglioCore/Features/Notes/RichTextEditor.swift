@@ -24,7 +24,7 @@ struct RichTextEditor: View {
                                      attachmentBaseURL: baseURL, accessibilityName: accessibilityName,
                                      linkColor: NSColor(theme.accentDeep), codeBackground: NSColor(theme.codeBg))
                 if markdown.isEmpty {
-                    Text(placeholder).font(Typo.sans(14)).foregroundStyle(theme.muted)
+                    Text(placeholder).font(Theme.font(.document)).foregroundStyle(theme.muted)
                         .padding(.horizontal, 28).padding(.top, 20).allowsHitTesting(false)
                 }
             }
@@ -45,8 +45,8 @@ struct RichTextEditor: View {
                     && ![.codeBlock, .literal].contains(controller.selectedStyle) {
                     GeometryReader { geometry in
                         InlineFormatBar(controller: controller, theme: theme)
-                            .padding(5).background(theme.raised).clipShape(RoundedRectangle(cornerRadius: 8))
-                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(theme.line, lineWidth: 1))
+                            .padding(5).background(theme.raised).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
+                            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(theme.line, lineWidth: 1))
                             .shadow(theme.shadowFloat)
                             .fixedSize()
                             .offset(x: max(8, min(controller.selectionPoint.x - 105, geometry.size.width - 218)),
@@ -72,7 +72,7 @@ struct RichEditorToolbar: View {
     @State private var copied = false
 
     var body: some View {
-        FlowLayout(spacing: 5, lineSpacing: 5) {
+        FlowLayout(spacing: 2, lineSpacing: 4) {
             if controller.selectedStyle == .codeBlock {
                 codeTools
             } else {
@@ -88,11 +88,11 @@ struct RichEditorToolbar: View {
         .overlay(alignment: .bottom) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
         .popover(isPresented: $controller.linkRequested, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Insert link").font(Typo.sans(14, .semibold))
+                Text("Insert link").font(Theme.font(.heading, .semibold))
                 TextField("Link text", text: $linkLabel).textFieldStyle(.plain)
-                    .padding(8).background(theme.field).clipShape(RoundedRectangle(cornerRadius: 6))
+                    .padding(8).background(theme.field).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
                 TextField("https://…", text: $linkURL).textFieldStyle(.plain).focused($linkFocused)
-                    .padding(8).background(theme.field).clipShape(RoundedRectangle(cornerRadius: 6))
+                    .padding(8).background(theme.field).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
                     .onSubmit(applyLink)
                 HStack {
                     Button("Remove link") { controller.textView?.removeLink(); controller.linkRequested = false }
@@ -101,10 +101,10 @@ struct RichEditorToolbar: View {
                     Button("Insert", action: applyLink).buttonStyle(.flat)
                         .foregroundStyle(theme.onAccent).padding(.horizontal, 12).padding(.vertical, 7)
                         .background(InlineMarkdown.safeURL(linkURL) != nil ? theme.accent : theme.muted)
-                        .clipShape(RoundedRectangle(cornerRadius: 6)).disabled(InlineMarkdown.safeURL(linkURL) == nil)
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control)).disabled(InlineMarkdown.safeURL(linkURL) == nil)
                 }
             }
-            .font(Typo.sans(12)).foregroundStyle(theme.text).padding(16).frame(width: 320)
+            .font(Theme.font(.label)).foregroundStyle(theme.text).padding(16).frame(width: 320)
             .background(theme.surface).preferredColorScheme(theme.isDark ? .dark : .light)
             .onAppear { linkLabel = controller.selectedText; linkURL = ""; linkFocused = true }
         }
@@ -170,8 +170,8 @@ struct RichEditorToolbar: View {
             copied = NSPasteboard.general.setString(text, forType: .string)
         } label: {
             Label(copied ? "Copied" : "Copy code", systemImage: copied ? "checkmark" : "doc.on.doc")
-                .frame(width: 90, height: 26).hoverHighlight(theme, cornerRadius: 5)
-        }.buttonStyle(.flat).font(Typo.sans(12)).foregroundStyle(theme.text)
+                .frame(width: 90, height: Theme.Size.control).hoverHighlight(theme, cornerRadius: Theme.Radius.small)
+        }.buttonStyle(.flat).font(Theme.font(.label)).foregroundStyle(theme.text)
             .task(id: copied) {
                 guard copied else { return }
                 try? await Task.sleep(for: .milliseconds(1400))
@@ -179,8 +179,8 @@ struct RichEditorToolbar: View {
             }.onDisappear { copied = false }
         Button { controller.textView?.leaveCodeBlock() } label: {
             Label("Exit code", systemImage: "arrow.turn.down.right")
-                .padding(.horizontal, 7).frame(height: 26).hoverHighlight(theme, cornerRadius: 5)
-        }.buttonStyle(.flat).font(Typo.sans(12)).foregroundStyle(theme.text)
+                .padding(.horizontal, 7).frame(height: Theme.Size.control).hoverHighlight(theme, cornerRadius: Theme.Radius.small)
+        }.buttonStyle(.flat).font(Theme.font(.label)).foregroundStyle(theme.text)
     }
     private var styleLabel: String {
         switch controller.selectedStyle {
@@ -199,9 +199,9 @@ struct RichEditorToolbar: View {
     }
     private func tool(_ symbol: String, help: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 12))
+            Image(systemName: symbol).font(Theme.symbol(.regular))
                 .foregroundStyle(enabled ? theme.text : theme.muted.opacity(0.5))
-                .frame(width: 26, height: 26).hoverHighlight(theme, cornerRadius: 5, active: enabled)
+                .iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small, active: enabled)
         }.buttonStyle(.flat).help(help).accessibilityLabel(help).disabled(!enabled)
     }
 }
@@ -214,16 +214,16 @@ struct InlineFormatBar: View {
             ForEach(InlineFormat.allCases, id: \.self) { format in
                 let active = controller.selectedFormats.contains(format)
                 Button { controller.toggle(format) } label: {
-                    Image(systemName: format.symbol).font(.system(size: 12))
+                    Image(systemName: format.symbol).font(Theme.symbol(.regular))
                         .foregroundStyle(active ? theme.accentDeep : theme.text)
-                        .frame(width: 26, height: 26).background(active ? theme.accentSoft : .clear)
-                        .clipShape(RoundedRectangle(cornerRadius: 5)).hoverHighlight(theme, cornerRadius: 5, active: !active)
+                        .iconButtonFrame().background(active ? theme.accentSoft : .clear)
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small)).hoverHighlight(theme, cornerRadius: Theme.Radius.small, active: !active)
                 }.buttonStyle(.flat).help(format.label).accessibilityLabel(format.label)
                     .accessibilityAddTraits(active ? .isSelected : [])
             }
             Button { controller.linkRequested = true } label: {
-                Image(systemName: "link").font(.system(size: 12)).foregroundStyle(theme.text)
-                    .frame(width: 26, height: 26).hoverHighlight(theme, cornerRadius: 5)
+                Image(systemName: "link").font(Theme.symbol(.regular)).foregroundStyle(theme.text)
+                    .iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small)
             }.buttonStyle(.flat).help("Link (⌘K)").accessibilityLabel("Insert link")
         }
         .disabled([.codeBlock, .literal].contains(controller.selectedStyle))

@@ -52,7 +52,7 @@ struct OrganizationForm: View {
                 VStack(alignment: .leading, spacing: 6) {
                     field("Ticket key", "PLAT", $key, .key)
                     Text(validKey ? "Tasks will have IDs like \(normalizedKey)-1." : "Use 1–12 letters or digits, starting with a letter.")
-                        .font(Typo.sans(11.5)).foregroundStyle(!key.isEmpty && !validKey ? theme.clay : theme.muted)
+                        .font(Theme.font(.label)).foregroundStyle(!key.isEmpty && !validKey ? theme.clay : theme.muted)
                 }
             }
             if let message = session.message { WorkspaceNotice(message: message) }
@@ -65,7 +65,7 @@ struct OrganizationForm: View {
                     .buttonStyle(OrganizationButton(theme: theme, primary: true))
                     .modifier(SettingsFocus(theme: theme)).disabled(!valid)
                     .keyboardShortcut(.defaultAction)
-            }.font(Typo.sans(12.5, .medium))
+            }.font(Theme.font(.body, .medium))
         }.disabled(session.busy).onAppear {
             focused = mode == .join ? .code : (mode == .create ? .organization : .team)
         }
@@ -73,12 +73,12 @@ struct OrganizationForm: View {
 
     private func field(_ label: String, _ placeholder: String, _ text: Binding<String>, _ field: Field) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(Typo.sans(12, .medium)).foregroundStyle(theme.text)
+            Text(label).font(Theme.font(.label, .medium)).foregroundStyle(theme.text)
             TextField(placeholder, text: text).textFieldStyle(.plain)
-                .font(field == .key || field == .code ? Typo.mono(12.5) : Typo.sans(13)).foregroundStyle(theme.text)
+                .font(field == .key || field == .code ? Theme.code(.body) : Theme.font(.body)).foregroundStyle(theme.text)
                 .focused($focused, equals: field).accessibilityLabel(label)
-                .padding(10).background(theme.field, in: RoundedRectangle(cornerRadius: 7))
-                .overlay { RoundedRectangle(cornerRadius: 7).stroke(focused == field ? theme.accentDeep : theme.line) }
+                .padding(10).background(theme.field, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
+                .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).stroke(focused == field ? theme.accentDeep : theme.line) }
                 .onSubmit {
                     if field == .organization { focused = .team }
                     else if field == .team { focused = .key }
@@ -104,10 +104,10 @@ struct OrganizationButton: ButtonStyle {
     var primary = false
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(Typo.sans(12, .semibold))
+        configuration.label.font(Theme.font(.label, .semibold))
             .foregroundStyle(primary ? theme.onAccent : theme.accentDeep)
             .padding(.horizontal, 13).frame(height: 33)
-            .background(primary ? theme.accent : theme.accentSoft, in: RoundedRectangle(cornerRadius: 7))
+            .background(primary ? theme.accent : theme.accentSoft, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
             .contentShape(Rectangle()).opacity(enabled ? (configuration.isPressed ? 0.65 : 1) : 0.45)
     }
 }
@@ -117,7 +117,7 @@ struct WorkspaceNotice: View {
     @Environment(\.theme) private var theme
     var body: some View {
         Label(message, systemImage: "exclamationmark.circle")
-            .font(Typo.sans(12)).foregroundStyle(theme.text)
+            .font(Theme.font(.label)).foregroundStyle(theme.text)
             .fixedSize(horizontal: false, vertical: true)
     }
 }

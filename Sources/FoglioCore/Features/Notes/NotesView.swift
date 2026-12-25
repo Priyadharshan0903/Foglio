@@ -141,7 +141,7 @@ struct NotesView: View {
 
             HStack(spacing: 4) {
                 Text("Folders")
-                    .font(Typo.sans(11.5, .medium))
+                    .font(Theme.font(.label, .medium))
                     .foregroundStyle(theme.muted)
                 Spacer(minLength: 4)
                 Button {
@@ -151,7 +151,7 @@ struct NotesView: View {
                     IconView(icon: .capture, size: 12, lineWidth: 1.9)
                         .foregroundStyle(theme.muted)
                         .padding(3)
-                        .hoverHighlight(theme, cornerRadius: 5)
+                        .hoverHighlight(theme, cornerRadius: Theme.Radius.small)
                 }
                 .buttonStyle(.flat)
                 .help("New folder")
@@ -219,13 +219,13 @@ struct NotesView: View {
         } label: {
             HStack(spacing: 8) {
                 IconView(icon: .capture, size: 14, lineWidth: 2)
-                Text("New note").font(Typo.sans(12.5, .semibold))
+                Text("New note").font(Theme.font(.body, .semibold))
             }
             .foregroundStyle(theme.onAccent)
             .padding(.horizontal, 10).padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(theme.accent)
-            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
         }
         .buttonStyle(.flat)
         .padding(.bottom, 8)
@@ -240,7 +240,7 @@ struct NotesView: View {
             set: { folderEdit?.text = $0 }
         ))
         .textFieldStyle(.plain)
-        .font(Typo.sans(12.5))
+        .font(Theme.font(.body))
         .foregroundStyle(theme.text)
         .focused($folderFieldFocused)
         // Focus is taken here rather than where the edit starts: the field
@@ -258,9 +258,9 @@ struct NotesView: View {
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
         .background(theme.field)
-        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
                 .strokeBorder(theme.line, lineWidth: 1)
         )
     }
@@ -299,15 +299,15 @@ struct NotesView: View {
         } label: {
             HStack(spacing: 9) {
                 IconView(icon: icon, size: 14)
-                Text(label).font(Typo.sans(12.5)).lineLimit(1)
+                Text(label).font(Theme.font(.body)).lineLimit(1)
                 Spacer(minLength: 4)
-                Text("\(count)").font(Typo.mono(11)).foregroundStyle(theme.muted)
+                Text("\(count)").font(Theme.code(.caption)).foregroundStyle(theme.muted)
             }
             .foregroundStyle(selected ? theme.text : theme.muted)
             .padding(.horizontal, 10).padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(selected ? theme.accentSoft : .clear)
-            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
         }
         .buttonStyle(.flat)
         .modifier(FolderDrop(folder: folder, theme: theme) { ids in
@@ -330,7 +330,7 @@ struct NotesView: View {
             return AnyView(
                 content
                     .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
                             .fill(targeted ? theme.accentSoft : .clear)
                     )
                     .dropDestination(for: String.self) { payload, _ in
@@ -350,7 +350,7 @@ struct NotesView: View {
             HStack(spacing: 10) {
                 Button { showFolders.toggle() } label: {
                     Label("Folders", systemImage: "sidebar.left")
-                        .font(Typo.sans(11.5)).foregroundStyle(showFolders ? theme.accentDeep : theme.muted)
+                        .font(Theme.font(.label)).foregroundStyle(showFolders ? theme.accentDeep : theme.muted)
                 }
                 .buttonStyle(.flat).help("Show or hide folders")
                 Spacer(minLength: 0)
@@ -374,9 +374,9 @@ struct NotesView: View {
                 Button { state.showingDeletedNotes = true } label: {
                     HStack(spacing: 8) {
                         IconView(icon: .trash, size: 14)
-                        Text("Recently deleted").font(Typo.sans(12))
+                        Text("Recently deleted").font(Theme.font(.label))
                         Spacer()
-                        Text("\(store.activeTrash().count)").font(Typo.mono(11))
+                        Text("\(store.activeTrash().count)").font(Theme.code(.caption))
                     }
                     .foregroundStyle(theme.muted)
                     .padding(10)
@@ -396,7 +396,7 @@ struct NotesView: View {
     private var listHeader: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(query.isEmpty ? (state.folderFilter?.label ?? "All notes") : "Search results")
-                .font(Typo.sans(12, .medium))
+                .font(Theme.font(.label, .medium))
                 .foregroundStyle(theme.muted)
                 .lineLimit(1)
             Spacer(minLength: 4)
@@ -408,16 +408,16 @@ struct NotesView: View {
                 }
             } label: {
                 Text(state.selectingNotes ? "Done" : "Select")
-                    .font(Typo.sans(11))
+                    .font(Theme.font(.caption))
                     .foregroundStyle(state.selectingNotes ? theme.accentDeep : theme.muted)
                     .padding(.horizontal, 6).padding(.vertical, 2)
-                    .hoverHighlight(theme, cornerRadius: 5)
+                    .hoverHighlight(theme, cornerRadius: Theme.Radius.small)
             }
             .buttonStyle(.flat)
             .help(state.selectingNotes ? "Leave selection (⎋)" : "Select several notes to move or delete")
 
             Text("\(visibleNotes.count)")
-                .font(Typo.mono(11))
+                .font(Theme.code(.caption))
                 .foregroundStyle(theme.muted)
         }
         .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 10)
@@ -432,7 +432,7 @@ struct NotesView: View {
             // read from the ticks themselves — yields first, rather than the
             // Delete button losing its edge off the end of the pane.
             Text("\(chosen.count) selected")
-                .font(Typo.sans(11.5))
+                .font(Theme.font(.label))
                 .foregroundStyle(theme.muted)
                 .lineLimit(1)
 
@@ -444,7 +444,7 @@ struct NotesView: View {
                     : Set(visibleNotes.map(\.id))
             }
             .buttonStyle(.flat)
-            .font(Typo.sans(11.5))
+            .font(Theme.font(.label))
             .foregroundStyle(theme.muted)
             .layoutPriority(1)
 
@@ -453,7 +453,7 @@ struct NotesView: View {
                     Button(folder.label) { store.move(noteIds: chosen, to: folder) }
                 }
             } label: {
-                Text("Move").font(Typo.sans(11.5))
+                Text("Move").font(Theme.font(.label))
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -467,11 +467,11 @@ struct NotesView: View {
             } label: {
                 HStack(spacing: 5) {
                     IconView(icon: .trash, size: 12, lineWidth: 1.6)
-                    Text("Delete").font(Typo.sans(11.5))
+                    Text("Delete").font(Theme.font(.label))
                 }
                 .foregroundStyle(chosen.isEmpty ? theme.muted : theme.clay)
                 .padding(.horizontal, 7).padding(.vertical, 3)
-                .hoverHighlight(theme, cornerRadius: 6, active: !chosen.isEmpty)
+                .hoverHighlight(theme, cornerRadius: Theme.Radius.control, active: !chosen.isEmpty)
             }
             .buttonStyle(.flat)
             .layoutPriority(1)
@@ -501,7 +501,7 @@ struct NotesView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 7) {
                         Text(title(of: note))
-                            .font(Typo.sans(13, .medium))
+                            .font(Theme.font(.body, .medium))
                             .foregroundStyle(theme.text)
                             .lineLimit(1)
                         if note.pin != nil {
@@ -510,11 +510,11 @@ struct NotesView: View {
                         }
                         Spacer(minLength: 4)
                         Text(Relative.label(for: note.updatedAt))
-                            .font(Typo.mono(10.5))
+                            .font(Theme.code(.micro))
                             .foregroundStyle(theme.muted)
                     }
                     Text(note.snippet)
-                        .font(Typo.sans(11.5))
+                        .font(Theme.font(.label))
                         .foregroundStyle(theme.muted)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
@@ -540,12 +540,12 @@ struct NotesView: View {
 
     private func checkbox(ticked: Bool) -> some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous)
                 .fill(ticked ? theme.accentDeep : .clear)
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
+            RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous)
                 .strokeBorder(ticked ? theme.accentDeep : theme.muted, lineWidth: 1.5)
             if ticked {
-                Text("✓").font(.system(size: 10, weight: .bold)).foregroundStyle(theme.surface)
+                Text("✓").font(Theme.symbol(.small, .bold)).foregroundStyle(theme.surface)
             }
         }
         .frame(width: 16, height: 16)
@@ -603,11 +603,11 @@ struct NotesView: View {
         } else {
             VStack(spacing: 12) {
                 Image(systemName: query.isEmpty ? "note.text" : "magnifyingglass")
-                    .font(.system(size: 30)).foregroundStyle(theme.muted)
+                    .font(Theme.symbol(.hero)).foregroundStyle(theme.muted)
                 Text(query.isEmpty ? "A place for your thoughts" : "No notes found")
-                    .font(Typo.sans(18, .medium)).foregroundStyle(theme.text)
+                    .font(Theme.font(.heading, .medium)).foregroundStyle(theme.text)
                 Text(query.isEmpty ? "Create a note and start writing." : "Try another search or choose All notes.")
-                    .font(Typo.sans(12.5)).foregroundStyle(theme.muted)
+                    .font(Theme.font(.body)).foregroundStyle(theme.muted)
                 if query.isEmpty {
                     newNoteButton.frame(width: 150)
                 } else {

@@ -3,12 +3,11 @@ import SwiftUI
 /// Status, priority, due date and assignee, drawn the same way on every page.
 struct StatusMark: View {
     let status: TaskBoardStatus
-    var size: CGFloat = 13
     @Environment(\.theme) private var theme
     var body: some View {
-        Image(systemName: status.symbol).font(.system(size: size))
+        Image(systemName: status.symbol).font(Theme.symbol())
             .contentTransition(.symbolEffect(.replace)).motion(value: status.id)
-            .foregroundStyle(color).frame(width: size + 3, height: size + 3)
+            .foregroundStyle(color).frame(width: 16, height: 16)
             .accessibilityLabel(status.label)
     }
     private var color: Color {
@@ -27,7 +26,7 @@ struct PriorityMark: View {
         Group {
             switch priority {
             case .urgent:
-                Image(systemName: "exclamationmark.square.fill").font(.system(size: 12))
+                Image(systemName: "exclamationmark.square.fill").font(Theme.symbol(.regular))
                     .foregroundStyle(Mark.coral.color(theme))
             case .none:
                 Color.clear
@@ -55,7 +54,7 @@ struct DueLabel: View {
             let day = Calendar.current.startOfDay(for: date)
             let pressing = !task.done && day <= today
             Text(day == today ? "Today" : date.formatted(.dateTime.day().month(.abbreviated)))
-                .font(Typo.sans(11.5, pressing ? .medium : .regular)).monospacedDigit().lineLimit(1)
+                .font(Theme.font(.label, pressing ? .medium : .regular)).monospacedDigit().lineLimit(1)
                 .foregroundStyle(pressing ? Mark.coral.color(theme) : theme.muted)
                 .help(!task.done && day < today ? "Overdue" : "Due date")
                 .accessibilityLabel(!task.done && day < today ? "Overdue, \(date.formatted(date: .long, time: .omitted))"
@@ -69,7 +68,7 @@ struct AssigneeMark: View {
     @Environment(\.theme) private var theme
     var body: some View {
         Text(name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased())
-            .font(Typo.sans(9, .semibold)).foregroundStyle(theme.text)
+            .font(Theme.font(.micro, .semibold)).foregroundStyle(theme.text)
             .frame(width: 20, height: 20).background(theme.selected, in: Circle())
             .help(name).accessibilityLabel("Assigned to \(name)")
     }

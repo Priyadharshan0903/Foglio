@@ -12,10 +12,10 @@ struct ActionButtonStyle: ButtonStyle {
     @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
-        configuration.label.font(Typo.sans(12, primary ? .semibold : .medium)).lineLimit(1)
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+        configuration.label.font(Theme.font(.label, primary ? .semibold : .medium)).lineLimit(1)
             .foregroundStyle(primary ? theme.onAccent : theme.text)
-            .padding(.horizontal, 11).frame(height: 28)
+            .padding(.horizontal, 11).frame(height: Theme.Size.control)
             .background {
                 shape.fill(primary ? theme.accent : theme.raised)
                 shape.fill(primary ? Color.black.opacity(hovering ? 0.08 : 0) : hovering ? theme.hover : .clear)

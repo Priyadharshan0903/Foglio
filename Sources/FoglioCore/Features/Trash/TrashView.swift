@@ -30,7 +30,7 @@ struct TrashView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Button { state.showingDeletedNotes = false } label: {
                     Label("Back to Notes", systemImage: "chevron.left")
-                        .font(Typo.sans(12, .medium))
+                        .font(Theme.font(.label, .medium))
                         .foregroundStyle(theme.accentDeep)
                         .padding(6)
                         .hoverHighlight(theme)
@@ -81,27 +81,27 @@ struct TrashView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             Text("Recently deleted")
-                .font(Typo.sans(19, .semibold))
+                .font(Theme.font(.title, .semibold))
                 .kerning(-0.3)
                 .foregroundStyle(theme.text)
             Text("Kept for \(Store.trashRetentionDays) days")
-                .font(Typo.sans(12))
+                .font(Theme.font(.label))
                 .foregroundStyle(theme.muted)
             Spacer()
             if query.isEmpty && !visible.isEmpty {
                 Button { confirmingEmpty = true } label: {
                     HStack(spacing: 5) {
                         IconView(icon: .trash, size: 12, lineWidth: 1.6)
-                        Text("Delete All…").font(Typo.sans(11.5))
+                        Text("Delete All…").font(Theme.font(.label))
                     }
                     .foregroundStyle(theme.clay)
                     .padding(.horizontal, 7).padding(.vertical, 3)
-                    .hoverHighlight(theme, cornerRadius: 6)
+                    .hoverHighlight(theme, cornerRadius: Theme.Radius.control)
                 }
                 .buttonStyle(.flat)
             }
             Text("\(visible.count)")
-                .font(Typo.mono(11.5))
+                .font(Theme.code(.label))
                 .foregroundStyle(theme.muted)
         }
     }
@@ -111,7 +111,7 @@ struct TrashView: View {
         // Says which of the two empties this is, since a search that matches
         // nothing looks exactly like a trash with nothing in it.
         Text(query.isEmpty ? "No recently deleted notes." : "No deleted notes match “\(query)”.")
-            .font(Typo.sans(13))
+            .font(Theme.font(.body))
             .foregroundStyle(theme.muted)
             .padding(.top, 40)
     }
@@ -131,30 +131,30 @@ struct TrashView: View {
         HStack(alignment: .top, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title(of: note))
-                    .font(Typo.sans(13.5, .medium))
+                    .font(Theme.font(.body, .medium))
                     .foregroundStyle(theme.text)
                     .lineLimit(1)
 
                 if !note.snippet.isEmpty {
                     Text(note.snippet)
-                        .font(Typo.sans(11.5))
+                        .font(Theme.font(.label))
                         .foregroundStyle(theme.muted)
                         .lineLimit(1)
                 }
 
                 HStack(spacing: 8) {
                     Text(note.folder.label)
-                        .font(Typo.sans(10.5, .medium))
+                        .font(Theme.font(.micro, .medium))
                         .kerning(0.4)
                         .foregroundStyle(theme.muted)
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous)
                                 .strokeBorder(theme.line, lineWidth: 1)
                         )
                     if let at = note.deletedAt {
                         Text("deleted \(dayLabel(at))")
-                            .font(Typo.mono(10.5))
+                            .font(Theme.code(.micro))
                             .foregroundStyle(theme.muted)
                     }
                     countdown(note)
@@ -167,21 +167,21 @@ struct TrashView: View {
             HStack(spacing: 6) {
                 Button { store.restoreNote(id: note.id) } label: {
                     Text("Put Back")
-                        .font(Typo.sans(11.5, .medium))
+                        .font(Theme.font(.label, .medium))
                         .foregroundStyle(theme.onAccent)
                         .padding(.horizontal, 9).padding(.vertical, 4)
                         .background(theme.accent)
-                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
                 }
                 .buttonStyle(.flat)
                 .help("Move it back to \(note.folder.label)")
 
                 Button { pendingDeletion = note } label: {
                     Text("Delete")
-                        .font(Typo.sans(11.5))
+                        .font(Theme.font(.label))
                         .foregroundStyle(theme.clay)
                         .padding(.horizontal, 8).padding(.vertical, 4)
-                        .hoverHighlight(theme, cornerRadius: 6)
+                        .hoverHighlight(theme, cornerRadius: Theme.Radius.control)
                 }
                 .buttonStyle(.flat)
                 .help("Remove it from disk now")
@@ -210,7 +210,7 @@ struct TrashView: View {
         }
         // The last two days are worth noticing; before that it's just a fact.
         return Text(text)
-            .font(Typo.mono(10.5))
+            .font(Theme.code(.micro))
             .foregroundStyle(days <= 1 ? theme.clay : theme.muted)
     }
 

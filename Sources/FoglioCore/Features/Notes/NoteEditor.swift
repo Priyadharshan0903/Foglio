@@ -64,23 +64,23 @@ struct NoteEditor: View {
                     }
                 } label: {
                     Label(note.folder.label, systemImage: "folder")
-                        .font(Typo.sans(11.5)).foregroundStyle(theme.muted)
+                        .font(Theme.font(.label)).foregroundStyle(theme.muted)
                 }
                 .menuStyle(.borderlessButton).fixedSize()
                 .help("Move to folder")
                 Spacer()
                 Text("Edited \(Relative.label(for: note.updatedAt))")
-                    .font(Typo.sans(11)).foregroundStyle(theme.muted)
+                    .font(Theme.font(.caption)).foregroundStyle(theme.muted)
                 moreMenu
             }
             TextField("Untitled note", text: titleBinding, axis: .vertical)
-                .textFieldStyle(.plain).font(Typo.sans(26, .semibold))
+                .textFieldStyle(.plain).font(Theme.font(.display, .semibold))
                 .foregroundStyle(theme.text).lineLimit(1...3)
                 .focused($titleFocused)
                 .onSubmit { controller.textView?.window?.makeFirstResponder(controller.textView) }
             if let pin = note.pin {
                 Label("Linked to \(pin)", systemImage: "link")
-                    .font(Typo.sans(11)).foregroundStyle(theme.muted)
+                    .font(Theme.font(.caption)).foregroundStyle(theme.muted)
             }
         }
         .padding(.horizontal, 28).padding(.top, 22).padding(.bottom, 18)
@@ -88,7 +88,7 @@ struct NoteEditor: View {
 
     private var toolbar: some View {
         HStack {
-            Text("Markdown editing").font(Typo.sans(12)).foregroundStyle(theme.muted)
+            Text("Markdown editing").font(Theme.font(.label)).foregroundStyle(theme.muted)
             Spacer()
             Button("Done") { state.sourceMode = false }
                 .buttonStyle(.flat).foregroundStyle(theme.accentDeep)
@@ -115,7 +115,7 @@ struct NoteEditor: View {
             Divider()
             Button("Delete Note…", role: .destructive, action: onDelete)
         } label: {
-            Image(systemName: "ellipsis.circle").font(.system(size: 16)).foregroundStyle(theme.muted)
+            Image(systemName: "ellipsis.circle").font(Theme.symbol(.large)).foregroundStyle(theme.muted)
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         .help("Note options")

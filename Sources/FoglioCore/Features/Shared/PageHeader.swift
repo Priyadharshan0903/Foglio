@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The bar at the top of every page: a title, then the page's own controls.
 struct PageHeader<Title: View, Controls: View>: View {
-    static var height: CGFloat { 44 }
+    static var height: CGFloat { Theme.Size.bar }
     @Environment(\.theme) private var theme
     @Environment(\.sidebarVisible) private var sidebarVisible
     @ViewBuilder let title: Title
@@ -14,7 +14,7 @@ struct PageHeader<Title: View, Controls: View>: View {
                 // Leaves room for the native window controls.
                 SidebarToggle().padding(.leading, 62).transition(.opacity)
             }
-            title.font(Typo.sans(13, .semibold)).foregroundStyle(theme.text).lineLimit(1).accessibilityAddTraits(.isHeader)
+            title.font(Theme.font(.body, .semibold)).foregroundStyle(theme.text).lineLimit(1).accessibilityAddTraits(.isHeader)
                 .allowsHitTesting(false)
             controls
         }
@@ -32,8 +32,8 @@ struct SidebarToggle: View {
     @Environment(\.sidebarVisible) private var visible
     var body: some View {
         Button { Motion.perform { visible.wrappedValue.toggle() } } label: {
-            Image(systemName: "sidebar.left").font(.system(size: 13)).foregroundStyle(theme.muted)
-                .frame(width: 28, height: 26).hoverHighlight(theme, cornerRadius: 6)
+            Image(systemName: "sidebar.left").font(Theme.symbol(.regular)).foregroundStyle(theme.muted)
+                .iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.control)
         }
         .buttonStyle(.flat).help(visible.wrappedValue ? "Hide sidebar (⌃⌘S)" : "Show sidebar (⌃⌘S)")
         .accessibilityLabel(visible.wrappedValue ? "Hide sidebar" : "Show sidebar")
@@ -60,18 +60,18 @@ struct PageFilterField: View {
 
     var body: some View {
         HStack(spacing: 7) {
-            Image(systemName: "line.3.horizontal.decrease").font(.system(size: 11)).foregroundStyle(theme.muted).accessibilityHidden(true)
+            Image(systemName: "line.3.horizontal.decrease").font(Theme.symbol(.regular)).foregroundStyle(theme.muted).accessibilityHidden(true)
             TextField(placeholder, text: $state.search, prompt: Text(placeholder).foregroundStyle(theme.muted)).textFieldStyle(.plain)
-                .font(Typo.sans(12)).foregroundStyle(theme.text).focused($focused).onSubmit { focused = false }
+                .font(Theme.font(.label)).foregroundStyle(theme.text).focused($focused).onSubmit { focused = false }
             // Without this a filter can be left applied with no obvious way back.
             if !state.search.isEmpty {
                 Button { state.search = ""; focused = false } label: {
-                    Image(systemName: "xmark").font(.system(size: 9, weight: .medium)).foregroundStyle(theme.muted).frame(width: 16, height: 16)
+                    Image(systemName: "xmark").font(Theme.symbol(.small, .medium)).foregroundStyle(theme.muted).frame(width: 16, height: 16)
                 }.buttonStyle(.flat).help("Clear filter (Esc)").accessibilityLabel("Clear filter")
             }
         }
-        .padding(.horizontal, 9).frame(minWidth: minWidth, idealWidth: width, maxWidth: width).frame(height: 28)
-        .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(focused ? theme.accentDeep : theme.line) }
+        .padding(.horizontal, 9).frame(minWidth: minWidth, idealWidth: width, maxWidth: width).frame(height: Theme.Size.control)
+        .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(focused ? theme.accentDeep : theme.line) }
         // The whole field takes the click, not only the text line inside it.
         .contentShape(Rectangle()).onTapGesture { focused = true }
         .onChange(of: state.searchFocusRequests) { _, _ in focused = true }
@@ -93,14 +93,14 @@ struct PageTabs<Value: Hashable>: View {
                 let active = tab.value == selection
                 Button { selection = tab.value } label: {
                     HStack(spacing: 6) {
-                        if let symbol = tab.symbol { Image(systemName: symbol).font(.system(size: 11)) }
-                        Text(tab.label).font(Typo.sans(12, .medium)).fixedSize()
-                        if let count = tab.count { Text("\(count)").font(Typo.sans(11)).monospacedDigit().foregroundStyle(theme.muted) }
+                        if let symbol = tab.symbol { Image(systemName: symbol).font(Theme.symbol(.regular)) }
+                        Text(tab.label).font(Theme.font(.label, .medium)).fixedSize()
+                        if let count = tab.count { Text("\(count)").font(Theme.font(.caption)).monospacedDigit().foregroundStyle(theme.muted) }
                     }
-                    .foregroundStyle(active ? theme.text : theme.muted).padding(.horizontal, 9).frame(height: 26)
+                    .foregroundStyle(active ? theme.text : theme.muted).padding(.horizontal, 9).frame(height: Theme.Size.control)
                     .background { if active { Color.clear.selectionHighlight(theme, in: namespace) } }
-                    .hoverHighlight(theme, cornerRadius: 6, active: !active)
-                    .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(focused == tab.value ? theme.accentDeep : .clear, lineWidth: 1.5) }
+                    .hoverHighlight(theme, cornerRadius: Theme.Radius.control, active: !active)
+                    .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(focused == tab.value ? theme.accentDeep : .clear, lineWidth: 1.5) }
                 }
                 .buttonStyle(.flat).focused($focused, equals: tab.value).focusEffectDisabled()
                 .accessibilityLabel(tab.count.map { "\(tab.label), \($0)" } ?? tab.label)

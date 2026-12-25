@@ -132,12 +132,12 @@ private struct TaskCompletionPreview: View {
     private let title = "Prepare the welcome page and review the complete studio launch checklist before sharing the collection with everyone"
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("Open").font(Typo.sans(11)).foregroundStyle(theme.muted)
-            TaskTitle(task: TaskItem(label: title), theme: theme, font: Typo.sans(13, .medium), lineLimit: 3)
-            Text("Done · wrapped").font(Typo.sans(11)).foregroundStyle(theme.muted)
-            TaskTitle(task: TaskItem(label: title, done: true), theme: theme, font: Typo.sans(13, .medium), lineLimit: 3)
-            Text("Done · truncated").font(Typo.sans(11)).foregroundStyle(theme.muted)
-            TaskTitle(task: TaskItem(label: title, done: true), theme: theme, font: Typo.sans(13), lineLimit: 2)
+            Text("Open").font(Theme.font(.caption)).foregroundStyle(theme.muted)
+            TaskTitle(task: TaskItem(label: title), theme: theme, font: Theme.font(.body, .medium), lineLimit: 3)
+            Text("Done · wrapped").font(Theme.font(.caption)).foregroundStyle(theme.muted)
+            TaskTitle(task: TaskItem(label: title, done: true), theme: theme, font: Theme.font(.body, .medium), lineLimit: 3)
+            Text("Done · truncated").font(Theme.font(.caption)).foregroundStyle(theme.muted)
+            TaskTitle(task: TaskItem(label: title, done: true), theme: theme, font: Theme.font(.body), lineLimit: 2)
         }.padding(20).frame(width: 280, height: 340, alignment: .topLeading).background(theme.surface)
     }
 }
@@ -148,9 +148,9 @@ private struct TaskDragFeedbackPreview: View {
     let theme: Theme
     var body: some View {
         VStack(spacing: 12) {
-            Text("Same-lane drag feedback").font(Typo.sans(12)).foregroundStyle(theme.muted)
+            Text("Same-lane drag feedback").font(Theme.font(.label)).foregroundStyle(theme.muted)
             VStack(alignment: .leading, spacing: 8) {
-                Label("To do", systemImage: "circle").font(Typo.sans(13, .semibold)).foregroundStyle(theme.text)
+                Label("To do", systemImage: "circle").font(Theme.font(.body, .semibold)).foregroundStyle(theme.text)
                     .frame(height: 32)
                 sampleCard("FOG-12", "Prepare the welcome page")
                 TaskDropPlaceholder(height: 120, theme: theme)
@@ -163,9 +163,9 @@ private struct TaskDragFeedbackPreview: View {
     }
     private func sampleCard(_ ticket: String, _ title: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(ticket).font(Typo.mono(10.5)).foregroundStyle(theme.muted)
-            Text(title).font(Typo.sans(13, .medium)).foregroundStyle(theme.text)
-            Label("Studio launch", systemImage: "square.stack").font(Typo.sans(11)).foregroundStyle(theme.muted)
+            Text(ticket).font(Theme.code(.micro)).foregroundStyle(theme.muted)
+            Text(title).font(Theme.font(.body, .medium)).foregroundStyle(theme.text)
+            Label("Studio launch", systemImage: "square.stack").font(Theme.font(.caption)).foregroundStyle(theme.muted)
         }.padding(12).frame(maxWidth: .infinity, minHeight: 120, maxHeight: 120, alignment: .topLeading)
             .background(theme.surface).clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(theme.line, lineWidth: 1))

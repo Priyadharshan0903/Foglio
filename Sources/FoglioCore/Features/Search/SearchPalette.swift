@@ -18,7 +18,7 @@ struct SearchPalette: View {
                 Color.black.opacity(theme.isDark ? 0.3 : Glass.available ? 0.06 : 0.18).contentShape(Rectangle())
                     .onTapGesture { state.searching = false }.accessibilityHidden(true)
                 SearchPanel(query: $query, theme: theme, results: results, choose: choose, close: { state.searching = false })
-                    .frame(width: 580).glassPanel(theme, cornerRadius: 14)
+                    .frame(width: 580).glassPanel(theme, cornerRadius: Theme.Radius.panel)
                     // Centred at its full height, so the field stays put as results change.
                     .padding(.top, max(44, (geometry.size.height - 480) / 2))
             }
@@ -60,14 +60,14 @@ private struct SearchPanel: View {
                     .onSubmit(chooseCurrent)
                     .onChange(of: query) { _, _ in cursor = 0 }
             }
-            .font(Typo.sans(14.5)).foregroundStyle(theme.text).padding(.horizontal, 16).frame(height: 48)
+            .font(Theme.font(.heading)).foregroundStyle(theme.text).padding(.horizontal, 16).frame(height: Theme.Size.bar)
             Divider().overlay(theme.line)
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(results.enumerated()), id: \.element.id) { index, result in
                             if index == 0 || results[index - 1].group != result.group {
-                                Text(result.group).font(Typo.sans(11, .medium)).foregroundStyle(theme.muted)
+                                Text(result.group).font(Theme.font(.caption, .medium)).foregroundStyle(theme.muted)
                                     .padding(.horizontal, 10).padding(.top, index == 0 ? 4 : 12).padding(.bottom, 4)
                                     .accessibilityAddTraits(.isHeader)
                             }
@@ -100,16 +100,16 @@ private struct SearchPanel: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 switch result.mark {
-                case .symbol(let name): Image(systemName: name).font(.system(size: 12)).foregroundStyle(theme.muted).frame(width: 16)
+                case .symbol(let name): Image(systemName: name).font(Theme.symbol(.regular)).foregroundStyle(theme.muted).frame(width: 16)
                 case .status(let status): StatusMark(status: status)
                 }
-                Text(result.title).font(Typo.sans(13)).foregroundStyle(theme.text).lineLimit(1)
+                Text(result.title).font(Theme.font(.body)).foregroundStyle(theme.text).lineLimit(1)
                 Spacer(minLength: 12)
                 Text(result.shortcut.isEmpty ? result.detail : result.shortcut)
-                    .font(Typo.sans(11.5)).monospacedDigit().foregroundStyle(theme.muted).lineLimit(1)
+                    .font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted).lineLimit(1)
             }
-            .padding(.horizontal, 10).frame(height: 32)
-            .background(active ? theme.selected : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .padding(.horizontal, 10).frame(height: Theme.Size.row)
+            .background(active ? theme.selected : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
         }.buttonStyle(.flat).accessibilityAddTraits(active ? .isSelected : [])
     }
 }

@@ -29,9 +29,9 @@ struct SettingsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(pane.title).font(Typo.sans(25, .semibold)).foregroundStyle(theme.text)
+                        Text(pane.title).font(Theme.font(.display, .semibold)).foregroundStyle(theme.text)
                             .accessibilityAddTraits(.isHeader)
-                        Text(pane.subtitle).font(Typo.sans(12.5)).foregroundStyle(theme.muted)
+                        Text(pane.subtitle).font(Theme.font(.body)).foregroundStyle(theme.muted)
                     }
                     page
                 }.frame(maxWidth: 780, alignment: .leading)
@@ -55,27 +55,27 @@ struct SettingsView: View {
 
     private var navigation: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Settings").font(Typo.sans(17, .semibold)).foregroundStyle(theme.text)
+            Text("Settings").font(Theme.font(.heading, .semibold)).foregroundStyle(theme.text)
                 .padding(.horizontal, 12).padding(.top, 20).padding(.bottom, 20)
             ForEach(SettingsPane.allCases) { item in
                 let selected = pane == item
                 Button { pane = item } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: item.symbol).font(.system(size: 13)).frame(width: 18)
-                        Text(item.title).font(Typo.sans(12, selected ? .semibold : .regular))
+                        Image(systemName: item.symbol).font(Theme.symbol(.regular)).frame(width: 18)
+                        Text(item.title).font(Theme.font(.label, selected ? .semibold : .regular))
                         Spacer(minLength: 0)
                     }.foregroundStyle(selected ? theme.accentDeep : theme.muted)
-                        .padding(.horizontal, 12).frame(height: 38)
+                        .padding(.horizontal, 12).frame(height: Theme.Size.row)
                         .background(selected ? theme.accentSoft : .clear)
-                        .clipShape(RoundedRectangle(cornerRadius: 7))
-                        .hoverHighlight(theme, cornerRadius: 7, active: !selected)
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
+                        .hoverHighlight(theme, cornerRadius: Theme.Radius.control, active: !selected)
                 }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme))
                     .accessibilityAddTraits(selected ? .isSelected : [])
             }
             Spacer()
             HStack(spacing: 8) {
                 Image(systemName: "checkmark.circle").foregroundStyle(theme.accentDeep)
-                Text("Preferences save automatically").font(Typo.sans(10)).foregroundStyle(theme.muted)
+                Text("Preferences save automatically").font(Theme.font(.micro)).foregroundStyle(theme.muted)
             }.padding(12).padding(.bottom, 10)
         }.padding(.horizontal, 12).frame(width: 208).frame(maxHeight: .infinity)
             .background(theme.surface.opacity(0.5))
@@ -107,7 +107,7 @@ struct SettingsView: View {
                 HStack(spacing: 10) {
                     ForEach(AccentColor.allCases) { accentSwatch($0) }
                     Spacer(minLength: 12)
-                    Text(state.accent.label).font(Typo.sans(12)).foregroundStyle(theme.muted)
+                    Text(state.accent.label).font(Theme.font(.label)).foregroundStyle(theme.muted)
                 }.accessibilityElement(children: .contain).accessibilityLabel("Accent color")
             }
         }
@@ -120,7 +120,7 @@ struct SettingsView: View {
         return Button { state.accent = accent } label: {
             Circle().fill(palette.accent).frame(width: 24, height: 24)
                 .overlay {
-                    if selected { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(palette.onAccent) }
+                    if selected { Image(systemName: "checkmark").font(Theme.symbol(.small, .bold)).foregroundStyle(palette.onAccent) }
                 }
                 .padding(4).overlay { Circle().strokeBorder(selected ? palette.accentDeep : .clear, lineWidth: 1.5) }
                 .contentShape(Circle())
@@ -149,16 +149,16 @@ struct SettingsView: View {
                         }
                         RoundedRectangle(cornerRadius: 3).fill(palette.accent).frame(width: 30, height: 8)
                     }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                }.frame(height: 78).background(palette.surface).clipShape(RoundedRectangle(cornerRadius: 6))
+                }.frame(height: 78).background(palette.surface).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
                 HStack {
-                    Text(mode.label).font(Typo.sans(11, selected ? .semibold : .regular)).lineLimit(1)
+                    Text(mode.label).font(Theme.font(.caption, selected ? .semibold : .regular)).lineLimit(1)
                     Spacer(minLength: 2)
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(theme.accentDeep)
                         .opacity(selected ? 1 : 0)
                 }.foregroundStyle(theme.text)
             }.padding(9).background(selected ? theme.accentSoft.opacity(0.6) : theme.field)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .overlay { RoundedRectangle(cornerRadius: 8).stroke(selected ? theme.accentDeep : theme.line, lineWidth: selected ? 1.5 : 1) }
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
+                .overlay { RoundedRectangle(cornerRadius: Theme.Radius.card).stroke(selected ? theme.accentDeep : theme.line, lineWidth: selected ? 1.5 : 1) }
         }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme))
             .accessibilityLabel(mode.label).accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -189,10 +189,10 @@ struct SettingsView: View {
             SettingsCard("Access", hint: agentScope, theme: theme) {
                 HStack(spacing: 8) {
                     Circle().fill(state.agentConnectorEnabled ? theme.accent : theme.muted).frame(width: 7, height: 7)
-                    Text(state.agentConnectorStatus).font(Typo.sans(11.5)).foregroundStyle(theme.muted)
+                    Text(state.agentConnectorStatus).font(Theme.font(.label)).foregroundStyle(theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }.padding(10).frame(maxWidth: .infinity, alignment: .leading).background(theme.field)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
                 SettingsRow("Allow connections", hint: "Let your agents read notes, tasks, and connected calendars.", theme: theme) {
                     Toggle("Allow agents to connect", isOn: $state.agentConnectorEnabled).labelsHidden().toggleStyle(SettingsSwitch(theme: theme))
                 }
@@ -210,7 +210,7 @@ struct SettingsView: View {
                 agentSetupRow("Claude Desktop", hint: "Add the configuration to your desktop MCP settings.", button: "Copy Claude Desktop config", value: AgentConnectorSetup.claudeConfiguration)
             }
             Label("Connections stay on this Mac. Calendar changes need a writable macOS calendar; calendar URLs and .ics files support reading.", systemImage: "lock")
-                .font(Typo.sans(11.5)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)
+                .font(Theme.font(.label)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -223,9 +223,9 @@ struct SettingsView: View {
                     Label("Copied", systemImage: "checkmark").opacity(copied ? 1 : 0)
                 }
             }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme))
-                .font(Typo.sans(11.5, .medium)).foregroundStyle(theme.accentDeep)
+                .font(Theme.font(.label, .medium)).foregroundStyle(theme.accentDeep)
                 .padding(.horizontal, 12).padding(.vertical, 8).background(theme.accentSoft)
-                .clipShape(RoundedRectangle(cornerRadius: 6)).accessibilityLabel(copied ? "Copied to clipboard" : button)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control)).accessibilityLabel(copied ? "Copied to clipboard" : button)
                 .help(copied ? "Copied to clipboard" : button)
         }
     }
@@ -240,7 +240,7 @@ struct SettingsView: View {
                     Spacer()
                 }
                 separator
-                Text(store.root.path).font(Typo.mono(10.5)).foregroundStyle(theme.muted)
+                Text(store.root.path).font(Theme.code(.micro)).foregroundStyle(theme.muted)
                     .textSelection(.enabled).lineLimit(3).help(store.root.path)
                 actionButton("Show in Finder", symbol: "folder") { NSWorkspace.shared.open(store.root) }
             }
@@ -253,17 +253,17 @@ struct SettingsView: View {
                     actionButton("Import…", symbol: "square.and.arrow.down", action: importBundle)
                 }
                 if let exportStatus {
-                    Text(exportStatus).font(Typo.sans(11.5)).foregroundStyle(theme.text)
+                    Text(exportStatus).font(Theme.font(.label)).foregroundStyle(theme.text)
                         .textSelection(.enabled).padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(theme.field).clipShape(RoundedRectangle(cornerRadius: 6))
+                        .background(theme.field).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
                 }
             }
         }
     }
     private func libraryCount(_ count: Int, label: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(count.formatted()).font(Typo.sans(22, .semibold)).foregroundStyle(theme.text)
-            Text(label).font(Typo.sans(11)).foregroundStyle(theme.muted)
+            Text(count.formatted()).font(Theme.font(.title, .semibold)).foregroundStyle(theme.text)
+            Text(label).font(Theme.font(.caption)).foregroundStyle(theme.muted)
         }
     }
 
@@ -275,11 +275,11 @@ struct SettingsView: View {
                         recordingShortcut.toggle()
                     } label: {
                         Text(recordingShortcut ? "Press shortcut…" : state.newNoteShortcut.display)
-                            .font(Typo.mono(11)).foregroundStyle(theme.accentDeep)
+                            .font(Theme.code(.caption)).foregroundStyle(theme.accentDeep)
                             .padding(.horizontal, 12).padding(.vertical, 9)
                             .background(recordingShortcut ? theme.accentSoft : theme.field)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                            .overlay { RoundedRectangle(cornerRadius: 6).stroke(recordingShortcut ? theme.accentDeep : theme.line, lineWidth: 1) }
+                            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
+                            .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).stroke(recordingShortcut ? theme.accentDeep : theme.line, lineWidth: 1) }
                     }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme))
                         .accessibilityLabel("Change new note shortcut")
                         .accessibilityValue(recordingShortcut ? "Recording. Press a key combination or Escape to cancel." : state.newNoteShortcut.display)
@@ -291,14 +291,14 @@ struct SettingsView: View {
                         .frame(width: 0, height: 0).accessibilityHidden(true)
                 }
                 if let error = state.newNoteShortcutError {
-                    Text(error).font(Typo.sans(11.5)).foregroundStyle(theme.clay)
+                    Text(error).font(Theme.font(.label)).foregroundStyle(theme.clay)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Button("Reset to ⇧⌘N") {
                     recordingShortcut = false
                     state.setNewNoteShortcut(.newNote)
                 }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme))
-                    .font(Typo.sans(11.5)).foregroundStyle(theme.accentDeep)
+                    .font(Theme.font(.label)).foregroundStyle(theme.accentDeep)
             }
             shortcutCard("From anywhere", rows: [
                 ("New note", state.newNoteShortcut.display),
@@ -324,11 +324,11 @@ struct SettingsView: View {
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                     HStack(spacing: 20) {
-                        Text(row.0).font(Typo.sans(12)).foregroundStyle(theme.text)
+                        Text(row.0).font(Theme.font(.label)).foregroundStyle(theme.text)
                         Spacer()
-                        Text(row.1).font(Typo.mono(11)).foregroundStyle(theme.accentDeep)
+                        Text(row.1).font(Theme.code(.caption)).foregroundStyle(theme.accentDeep)
                             .padding(.horizontal, 10).padding(.vertical, 6).background(theme.field)
-                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
                     }.padding(.vertical, 10)
                     if index < rows.count - 1 { separator }
                 }
@@ -338,10 +338,10 @@ struct SettingsView: View {
 
     private var separator: some View { Rectangle().fill(theme.lineSoft).frame(height: 1) }
     private func actionButton(_ title: String, symbol: String, primary: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Label(title, systemImage: symbol).font(Typo.sans(11.5, .medium))
+        Button(action: action) { Label(title, systemImage: symbol).font(Theme.font(.label, .medium))
                 .foregroundStyle(primary ? theme.onAccent : theme.text)
                 .padding(.horizontal, 12).padding(.vertical, 8).background(primary ? theme.accent : theme.field)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
         }.buttonStyle(.flat).modifier(SettingsFocus(theme: theme))
     }
     private func copyAgentSetup(_ title: String, _ value: String) {
