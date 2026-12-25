@@ -26,6 +26,9 @@ func calendarPeriodTests() {
         Check.equal([day.title, week.title, month.title], ["Friday, 25 December", "December 2026", "December 2026"], "titles name the dates")
         Check.equal(week.moved(by: 1).title, "Dec 2026 – Jan 2027", "a week across two years names both")
         Check.equal([week.label, week.moved(by: 1).label], ["21–27 Dec", "28 Dec–3 Jan"], "the date button shows the range")
+        let overnight = DayEvent(id: "late", title: "late", start: date(2026, 12, 24, 23), end: date(2026, 12, 25, 1), location: "", organizer: "", attendees: [], calendar: "Work")
+        Check.expect(day.overlaps(overnight) && week.overlaps(overnight), "an event continuing past midnight counts")
+        Check.expect(!day.moved(by: 1).overlaps(overnight) && !week.moved(by: 1).overlaps(overnight), "and not after it ends")
     }
     Check.suite("Calendar — a week with a clock change has seven days") {
         let zone = NSTimeZone.default
@@ -96,6 +99,8 @@ func calendarReloadTests() async {
     await calendar.refresh(range: month)
     for _ in 0..<400 where calendar.events.isEmpty || calendar.isLoading { try? await Task.sleep(for: .milliseconds(5)) }
     Check.equal(calendar.events.map(\.title), ["First"], "a feed is read")
+    let color = calendar.mark(for: calendar.events[0].calendar)
+    Check.equal(color, Mark.allCases[0], "the first calendar gets the first color")
     FeedStub.answers = [(0, nil)]
     await calendar.reload()
     Check.equal(calendar.range, month, "a reload stays on the same dates")
@@ -107,4 +112,5 @@ func calendarReloadTests() async {
     await slow.value
     Check.equal(calendar.events.map(\.title), ["New"], "a slow answer does not replace a newer one")
     Check.expect(calendar.range == CalendarSource.week(containing: Date()) && calendar.status == nil, "and does not bring back its dates")
+    Check.equal(CalendarSource(defaults: defaults, cacheRoot: root).mark(for: calendar.events[0].calendar), color, "a calendar keeps its color after a relaunch")
 }

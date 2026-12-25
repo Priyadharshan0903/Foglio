@@ -181,6 +181,10 @@ final class AppState {
         didSet { defaults.set(taskGrouping.rawValue, forKey: "taskGrouping") }
     }
 
+    var calendarScope: CalendarScope = .week {
+        didSet { defaults.set(calendarScope.rawValue, forKey: "calendarScope") }
+    }
+
     var taskPlacement: TaskPlacement = .dialog {
         didSet { defaults.set(taskPlacement.rawValue, forKey: "taskPlacement") }
     }
@@ -202,7 +206,7 @@ final class AppState {
     /// Bumped to ask the window to put the caret in the page's filter field (⌘F).
     var searchFocusRequests = 0
 
-    /// Selected event on the Calendar day timeline.
+    /// The event for Calendar to open.
     var selectedEventId: String?
 
     var themeMode: ThemeMode = .dark { didSet { saveTheme() } }
@@ -282,6 +286,7 @@ final class AppState {
         }
         taskLayout = TaskLayout(rawValue: defaults.string(forKey: "taskLayout") ?? "") ?? .board
         taskGrouping = TaskGrouping(rawValue: defaults.string(forKey: "taskGrouping") ?? "") ?? .none
+        calendarScope = CalendarScope(rawValue: defaults.string(forKey: "calendarScope") ?? "") ?? .week
         taskPlacement = TaskPlacement(rawValue: defaults.string(forKey: "taskPlacement") ?? "") ?? .dialog
         if defaults.object(forKey: "closeTaskOnOutsideClick") != nil {
             closeTaskOnOutsideClick = defaults.bool(forKey: "closeTaskOnOutsideClick")

@@ -226,7 +226,20 @@ final class CalendarSource {
     }
 
     private(set) var access: Access = .unknown
-    private(set) var events: [DayEvent] = []
+    private(set) var events: [DayEvent] = [] {
+        didSet {
+            let new = Set(events.map(\.calendar)).subtracting(calendarNames)
+            if !new.isEmpty { calendarNames += new.sorted() }
+        }
+    }
+    /// In the order they were first seen, which decides their colors.
+    private var calendarNames: [String] = [] { didSet { defaults.set(calendarNames, forKey: "calendarNames") } }
+
+    /// Each calendar keeps its color, and the first few never share one.
+    func mark(for name: String) -> Mark {
+        guard let index = calendarNames.firstIndex(of: name) else { return .named(name) }
+        return Mark.allCases[index % Mark.allCases.count]
+    }
     /// Why events could not be loaded, or what is still missing.
     private(set) var status: String?
     private(set) var isLoading = false
@@ -301,6 +314,7 @@ final class CalendarSource {
            let saved = CalendarBackend(rawValue: raw) {
             backend = saved
         }
+        calendarNames = defaults.stringArray(forKey: "calendarNames") ?? []
         subscriptionURL = defaults.string(forKey: "calendarURL") ?? ""
         importPath = defaults.string(forKey: "calendarImportPath")
     }

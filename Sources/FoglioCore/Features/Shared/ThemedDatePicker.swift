@@ -70,14 +70,16 @@ struct ThemedDateCalendar: View {
     let theme: Theme
     let dates: DatePickerCalendar
     let today: Date
+    /// Whether there can be no date at all.
+    let clearable: Bool
     let onClose: () -> Void
     @State private var month: Date
     @FocusState private var focusedDay: Date?
 
     init(selection: Binding<Date?>, theme: Theme, dates: DatePickerCalendar = DatePickerCalendar(),
-         today: Date = Clock.now(), onClose: @escaping () -> Void) {
+         today: Date = Clock.now(), clearable: Bool = true, onClose: @escaping () -> Void) {
         _selection = selection; self.theme = theme; self.dates = dates
-        self.today = dates.calendar.startOfDay(for: today); self.onClose = onClose
+        self.today = dates.calendar.startOfDay(for: today); self.clearable = clearable; self.onClose = onClose
         _month = State(initialValue: dates.monthStart(selection.wrappedValue ?? today))
     }
 
@@ -103,14 +105,16 @@ struct ThemedDateCalendar: View {
                 shortcut("Tomorrow", offset: 1)
                 shortcut("Next week", offset: 7)
             }
-            HStack {
-                Text(selection.map { dates.string($0, template: "yMMMd") } ?? "No due date")
-                    .font(Theme.font(.caption)).foregroundStyle(theme.muted)
-                Spacer()
-                Button("Clear date") { selection = nil; onClose() }
-                    .font(Theme.font(.caption, .medium)).foregroundStyle(theme.accentDeep)
-                    .buttonStyle(.flat).modifier(DatePickerFocus(theme: theme)).disabled(selection == nil)
-                    .opacity(selection == nil ? 0.45 : 1)
+            if clearable {
+                HStack {
+                    Text(selection.map { dates.string($0, template: "yMMMd") } ?? "No due date")
+                        .font(Theme.font(.caption)).foregroundStyle(theme.muted)
+                    Spacer()
+                    Button("Clear date") { selection = nil; onClose() }
+                        .font(Theme.font(.caption, .medium)).foregroundStyle(theme.accentDeep)
+                        .buttonStyle(.flat).modifier(DatePickerFocus(theme: theme)).disabled(selection == nil)
+                        .opacity(selection == nil ? 0.45 : 1)
+                }
             }
         }.padding(16).frame(width: Theme.scaled(292))
             .tint(theme.accentDeep).preferredColorScheme(theme.isDark ? .dark : .light)
