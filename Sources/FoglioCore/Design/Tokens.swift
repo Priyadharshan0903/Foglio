@@ -187,7 +187,7 @@ enum ThemeMode: String, CaseIterable, Identifiable {
             .make(isDark: false, desk: 0xECEEF2, bg: 0xF7F8FA, surface: 0xF7F8FA, raised: 0xFFFFFF, field: 0xF1F3F6, codeBg: 0xF1F3F6,
                   text: 0x101114, muted: 0x5E6169, accent: accent, ok: 0x3A7358, clay: 0xA2481F)
         case .paper:
-            .make(isDark: false, desk: 0xEFEADF, bg: 0xF6F2E9, surface: 0xF6F2E9, raised: 0xFCF9F2, field: 0xF1ECE1, codeBg: 0xEFE9DD,
+            .make(isDark: false, desk: 0xEFEADF, bg: 0xF6F2E9, surface: 0xF6F2E9, raised: 0xFFFDF8, field: 0xF1ECE1, codeBg: 0xEFE9DD,
                   text: 0x27231D, muted: 0x6B6254, accent: accent, ok: 0x376E54, clay: 0xA2481F)
         case .dark:
             .make(isDark: true, desk: 0x0E1014, bg: 0x13151A, surface: 0x1A1D24, raised: 0x222630, field: 0x13151A, codeBg: 0x0E1014,
