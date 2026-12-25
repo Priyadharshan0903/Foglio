@@ -5,6 +5,7 @@ import AppKit
 struct AgentSettings: View {
     @Bindable var state: AppState
     @State private var copied: String?
+    @State private var copies = 0
     @Environment(\.theme) private var theme
 
     private var scope: String {
@@ -15,9 +16,12 @@ struct AgentSettings: View {
         #endif
     }
 
-    /// Turned on but not connected means that it failed.
     private var statusColor: Color {
-        !state.agentConnectorEnabled ? theme.muted : state.agentConnectorStatus.hasPrefix("Connected") ? theme.done : theme.attention
+        switch state.agentConnectorStatus {
+        case .off: theme.muted
+        case .connected: theme.done
+        case .failed: theme.attention
+        }
     }
 
     var body: some View {
@@ -26,7 +30,7 @@ struct AgentSettings: View {
                 SettingsRow("Status") {
                     HStack(spacing: 7) {
                         Circle().fill(statusColor).frame(width: 7, height: 7)
-                        Text(state.agentConnectorStatus).font(Theme.font(.label)).foregroundStyle(theme.text)
+                        Text(state.agentConnectorStatus.label).font(Theme.font(.label)).foregroundStyle(theme.text)
                     }.accessibilityElement(children: .combine)
                 }
                 SettingsToggle("Allow connections", hint: "Agents can read notes, tasks and connected calendars.", isOn: $state.agentConnectorEnabled)
@@ -41,7 +45,7 @@ struct AgentSettings: View {
             Label("Connections stay on this Mac. Calendar changes need a writable macOS calendar; calendar URLs and .ics files support reading.", icon: .lock)
                 .font(Theme.font(.label)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)
         }
-        .task(id: copied) {
+        .task(id: copies) {
             guard copied != nil else { return }
             try? await Task.sleep(for: .seconds(1.6))
             if !Task.isCancelled { Motion.perform(Motion.fade) { copied = nil } }
@@ -65,6 +69,7 @@ struct AgentSettings: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(value, forType: .string)
         Motion.perform(Motion.fade) { copied = agent }
+        copies += 1
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
                              userInfo: [.announcement: "Copied to clipboard", .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }

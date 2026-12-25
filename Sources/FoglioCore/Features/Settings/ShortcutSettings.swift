@@ -1,6 +1,7 @@
 import SwiftUI
 
 /// Every shortcut in the app. The global one for a new note can be changed.
+/// Its recorder is mounted outside the rows, which rebuild their control when they reflow.
 struct ShortcutSettings: View {
     @Bindable var state: AppState
     @State private var recording = false
@@ -44,6 +45,12 @@ struct ShortcutSettings: View {
                 row("Undo and redo", "⌘Z", "⇧⌘Z")
             }
         }
+        .background {
+            if recording {
+                ShortcutEventRecorder(onShortcut: { if state.setNewNoteShortcut($0) { recording = false } }, onCancel: { recording = false })
+                    .frame(width: 0, height: 0).accessibilityHidden(true)
+            }
+        }
     }
 
     private var recorder: some View {
@@ -58,12 +65,6 @@ struct ShortcutSettings: View {
         .buttonStyle(.flat).modifier(SettingsFocus())
         .accessibilityLabel("Change new note shortcut")
         .accessibilityValue(recording ? "Recording. Press a key combination or Escape to cancel." : state.newNoteShortcut.display)
-        .background {
-            if recording {
-                ShortcutEventRecorder(onShortcut: { if state.setNewNoteShortcut($0) { recording = false } }, onCancel: { recording = false })
-                    .frame(width: 0, height: 0).accessibilityHidden(true)
-            }
-        }
     }
 
     private func row(_ title: String, _ shortcuts: String...) -> some View {

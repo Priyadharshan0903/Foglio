@@ -15,7 +15,7 @@ func renderSettingsPreviewsIfRequested() {
     defer { try? FileManager.default.removeItem(at: root); defaults.removePersistentDomain(forName: suite) }
     let store = Store(root: root); store.load()
     let state = AppState(defaults: defaults); state.section = .settings
-    state.agentConnectorStatus = "Connected · Reading only"
+    state.agentConnectorStatus = .connected(allowEdits: false)
     state.agentConnectorEnabled = true
     let calendar = CalendarSource(defaults: defaults, cacheRoot: root.appendingPathComponent("calendar"))
     func render<Content: View>(_ name: String, width: CGFloat = 1200, height: CGFloat = 860, content: Content) {

@@ -235,7 +235,7 @@ final class AppState {
     }
     var agentConnectorEnabled = false { didSet { defaults.set(agentConnectorEnabled, forKey: "agentConnectorEnabled") } }
     var agentConnectorAllowEdits = false { didSet { defaults.set(agentConnectorAllowEdits, forKey: "agentConnectorAllowEdits") } }
-    var agentConnectorStatus = "Off"
+    var agentConnectorStatus = AgentConnectorStatus.off
 
     private(set) var newNoteShortcut = HotKeyCenter.Shortcut.newNote
     var newNoteShortcutError: String?

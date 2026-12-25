@@ -1,6 +1,20 @@
 import Foundation
 import FoglioConnectorKit
 
+enum AgentConnectorStatus: Equatable {
+    case off
+    case connected(allowEdits: Bool)
+    case failed(String)
+
+    var label: String {
+        switch self {
+        case .off: "Off"
+        case .connected(let allowEdits): allowEdits ? "Connected · Reading and editing allowed" : "Connected · Reading only"
+        case .failed(let reason): "Could not connect: \(reason)"
+        }
+    }
+}
+
 @MainActor
 final class AgentConnectorController {
     private let state: AppState
@@ -14,7 +28,7 @@ final class AgentConnectorController {
         self.socketURL = socketURL ?? store.root.appendingPathComponent("agent.sock")
     }
     func applySettings() {
-        if !state.agentConnectorEnabled { stop(); state.agentConnectorStatus = "Off"; return }
+        if !state.agentConnectorEnabled { stop(); state.agentConnectorStatus = .off; return }
         if server == nil {
             let generation = self.generation
             let state = self.state
@@ -34,9 +48,9 @@ final class AgentConnectorController {
                 }
             }
             do { try listener.start(); server = listener }
-            catch { state.agentConnectorStatus = "Could not connect: \(error.localizedDescription)"; return }
+            catch { state.agentConnectorStatus = .failed(error.localizedDescription); return }
         }
-        state.agentConnectorStatus = state.agentConnectorAllowEdits ? "Connected · Reading and editing allowed" : "Connected · Reading only"
+        state.agentConnectorStatus = .connected(allowEdits: state.agentConnectorAllowEdits)
     }
     func stop() { generation = UUID(); server?.stop(); server = nil }
 }
