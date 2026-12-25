@@ -37,7 +37,7 @@ func renderPagePreviewsIfRequested() {
         let window = ActiveWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.contentView = host
-        host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.35)); host.layoutSubtreeIfNeeded()
+        host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.7)); host.layoutSubtreeIfNeeded()
         if environment["FOGLIO_PAGE_PREVIEW_LIVE"] != nil, let image = liveImage(of: window) {
             try! NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!
                 .write(to: output.appendingPathComponent(name + ".png"))
@@ -86,7 +86,9 @@ func renderPagePreviewsIfRequested() {
     page("editor", .tasks) {
         if let task = store.tasks.first(where: { !($0.blockedBy ?? []).isEmpty }) { state.openTask(task) }
     }
-    state.closeTask()
+    state.taskPlacement = .drawer
+    page("drawer", .tasks)
+    state.taskPlacement = .dialog; state.closeTask()
     page("new-task", .tasks) { state.createTask(in: store) }
     state.closeTask()
     render("style-settings", width: 1000, height: 1360, SettingsView(state: state, store: store).environment(\.theme, state.theme))

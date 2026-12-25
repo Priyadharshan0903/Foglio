@@ -53,7 +53,7 @@ func renderTaskPreviewsIfRequested() {
     updated.blockedBy = [store.tasks.first { $0.label.hasPrefix("Review") }!.id]; store.update(updated)
     for mode in [ThemeMode.dark, .light] {
         let theme = mode.theme
-        render("new-" + mode.rawValue, width: 640, height: 700,
+        render("new-" + mode.rawValue, width: 1040, height: 740,
                content: TaskDetailEditor(task: TaskItem(label: "", lane: list), isNew: true,
                                          store: store, theme: theme, onClose: {}, onDelete: {}))
         var example = updated
@@ -70,7 +70,7 @@ func renderTaskPreviewsIfRequested() {
 
         - [ ] Check the order of the first three items
         """
-        render("code-" + mode.rawValue, width: 700, height: 764,
+        render("code-" + mode.rawValue, width: 1040, height: 740,
                content: TaskDetailEditor(task: example, isNew: false, store: store, theme: theme, onClose: {}, onDelete: {}))
         render("dropdown-" + mode.rawValue, width: 600, height: 330, content:
             HStack(spacing: 20) {
@@ -90,7 +90,7 @@ func renderTaskPreviewsIfRequested() {
         state.taskLayout = .list
         render("list-" + mode.rawValue, width: 880, height: 720, content: TasksView(state: state, store: store))
         state.taskLayout = .board
-        render("editor-" + mode.rawValue, width: 700, height: 764, content: TaskDetailEditor(task: updated, isNew: false, store: store, theme: mode.theme, onClose: {}, onDelete: {}))
+        render("editor-" + mode.rawValue, width: 1040, height: 740, content: TaskDetailEditor(task: updated, isNew: false, store: store, theme: mode.theme, onClose: {}, onDelete: {}))
     }
     render("statuses", width: 600, height: 620, content: TaskStatusManager(store: store, theme: .dark))
     let previewToday = Calendar.current.date(from: DateComponents(year: 2026, month: 10, day: 11))!

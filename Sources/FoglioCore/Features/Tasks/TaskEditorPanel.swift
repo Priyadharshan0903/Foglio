@@ -1,7 +1,13 @@
 import SwiftUI
 
-/// The task editor inside the main window: a drawer beside the page for a task,
-/// and a dialog for a new one.
+/// Where an existing task opens. A new one always opens as a dialog.
+enum TaskPlacement: String, CaseIterable, Identifiable {
+    case dialog, drawer
+    var id: String { rawValue }
+    var label: String { switch self { case .dialog: "Centered dialog"; case .drawer: "Side drawer" } }
+}
+
+/// The task editor inside the main window.
 struct TaskEditorPanel: View {
     let presentation: TaskPresentation
     @Bindable var state: AppState
@@ -9,12 +15,16 @@ struct TaskEditorPanel: View {
     let onClosed: () -> Void
     private var presented: Bool { state.taskEdit?.id == presentation.id }
 
+    private var placement: PanelPlacement {
+        if presentation.isNew || state.taskPlacement == .dialog { return .center(CGSize(width: Theme.scaled(1040), height: Theme.scaled(780))) }
+        return .trailing(width: Theme.scaled(860))
+    }
+
     var body: some View {
-        OverlayPanel(placement: presentation.isNew ? .center(CGSize(width: Theme.scaled(640), height: Theme.scaled(700)))
-                                                   : .trailing(width: Theme.scaled(700)), presented: presented,
+        OverlayPanel(placement: placement, presented: presented,
                      onBackdrop: { if state.closeTaskOnOutsideClick { state.requestTaskClose() } }, onClosed: onClosed) {
             TaskDetailEditor(task: presentation.task, isNew: presentation.isNew, store: store, theme: state.theme,
-                             closeOnOutsideClick: $state.closeTaskOnOutsideClick, closeRequests: state.taskCloseRequests,
+                             placement: $state.taskPlacement, closeOnOutsideClick: $state.closeTaskOnOutsideClick, closeRequests: state.taskCloseRequests,
                              onDraftChange: { if presented { state.taskDraftChanged = $0 } },
                              onClose: state.closeTask, onOpen: state.showRelatedTask,
                              onDelete: { state.deleteTask(presentation.task, in: store); state.closeTask() })

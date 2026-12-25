@@ -92,7 +92,7 @@ func renderLandingAssetsIfRequested() {
                                                    meta: "## Start with the essentials\nA **clear idea**, a little _personality_, and room to breathe.\n\n- [x] Find the direction\n- [ ] Refine the details\n- [ ] Share the first version\n\n> Small things, done thoughtfully.\n\n| Detail | Next step |\n| --- | --- |\n| Writing | Keep it clear |\n| Design | Make room |", workflow: .inProgress,
                                                    priority: .high, project: "Studio launch", labels: ["Design"], estimate: 3)
     store.addTask(editorTask)
-    render("editor-dark", width: 700, height: 764,
+    render("editor-dark", width: 1040, height: 740,
            content: TaskDetailEditor(task: store.tasks.first { $0.id == editorTask.id }!,
                                      isNew: false, store: store, theme: .dark, onClose: {}, onDelete: {}))
     print("Landing-page screenshots saved to \(path)")

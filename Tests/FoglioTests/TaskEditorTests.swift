@@ -182,6 +182,13 @@ func taskEditorTests() {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let state = AppState(defaults: defaults)
+        Check.equal(state.taskPlacement, .dialog, "tasks open in a dialog by default")
+        state.taskPlacement = .drawer
+        Check.equal(AppState(defaults: defaults).taskPlacement, .drawer, "the side drawer survives a relaunch")
+        let window = CGSize(width: 900, height: 700)
+        Check.equal(PanelPlacement.center(CGSize(width: 1200, height: 900)).size(in: window, inset: 8), CGSize(width: 868, height: 612),
+                    "a dialog stays inside a small window")
+        Check.equal(PanelPlacement.trailing(width: 1200).size(in: window, inset: 8), CGSize(width: 884, height: 684), "so does the drawer")
         Check.expect(state.closeTaskOnOutsideClick, "outside-click dismissal is enabled by default")
         state.closeTaskOnOutsideClick = false
         Check.expect(!AppState(defaults: defaults).closeTaskOnOutsideClick, "opting out survives a relaunch")

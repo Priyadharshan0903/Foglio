@@ -161,7 +161,7 @@ Lift a task card to drag a full-size preview with a shadow. A theme-colored plac
 
 Ordering survives restarts and archive export/import; new tasks appear first. Board and list share **Manual order**. **Filter**, next to the views, narrows tasks by status, project, type, priority or list and sorts them; active filters appear under the tabs, where a click removes one. Choosing a date/priority sort is still available; dragging or using **Move up / Move down** switches back to Manual order. Filtered views move only the chosen task and preserve the other tasks' relative order.
 
-Each status has its own color on the board and in the list, where a group can be collapsed. A task opens in a drawer beside the page, with its properties above the description and subtasks; **New task** opens a form with the same properties.
+Each status has its own color on the board and in the list, where a group can be collapsed. A task opens in a dialog with its description and subtasks on the left and its properties on the right. **Settings → Tasks** (or **•••** in the dialog) opens it in a side drawer instead. **New task** opens the same dialog.
 
 The timeline shows each task from the day it was created to its due date, grouped by project. Open work that is long overdue stays at the left edge, and tasks without a due date are counted below the chart.
 
