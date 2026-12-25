@@ -96,7 +96,17 @@ func runSearchKeyboardTests() {
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: MainWindowView(state: state, store: store, calendar: CalendarSource(defaults: defaults, cacheRoot: root)))
         defer { window.close() }
-        func wait(_ seconds: Double = 0.4) { window.contentView?.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+        /// Runs the window for `seconds`, or until `ready` has held for a few turns, so a focus
+        /// that is taken away again straight after does not count.
+        func wait(_ seconds: Double = 0.4, until ready: (() -> Bool)? = nil) {
+            let deadline = Date().addingTimeInterval(seconds)
+            var held = 0
+            repeat {
+                window.contentView?.layoutSubtreeIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+                held = ready?() == true ? held + 1 : 0
+            } while held < 5 && Date() < deadline
+        }
         func press(_ characters: String, _ code: UInt16) {
             for type in [NSEvent.EventType.keyDown, .keyUp] {
                 window.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: code > 100 ? [.numericPad, .function] : [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -107,15 +117,23 @@ func runSearchKeyboardTests() {
         store.upsert(Note(title: "Poster notes", body: "Proof"))
         window.makeKeyAndOrderFront(nil); window.makeFirstResponder(nil); wait()
         func use(from place: String) {
-            state.searching = true; wait()
+            // The window shares one field editor, so only its delegate shows that search has it.
+            let previous = (window.firstResponder as? NSTextView)?.delegate
+            state.searching = true
+            wait(2) {
+                guard let editor = window.firstResponder as? NSTextView else { return false }
+                return editor.delegate !== previous
+            }
             for (letter, code) in zip("proof", [35, 15, 31, 31, 3] as [UInt16]) { press(String(letter), code) }
             Check.equal((window.firstResponder as? NSTextView)?.string, "proof", "typing fills the field, opened from " + place)
-            press("\u{F701}", 125); press("\r", 36); wait()
+            press("\u{F701}", 125); press("\r", 36)
+            wait(2) { !state.searching && state.taskEdit != nil }
             Check.expect(!state.searching && state.taskEdit?.task.label == "Proof the menu", "the arrow and Return open the second result, from " + place)
-            state.searching = false; state.closeTask(); wait(0.6)
+            state.searching = false; state.closeTask()
+            wait(2) { !(window.firstResponder is NSTextView) }
         }
-        for section in Section.allCases { state.section = section; wait(); use(from: section.label) }
-        state.section = .tasks; wait()
+        for section in Section.allCases { state.section = section; wait(0.1); use(from: section.label) }
+        state.section = .tasks; wait(0.1)
         use(from: "a page where a task was just closed")
         state.searchFocusRequests += 1; wait()
         use(from: "the filter field")
