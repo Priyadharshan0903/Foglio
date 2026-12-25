@@ -137,14 +137,14 @@ func renderPagePreviewsIfRequested() {
     if let item = store.tasks.first(where: { $0.kind == .subBug }) { state.showRelatedTask(item) }
     page("sub-item", .tasks)
     if let task = store.tasks.first(where: { !($0.blockedBy ?? []).isEmpty }) { state.showRelatedTask(task) }
-    state.taskPlacement = .drawer
-    page("drawer", .tasks)
+    state.taskPlacement = .dialog
+    page("dialog", .tasks)
     // Tall enough for every section under the description.
     for mode in [ThemeMode.dark, .light] {
         state.themeMode = mode
         render("sections-\(mode.rawValue)", height: 1240, MainWindowView(state: state, store: store, calendar: calendar))
     }
-    state.taskPlacement = .dialog; state.closeTask()
+    state.taskPlacement = .drawer; state.closeTask()
     page("new-task", .tasks) { state.createTask(in: store) }
     state.closeTask()
     render("style-settings", width: 1000, height: 1360, SettingsView(state: state, store: store).environment(\.theme, state.theme))

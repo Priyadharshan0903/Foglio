@@ -182,13 +182,13 @@ func taskEditorTests() {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let state = AppState(defaults: defaults)
-        Check.equal(state.taskPlacement, .dialog, "tasks open in a dialog by default")
-        state.taskPlacement = .drawer
-        Check.equal(AppState(defaults: defaults).taskPlacement, .drawer, "the side drawer survives a relaunch")
+        Check.equal(state.taskPlacement, .drawer, "tasks open in the side panel by default")
+        state.taskPlacement = .dialog
+        Check.equal(AppState(defaults: defaults).taskPlacement, .dialog, "the dialog survives a relaunch")
         let window = CGSize(width: 900, height: 700)
-        Check.equal(PanelPlacement.center(CGSize(width: 1200, height: 900)).size(in: window, inset: 8), CGSize(width: 868, height: 612),
+        Check.equal(PanelPlacement.center(CGSize(width: 1200, height: 900)).size(in: window), CGSize(width: 868, height: 612),
                     "a dialog stays inside a small window")
-        Check.equal(PanelPlacement.trailing(width: 1200).size(in: window, inset: 8), CGSize(width: 884, height: 684), "so does the drawer")
+        Check.equal(PanelPlacement.trailing(width: 1200).size(in: window), CGSize(width: 900, height: 700), "the side panel fills the height and no more than the width")
         Check.expect(state.closeTaskOnOutsideClick, "outside-click dismissal is enabled by default")
         state.closeTaskOnOutsideClick = false
         Check.expect(!AppState(defaults: defaults).closeTaskOnOutsideClick, "opting out survives a relaunch")
@@ -210,6 +210,11 @@ func taskEditorTests() {
         state.openTask(second); state.createTask(in: store)
         Check.equal(state.taskEdit?.id, first.id, "nothing replaces the task being edited")
         Check.expect(state.taskDraftChanged, "a blocked request keeps the draft marked as unsaved")
+        Check.expect(state.taskSwitch?.id == second.id && state.taskSwitchRequests == 1, "a task picked beside the side panel is handed to its editor")
+        state.taskPlacement = .dialog
+        state.openTask(first); state.openTask(second)
+        Check.equal(state.taskSwitchRequests, 1, "a dialog covers the page, so nothing is handed to it")
+        state.taskPlacement = .drawer
         state.closeTask()
         Check.expect(state.taskEdit == nil && !state.taskDraftChanged, "closing clears the draft")
 
@@ -228,6 +233,9 @@ func taskEditorTests() {
         state.openTask(second)
         settle(2) { store.editingTaskIds.contains(second.id) }
         Check.expect(store.editingTaskIds.contains(second.id), "agents can't edit a task while its editor is open")
+        state.openTask(first)
+        settle(2) { state.taskEdit?.id == first.id }
+        Check.equal(state.taskEdit?.id, first.id, "an unchanged task gives way to one picked beside the side panel")
         state.requestTaskClose()
         settle(2) { state.taskEdit == nil && store.editingTaskIds.isEmpty }
         Check.expect(state.taskEdit == nil, "an unchanged task closes without asking")
@@ -246,6 +254,9 @@ func taskEditorTests() {
         state.openTask(draft)
         settle(2) { state.taskDraftChanged }
         Check.expect(state.taskDraftChanged, "an edited draft counts as unsaved")
+        state.openTask(first); settle()
+        Check.equal(state.taskEdit?.id, second.id, "unsaved changes are confirmed before another task opens")
+        if let sheet = window.attachedSheet { window.endSheet(sheet) }
         state.requestTaskClose(); settle()
         Check.equal(state.taskEdit?.id, second.id, "unsaved changes are confirmed before closing")
         if let sheet = window.attachedSheet { window.endSheet(sheet) }

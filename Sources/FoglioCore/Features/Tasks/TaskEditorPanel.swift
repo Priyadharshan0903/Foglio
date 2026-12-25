@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// Where an existing task opens. A new one always opens as a dialog.
+/// Where tasks open: a panel at the right edge of the window, or a dialog.
+/// The raw values are the stored preference.
 enum TaskPlacement: String, CaseIterable, Identifiable {
-    case dialog, drawer
+    case drawer, dialog
     var id: String { rawValue }
-    var label: String { switch self { case .dialog: "Centered dialog"; case .drawer: "Side drawer" } }
+    var label: String { switch self { case .drawer: "Side panel"; case .dialog: "Dialog" } }
 }
 
 /// The task editor inside the main window.
@@ -12,25 +13,30 @@ struct TaskEditorPanel: View {
     let presentation: TaskPresentation
     @Bindable var state: AppState
     let store: Store
+    /// The side panel has the page beside it instead of over it.
+    let besidePage: Bool
     let onClosed: () -> Void
     private var presented: Bool { state.taskEdit?.id == presentation.id }
 
+    /// The width of the side panel.
+    static var width: CGFloat { Theme.scaled(440) }
+
     private var placement: PanelPlacement {
-        if presentation.isNew || state.taskPlacement == .dialog { return .center(CGSize(width: Theme.scaled(1040), height: Theme.scaled(780))) }
-        return .trailing(width: Theme.scaled(860))
+        state.taskPlacement == .dialog ? .center(CGSize(width: Theme.scaled(1040), height: Theme.scaled(780))) : .trailing(width: Self.width)
     }
 
     var body: some View {
-        OverlayPanel(placement: placement, presented: presented,
+        OverlayPanel(placement: placement, presented: presented, besidePage: besidePage,
                      onBackdrop: { if state.closeTaskOnOutsideClick { state.requestTaskClose() } }, onClosed: onClosed) {
             TaskDetailEditor(task: presentation.task, isNew: presentation.isNew, store: store, theme: state.theme,
                              placement: $state.taskPlacement, closeOnOutsideClick: $state.closeTaskOnOutsideClick, closeRequests: state.taskCloseRequests,
+                             switchRequests: state.taskSwitchRequests, switchTo: state.taskSwitch,
                              onDraftChange: { if presented { state.taskDraftChanged = $0 } },
                              onClose: state.closeTask, onOpen: state.showRelatedTask,
                              onDelete: { state.deleteTask(presentation.task, in: store); state.closeTask() })
                 .id(presentation.id)
                 .accessibilityElement(children: .contain).accessibilityLabel(presentation.isNew ? "New task" : "Task \(presentation.task.ticketID)")
-                .accessibilityAddTraits(.isModal)
+                .accessibilityAddTraits(besidePage ? [] : .isModal)
         }
     }
 }

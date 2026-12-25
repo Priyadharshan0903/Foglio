@@ -13,6 +13,8 @@ struct TaskDetailEditor: View {
     @Binding var placement: TaskPlacement
     @Binding var closeOnOutsideClick: Bool
     let closeRequests: Int
+    let switchRequests: Int
+    let switchTo: TaskItem?
     let onDraftChange: (Bool) -> Void
     @State private var name: String
     @State private var details: String
@@ -48,15 +50,18 @@ struct TaskDetailEditor: View {
     @FocusState private var nameFocused: Bool
     @FocusState private var newItemFocused: Bool
     @FocusState private var cardFocused: Bool
+    @State private var width: CGFloat?
 
     init(task: TaskItem, isNew: Bool, store: Store, theme: Theme,
          placement: Binding<TaskPlacement> = .constant(.dialog),
          closeOnOutsideClick: Binding<Bool> = .constant(true), closeRequests: Int = 0,
+         switchRequests: Int = 0, switchTo: TaskItem? = nil,
          onDraftChange: @escaping (Bool) -> Void = { _ in },
          onClose: @escaping () -> Void, onOpen: @escaping (TaskItem) -> Void = { _ in }, onDelete: @escaping () -> Void) {
         self.task = task; self.isNew = isNew; self.store = store; self.theme = theme
         self.onClose = onClose; self.onDelete = onDelete; self.onOpen = onOpen
         self.closeRequests = closeRequests; self.onDraftChange = onDraftChange
+        self.switchRequests = switchRequests; self.switchTo = switchTo
         _closeOnOutsideClick = closeOnOutsideClick; _placement = placement
         _name = State(initialValue: task.label); _details = State(initialValue: task.meta)
         _statusID = State(initialValue: store.status(for: task).id); _lane = State(initialValue: task.lane)
@@ -113,19 +118,27 @@ struct TaskDetailEditor: View {
             || (hasDueDate && dueDate != task.dueDate) || estimate != (task.estimate ?? 0) || parentID != task.parentID || links != originalLinks
             || attachments != (task.attachments ?? []) || !newItemTitle.isEmpty || titleChanged
     }
+    /// A narrow editor, such as the side panel, lists the properties below the
+    /// title instead of in a column beside it.
+    private var stacked: Bool { (width ?? .infinity) < Theme.scaled(720) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
             HStack(spacing: 0) {
                 page
-                properties.frame(width: Theme.scaled(292))
+                if !stacked { properties.frame(width: Theme.scaled(292)) }
             }
             footer
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .tint(theme.accentDeep)
         .environment(\.quietFields, true)
         .focusable().focused($cardFocused).focusEffectDisabled().defaultFocus($cardFocused, !isNew)
         .onChange(of: closeRequests) { _, _ in if !confirmingClose && !datePickerPresented { requestClose() } }
+        .onChange(of: switchRequests) { _, _ in
+            if let switchTo, !confirmingClose && !datePickerPresented { leave(for: switchTo) }
+        }
         .onChange(of: hasChanges, initial: true) { _, changed in onDraftChange(changed) }
         .onAppear { store.editingTaskIds.insert(task.id) }
         .onDisappear {
@@ -183,9 +196,9 @@ struct TaskDetailEditor: View {
     }
     private var margin: CGFloat { 24 }
     private var options: some View {
-        ThemedDropdown(title: "Task editor options", theme: theme, symbol: .ellipsis, options: (isNew ? [] : TaskPlacement.allCases.map { place in
-            DropdownOption(place.label, selected: placement == place) { placement = place }
-        } + [.divider]) + [
+        ThemedDropdown(title: "Task editor options", theme: theme, symbol: .ellipsis, options: TaskPlacement.allCases.map { place in
+            DropdownOption("Open in " + place.label.lowercased(), selected: placement == place) { placement = place }
+        } + [.divider] + [
             DropdownOption("Close on outside click", selected: closeOnOutsideClick) { closeOnOutsideClick.toggle() }
         ])
     }
@@ -206,6 +219,10 @@ struct TaskDetailEditor: View {
                         .lineLimit(1...4).focused($nameFocused)
                         .padding(.horizontal, margin).padding(.top, 20)
                     actions.padding(.horizontal, margin).padding(.top, 12).padding(.bottom, 14)
+                    if stacked {
+                        propertyRows.padding(.horizontal, margin).padding(.bottom, 14)
+                            .overlay(alignment: .bottom) { Rectangle().fill(theme.line).frame(height: 1) }
+                    }
                     RichTextEditor(id: task.id, markdown: $details, controller: controller, theme: theme, baseURL: store.root,
                                    placeholder: "Add a description…", accessibilityName: "Task description", inset: margin)
                         .frame(minHeight: Theme.scaled(260), maxHeight: .infinity)
@@ -236,33 +253,37 @@ struct TaskDetailEditor: View {
 
     private var properties: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 2) {
-                property("Status") { statusField }
-                property("Priority") { priorityField }
-                property("Assignee") { assigneeField }
-                property("Due date") { dueField }
-                divider
-                property("Type") { typeField }
-                if kind.isSubItem { property("Parent") { parentField } }
-                property("Project") { projectField }
-                property("Labels") { labelPicker }
-                property("List") { listField }
-                property("Estimate") { estimateField }
-                if !isNew {
-                    divider
-                    property("Created") {
-                        Text(task.createdAt.formatted(.dateTime.day().month(.abbreviated).year())).font(Theme.font(.label))
-                            .foregroundStyle(theme.muted).padding(.leading, 8)
-                    }
-                }
-            }.padding(.leading, 20).padding(.trailing, 12).padding(.vertical, 14)
+            propertyRows.padding(.leading, 20).padding(.trailing, 12).padding(.vertical, 14)
         }
         .frame(maxHeight: .infinity).background(theme.isDark ? theme.field.opacity(0.6) : theme.track)
         .overlay(alignment: .leading) { Rectangle().fill(theme.line).frame(width: 1) }
     }
 
+    private var propertyRows: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            property("Status") { statusField }
+            property("Priority") { priorityField }
+            property("Assignee") { assigneeField }
+            property("Due date") { dueField }
+            divider
+            property("Type") { typeField }
+            if kind.isSubItem { property("Parent") { parentField } }
+            property("Project") { projectField }
+            property("Labels") { labelPicker }
+            property("List") { listField }
+            property("Estimate") { estimateField }
+            if !isNew {
+                divider
+                property("Created") {
+                    Text(task.createdAt.formatted(.dateTime.day().month(.abbreviated).year())).font(Theme.font(.label))
+                        .foregroundStyle(theme.muted).padding(.leading, 8)
+                }
+            }
+        }
+    }
+
     private var divider: some View {
-        Rectangle().fill(theme.line).frame(height: 1).padding(.trailing, 8).padding(.vertical, 10)
+        Rectangle().fill(theme.line).frame(height: 1).padding(.trailing, 8).padding(.vertical, stacked ? 6 : 10)
     }
 
     /// Only a story can keep sub-items, saved or half-typed.
@@ -423,7 +444,7 @@ struct TaskDetailEditor: View {
                 .frame(width: Theme.scaled(76), alignment: .leading)
             content()
             Spacer(minLength: 0)
-        }.frame(maxWidth: .infinity).frame(height: Theme.Size.row)
+        }.frame(maxWidth: .infinity).frame(height: stacked ? Theme.Size.control : Theme.Size.row)
     }
     private var footer: some View {
         HStack(spacing: 12) {

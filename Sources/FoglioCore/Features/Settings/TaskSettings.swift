@@ -9,10 +9,10 @@ struct TaskSettings: View {
     var body: some View {
         VStack(spacing: 28) {
             SettingsCard("Task editor") {
-                SettingsRow("Open tasks in", hint: "New tasks always open in a dialog.") {
+                SettingsRow("Open tasks in", hint: "New tasks open the same way. The side panel keeps the page usable beside it.") {
                     SegmentedControl(title: "Open tasks in", selection: $state.taskPlacement, options: TaskPlacement.allCases.map { ($0, $0.label) })
                 }
-                SettingsToggle("Close on outside click", hint: "Clicking outside closes the task. Unsaved changes always ask first.", isOn: $state.closeTaskOnOutsideClick)
+                SettingsToggle("Close on outside click", hint: "Clicking outside a dialog, or a side panel that covers the page, closes the task. Unsaved changes always ask first.", isOn: $state.closeTaskOnOutsideClick)
             }
             SettingsCard("Board") {
                 SettingsRow("Statuses", hint: "The steps your work moves through, in the order of the board.") {
