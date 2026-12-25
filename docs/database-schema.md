@@ -1,8 +1,8 @@
 # Foglio team database
 
-PostgreSQL 17 stores **who can access each team** and the pull request changes GitHub reports. It also has team tasks for the [task API](../server/README.md#team-tasks-and-changes), which the Mac app does not use yet. Foglio Dev still saves task boards, notes and attachments in separate libraries on each Mac. A team membership gives access to that workspace. Shared task and note storage is tracked in [#18](https://github.com/Priyadharshan0903/Foglio/issues/18) and [#20](https://github.com/Priyadharshan0903/Foglio/issues/20).
+PostgreSQL 17 stores **who can access each team** and the pull request changes GitHub reports. It also has team tasks and notes for the [sync API](../server/README.md#team-tasks-and-changes), which the Mac app does not use yet. Foglio Dev still saves task boards, notes and attachments in separate libraries on each Mac. A team membership gives access to that workspace. Shared task and note storage is tracked in [#18](https://github.com/Priyadharshan0903/Foglio/issues/18) and [#20](https://github.com/Priyadharshan0903/Foglio/issues/20).
 
-Run `make dev-db` from the repository root, then [open the live schema in Adminer](http://127.0.0.1:8790/?pgsql=postgres&username=foglio&db=foglio&ns=public&schema=). See [local login and example queries](local-development.md#browse-postgresql). The diagram below follows the [Goose migrations](../server/internal/database/migrations) through `00005`. The extra `goose_db_version` table in Adminer tracks migrations.
+Run `make dev-db` from the repository root, then [open the live schema in Adminer](http://127.0.0.1:8790/?pgsql=postgres&username=foglio&db=foglio&ns=public&schema=). See [local login and example queries](local-development.md#browse-postgresql). The diagram below follows the [Goose migrations](../server/internal/database/migrations) through `00006`. The extra `goose_db_version` table in Adminer tracks migrations.
 
 ## Tables and relationships
 
@@ -31,6 +31,8 @@ erDiagram
     tasks ||--o{ task_blocks : waits
     tasks ||--o{ task_blocks : blocks
     users |o--o{ changes : actor
+    teams ||--o{ notes : contains
+    notes |o--o{ notes : "conflict copy"
 
     users {
         uuid id PK
@@ -141,6 +143,20 @@ erDiagram
         uuid task_id PK, FK
         uuid blocked_by PK, FK
     }
+    notes {
+        uuid team_id PK, FK
+        uuid id PK
+        text title
+        text body
+        bigint body_version
+        text folder
+        text pin "nullable"
+        uuid conflict_of FK "nullable"
+        bigint version
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz trashed_at "nullable"
+    }
     changes {
         uuid team_id PK, FK
         bigint seq PK
@@ -193,6 +209,8 @@ The webhook saves the delivery ID and the change it caused in one transaction. A
 ### Team tasks and changes
 
 - `tasks`, `statuses` and `task_blocks` include `team_id` in every key, so a parent, blocker or column always belongs to the same team.
-- `changes` has one row for each write and no copy of the content. Readers join it to the current item. A deleted task leaves only its `changes` rows, which is how other Macs learn it is gone.
+- `changes` has one row for each write and no copy of the content. Readers join it to the current item. A deleted task or note leaves only its `changes` rows, which is how other Macs learn it is gone.
 - A write locks its team's row until it commits. Sequence numbers therefore become visible in order.
 - `op_id` is unique within a team, so a retried request is saved once.
+- `notes` stores the folder as a name, as the Markdown files on the Mac do. There is no folder table, so empty folders are not shared.
+- `conflict_of` links a conflict copy to its note. It is cleared if that note is deleted, and the copy stays.

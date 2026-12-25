@@ -122,6 +122,9 @@ func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, logger *slo
 	handleUpTo(maxContentBody, "POST /v1/teams/{team}/tasks", createTask)
 	handleUpTo(maxContentBody, "PATCH /v1/teams/{team}/tasks/{task}", updateTask)
 	handle("DELETE /v1/teams/{team}/tasks/{task}", deleteTask)
+	handleUpTo(maxContentBody, "POST /v1/teams/{team}/notes", createNote)
+	handleUpTo(maxContentBody, "PATCH /v1/teams/{team}/notes/{note}", updateNote)
+	handle("DELETE /v1/teams/{team}/notes/{note}", deleteNote)
 }
 
 func writeError(w http.ResponseWriter, err error, logger *slog.Logger) {

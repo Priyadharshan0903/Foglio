@@ -110,6 +110,7 @@ type change struct {
 	Kind string      `json:"kind"`
 	ID   pgtype.UUID `json:"id"`
 	Task *task       `json:"task,omitempty"`
+	Note *note       `json:"note,omitempty"`
 }
 
 type changePage struct {
@@ -150,8 +151,18 @@ func listChanges(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, error)
 	if err != nil {
 		return nil, err
 	}
+	notes, err := loadNotes(ctx, q, teamID, ids["note"])
+	if err != nil {
+		return nil, err
+	}
 	for _, row := range rows {
-		page.Changes = append(page.Changes, change{Seq: row.Seq, Kind: row.Kind, ID: row.EntityID, Task: tasks[row.EntityID]})
+		item := change{Seq: row.Seq, Kind: row.Kind, ID: row.EntityID}
+		if row.Kind == "task" {
+			item.Task = tasks[row.EntityID]
+		} else {
+			item.Note = notes[row.EntityID]
+		}
+		page.Changes = append(page.Changes, item)
 		page.Cursor = row.Seq
 	}
 	return page, nil

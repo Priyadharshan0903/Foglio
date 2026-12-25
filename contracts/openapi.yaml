@@ -291,6 +291,80 @@ paths:
         '404': {$ref: '#/components/responses/Gone'}
         '409': {$ref: '#/components/responses/OperationInUse'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/notes:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+    post:
+      operationId: createNote
+      summary: Create a Markdown note
+      description: The client chooses the ID, so a note made offline keeps it.
+      security: [{localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              unevaluatedProperties: false
+              required: [id, folder]
+              allOf: [{$ref: '#/components/schemas/NoteFields'}]
+              properties:
+                id: {type: string, format: uuid}
+      responses:
+        '200': {$ref: '#/components/responses/Note'}
+        '404': {$ref: '#/components/responses/Gone'}
+        '409':
+          description: The note ID or operation ID was already used. The ID of a deleted note stays used.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/notes/{note}:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+      - name: note
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    patch:
+      operationId: updateNote
+      summary: Change only the fields that are sent, including moving to or from the trash
+      description: >-
+        A new body needs baseVersion, the note version the edit started from. If the body changed after that version, the
+        saved body stays and the incoming one is stored as a separate note. That copy's ID is the operation ID. Other
+        fields in the request are still applied. If the note was deleted (404), save the text as a new note.
+      security: [{localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              unevaluatedProperties: false
+              allOf: [{$ref: '#/components/schemas/NoteFields'}]
+              properties:
+                baseVersion: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200': {$ref: '#/components/responses/Note'}
+        '404': {$ref: '#/components/responses/Gone'}
+        '409': {$ref: '#/components/responses/OperationInUse'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deleteNote
+      summary: Permanently delete a note that is in the trash
+      security: [{localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+      responses:
+        '204':
+          description: Deleted.
+        '404': {$ref: '#/components/responses/Gone'}
+        '409':
+          description: The note is not in the trash, or the operation ID was used for a different item.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        default: {$ref: '#/components/responses/Error'}
   /v1/webhooks/github:
     post:
       operationId: receiveGitHubDelivery
@@ -410,15 +484,35 @@ components:
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
         completedAt: {type: [string, 'null'], format: date-time, description: Set by the server while the task is in a done column.}
+    NoteFields:
+      type: object
+      properties:
+        title: {type: string, maxLength: 500, default: ''}
+        body: {type: string, maxLength: 262144, default: '', description: Markdown. Attachments are not uploaded.}
+        folder: {type: string, minLength: 1, maxLength: 120, description: Folder name. Compare without regard to case.}
+        pin: {type: [string, 'null'], maxLength: 500, description: A task label or preserved link.}
+        trashed: {type: boolean, default: false}
+    Note:
+      type: object
+      allOf: [{$ref: '#/components/schemas/NoteFields'}]
+      required: [id, version, title, body, folder, pin, trashed, conflictOf, createdAt, updatedAt, trashedAt]
+      properties:
+        id: {type: string, format: uuid}
+        version: {type: integer, format: int64, minimum: 1}
+        conflictOf: {type: [string, 'null'], format: uuid, description: The note this is a conflict copy of.}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        trashedAt: {type: [string, 'null'], format: date-time}
     Change:
       type: object
       required: [seq, kind, id]
       description: An item without its content was deleted.
       properties:
         seq: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [task]}
+        kind: {type: string, enum: [task, note]}
         id: {type: string, format: uuid}
         task: {$ref: '#/components/schemas/Task'}
+        note: {$ref: '#/components/schemas/Note'}
     Member:
       type: object
       additionalProperties: false
@@ -462,6 +556,16 @@ components:
     Task:
       description: The task as it is now.
       content: {application/json: {schema: {$ref: '#/components/schemas/Task'}}}
+    Note:
+      description: The note as it is now, and the conflict copy if this operation made one.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [note]
+            properties:
+              note: {$ref: '#/components/schemas/Note'}
+              conflictCopy: {$ref: '#/components/schemas/Note'}
     Gone:
       description: The item does not exist in this team or was deleted. Drop the edit.
       content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}

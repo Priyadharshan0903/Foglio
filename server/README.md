@@ -1,6 +1,6 @@
 # Foglio team API
 
-Start with the [contributor setup guide](../docs/local-development.md). The [HTTP contract](../contracts/openapi.yaml) covers readiness, GitHub webhooks and development-only organization, team, invite and task routes. Membership and team tasks are stored in PostgreSQL. The Mac app does not call the task routes yet, so its notes, tasks and agent connections remain on the Mac.
+Start with the [contributor setup guide](../docs/local-development.md). The [HTTP contract](../contracts/openapi.yaml) covers readiness, GitHub webhooks and development-only organization, team, invite, task and note routes. Membership, team tasks and team notes are stored in PostgreSQL. The Mac app does not call the task and note routes yet, so its notes, tasks and agent connections remain on the Mac.
 
 ## Local development
 
@@ -99,3 +99,17 @@ Each write needs an `Idempotency-Key` header with a new UUID. Reuse it when retr
 Edits to different fields are all kept. For the same field, the last write to reach the server wins. A description edit also sends `baseVersion`. If someone changed the description after that version, the server returns `412` and saves nothing from the request.
 
 To catch up, start at cursor 0, apply each page, save its `cursor` and continue while `hasMore` is true. An item without content was deleted. Changes are never pruned, so an old cursor always works.
+
+## Team notes
+
+Notes use the same operation IDs and change feed as tasks.
+
+| Method and path | Result |
+| --- | --- |
+| `POST /v1/teams/{team}/notes` | Create a Markdown note with an ID chosen by the client. |
+| `PATCH /v1/teams/{team}/notes/{note}` | Change the fields that are sent. Use `trashed` to move a note to or from the trash. |
+| `DELETE /v1/teams/{team}/notes/{note}` | Permanently delete a note that is in the trash. |
+
+A body edit also sends `baseVersion`. If the body changed after that version, the saved text stays and the incoming text becomes a separate note with `conflictOf` set. Its ID is the operation ID, so a retry finds the same copy. The response includes it as `conflictCopy`.
+
+Folders are names on each note. Attachments are not uploaded. The server does not empty the trash.
