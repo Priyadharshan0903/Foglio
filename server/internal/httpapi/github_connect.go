@@ -398,6 +398,10 @@ func (g *GitHub) callback(w http.ResponseWriter, r *http.Request) error {
 		return nothingShared
 	}
 	allowed, err := g.app.OwnsAccount(ctx, token, found)
+	if errors.Is(err, githubapp.ErrRefused) {
+		g.logger.Warn("github owner check refused", "installation", found.ID)
+		return &apiError{403, "GitHub didn’t let Foglio check whether you own this account. If it uses single sign-on, sign in to it on GitHub first. Otherwise, the Foglio app needs permission to read organization members."}
+	}
 	if err != nil {
 		return g.unreachable(err)
 	}
