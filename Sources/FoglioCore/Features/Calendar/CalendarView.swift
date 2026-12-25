@@ -42,13 +42,7 @@ struct CalendarView: View {
         .onChange(of: calendar.events) { openSelected() }
         .sheet(isPresented: $choosingSource, onDismiss: reloadEditedAddress) { sourceSheet }
         .sheet(item: $selected) { event in
-            EventDetailSheet(
-                state: state,
-                event: event,
-                onTakeNotes: { selected = nil; actions.takeNotes(event) },
-                onAddFollowUp: { selected = nil; actions.addFollowUp(event) },
-                onClose: { selected = nil }
-            )
+            EventDetailSheet(event: event, mark: calendar.mark(for: event.calendar), theme: theme, actions: actions)
         }
     }
 

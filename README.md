@@ -20,7 +20,7 @@ Write in a familiar editor, organize tasks on a board, list or timeline, and tur
 
 - **Notes:** rich text, headings, highlights, nested numbered and unordered lists, circular checklists, quotes, code, tables, links, and attachments. Paste from a web page and the formatting stays; paste or drop images and files straight into a note. Markdown files remain readable outside Foglio.
 - **Tasks:** board, list and timeline views, drag between or within status columns with saved manual ordering, custom statuses, stable `FOG-42` ticket IDs, story, task, and bug types with subtasks and sub-bugs, priorities, projects, assignees, labels, due dates, estimates, and blocking relationships.
-- **Calendar:** read from macOS Calendar, a calendar URL, or an `.ics` file. Create a meeting note or a follow-up task without leaving the workspace.
+- **Calendar:** day, week and month views of macOS Calendar, a calendar URL, or an `.ics` file. Create a meeting note or a follow-up task without leaving the workspace.
 - **Make it yours:** four themes with nine accent colors or your own, custom colors, corners and spacing, your own fonts and text sizes, a themed date picker, quick capture, a customizable global New Note shortcut, and focused Settings pages.
 - **Take your work with you:** export readable Markdown and a restorable archive with attachments. Import asks before replacing your library.
 
@@ -87,6 +87,12 @@ The same page also lets you use any accent color, change the background, sidebar
 Choose **Settings → Fonts & text** to change the app font, the font of notes and the code font to any font installed on your Mac, and to set text sizes and line spacing. Buttons and icons grow with the text. Your Markdown files are not changed.
 
 In **Settings → Shortcuts**, click the New Note shortcut and press a new combination. Letters, numbers, punctuation, function keys, and navigation keys work with Command, Control, or Option, optionally adding Shift. The recorder uses your keyboard's actual key codes and labels. Escape cancels; **Reset to ⇧⌘N** restores the default. Changes apply immediately and survive restarts. Foglio reports unavailable combinations and keeps the previous shortcut if registration fails. macOS may reserve some keys for system actions. The in-app **⌘N** menu command remains available.
+
+## Calendar
+
+**Day**, **Week** and **Month** show your meetings, with one color for each calendar. The arrows move by a day, week or month, **Today** returns to the current time, and the date button goes to any date. Meetings that overlap are shown side by side, and one that runs past midnight continues on the next day. In a month, click a day's number to open that day.
+
+Click a meeting for its details, to join it, or to start a note or a follow-up task from it; these are also in its context menu. **•••** has **Refresh** and **Calendar source…**, where you choose macOS Calendar, a calendar URL, or an `.ics` file. Foglio says so when a source cannot be read or an export is out of date. It does not show all-day events or create meetings.
 
 ## Connect your agents
 
