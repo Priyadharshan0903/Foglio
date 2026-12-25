@@ -96,10 +96,11 @@ struct CalendarView: View {
     @ViewBuilder private var notice: some View {
         if let status = calendar.status {
             NoticeBar(status) { Button("Calendar source…") { choosingSource = true } }
+                .padding(.horizontal, Theme.Size.gutter).padding(.top, 12)
         } else if calendar.snapshotIsStale, let age = calendar.snapshotAge {
             NoticeBar("This calendar was exported \(age). Later changes are not in it.") {
                 Button("Export again") { NSWorkspace.shared.open(CalendarSource.googleExportURL) }
-            }
+            }.padding(.horizontal, Theme.Size.gutter).padding(.top, 12)
         }
     }
 
@@ -132,25 +133,5 @@ struct CalendarView: View {
         .padding(20).frame(width: Theme.scaled(600)).environment(\.theme, theme)
         .background(theme.bg).tint(theme.accentDeep).preferredColorScheme(theme.isDark ? .dark : .light)
         .onAppear { openedURL = calendar.subscriptionURL }
-    }
-}
-
-/// One line about a problem, with the way to solve it.
-struct NoticeBar<Action: View>: View {
-    let message: String
-    @ViewBuilder let action: Action
-    @Environment(\.theme) private var theme
-    init(_ message: String, @ViewBuilder action: () -> Action) { self.message = message; self.action = action() }
-    var body: some View {
-        HStack(spacing: 9) {
-            GlyphIcon(.triangleAlert).foregroundStyle(theme.attention)
-            Text(message).font(Theme.font(.label)).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
-            action.buttonStyle(.secondaryAction).fixedSize()
-        }
-        .padding(.leading, 12).padding(.trailing, 5).padding(.vertical, 5)
-        .background(theme.attention.opacity(0.08), in: RoundedRectangle(cornerRadius: Theme.Radius.control))
-        .padding(.horizontal, Theme.Size.gutter).padding(.top, 12)
-        .accessibilityElement(children: .contain)
     }
 }
