@@ -9,7 +9,7 @@ struct TaskSettings: View {
     var body: some View {
         VStack(spacing: 28) {
             SettingsCard("Task editor") {
-                SettingsRow("Open tasks in", hint: "New tasks open the same way. The side panel keeps the page usable beside it.") {
+                SettingsRow("Open tasks in", hint: "New tasks open the same way. The side panel lies over the right of the page, which keeps its full width.") {
                     SegmentedControl(title: "Open tasks in", selection: $state.taskPlacement, options: TaskPlacement.allCases.map { ($0, $0.label) })
                 }
                 SettingsToggle("Close on outside click", hint: "Clicking outside a dialog, or a side panel that covers the page, closes the task. Unsaved changes always ask first.", isOn: $state.closeTaskOnOutsideClick)

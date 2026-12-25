@@ -221,6 +221,15 @@ final class AppState {
     }
     static let sidebarWidths: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (212, 252, 380)
 
+    /// The width of the task and meeting side panels, chosen by dragging their edge.
+    var sidePanelWidth: CGFloat = AppState.sidePanelWidths.ideal {
+        didSet { if sidePanelWidth != oldValue { defaults.set(Double(sidePanelWidth), forKey: "sidePanelWidth") } }
+    }
+    static let sidePanelWidths: (min: CGFloat, ideal: CGFloat, max: CGFloat) = (380, 460, 1100)
+    static func clampedSidePanelWidth(_ width: CGFloat) -> CGFloat {
+        min(max(width.rounded(), sidePanelWidths.min), sidePanelWidths.max)
+    }
+
     /// The search palette (⌘K).
     var searching = false
 
@@ -303,6 +312,9 @@ final class AppState {
         if defaults.object(forKey: "sidebarVisible") != nil { sidebarVisible = defaults.bool(forKey: "sidebarVisible") }
         if defaults.object(forKey: "sidebarWidth") != nil {
             sidebarWidth = min(max(CGFloat(defaults.double(forKey: "sidebarWidth")), Self.sidebarWidths.min), Self.sidebarWidths.max)
+        }
+        if defaults.object(forKey: "sidePanelWidth") != nil {
+            sidePanelWidth = Self.clampedSidePanelWidth(CGFloat(defaults.double(forKey: "sidePanelWidth")))
         }
         if defaults.object(forKey: "noteFoldersVisible") != nil { noteFoldersVisible = defaults.bool(forKey: "noteFoldersVisible") }
         taskLayout = TaskLayout(rawValue: defaults.string(forKey: "taskLayout") ?? "") ?? .board

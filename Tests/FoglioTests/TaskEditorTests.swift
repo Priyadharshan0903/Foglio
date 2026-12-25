@@ -189,6 +189,12 @@ func taskEditorTests() {
         Check.equal(PanelPlacement.center(CGSize(width: 1200, height: 900)).size(in: window), CGSize(width: 868, height: 612),
                     "a dialog stays inside a small window")
         Check.equal(PanelPlacement.trailing(width: 1200).size(in: window), CGSize(width: 900, height: 700), "the side panel fills the height and no more than the width")
+        Check.equal(state.sidePanelWidth, AppState.sidePanelWidths.ideal, "the side panel starts at its usual width")
+        state.sidePanelWidth = 720
+        Check.equal(AppState(defaults: defaults).sidePanelWidth, 720, "a dragged side panel width survives a relaunch")
+        defaults.set(5000.0, forKey: "sidePanelWidth")
+        Check.equal(AppState(defaults: defaults).sidePanelWidth, AppState.sidePanelWidths.max, "a stored width is kept within the limits")
+        Check.equal(AppState.clampedSidePanelWidth(10), AppState.sidePanelWidths.min, "dragging cannot shrink the panel below its minimum")
         Check.expect(state.closeTaskOnOutsideClick, "outside-click dismissal is enabled by default")
         state.closeTaskOnOutsideClick = false
         Check.expect(!AppState(defaults: defaults).closeTaskOnOutsideClick, "opting out survives a relaunch")

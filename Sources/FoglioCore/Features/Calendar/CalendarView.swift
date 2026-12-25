@@ -35,7 +35,7 @@ struct CalendarView: View {
             }
         }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
-        .sidePanel(item: selected) { event in
+        .sidePanel(item: selected, width: $state.sidePanelWidth) { event in
             EventDetailPanel(event: event, mark: calendar.mark(for: event.calendar), actions: actions) { selected = nil }
         }
         .background(theme.page).tint(theme.accentDeep).environment(\.theme, theme)

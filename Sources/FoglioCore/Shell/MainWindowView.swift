@@ -20,9 +20,10 @@ struct MainWindowView: View {
 
     private var theme: Theme { state.theme }
 
-    /// The side panel sits beside the page when both fit, and over it otherwise.
+    /// The side panel lies over the right of the page, which keeps its full
+    /// width. The rest of the page stays usable when enough of it shows.
     private var panelBesidePage: Bool {
-        let page = windowWidth - (state.sidebarVisible ? state.sidebarWidth : 0) - TaskEditorPanel.width
+        let page = windowWidth - (state.sidebarVisible ? state.sidebarWidth : 0) - state.sidePanelWidth
         return state.taskPlacement == .drawer && page >= Self.pageMinWidth
     }
     /// The page is covered while a dialog, or a side panel without room beside it, is open.
@@ -49,8 +50,6 @@ struct MainWindowView: View {
                 content.transition(.opacity)
             }
             .motion(Motion.fade, value: state.section)
-            .padding(.trailing, state.taskEdit != nil && panelBesidePage ? TaskEditorPanel.width : 0)
-            .motion(value: state.taskEdit != nil && panelBesidePage)
             .overlay(alignment: .bottom) {
                 if let deleted = state.deletedTask {
                     undoBar(deleted).padding(20).transition(.move(edge: .bottom).combined(with: .opacity))

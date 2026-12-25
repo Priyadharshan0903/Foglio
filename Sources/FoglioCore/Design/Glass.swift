@@ -122,8 +122,8 @@ enum PanelPlacement: Equatable {
 }
 
 /// A dialog in the centre, or a side panel that slides in from the right edge
-/// and takes the window's full height. When the window has room, the page stays
-/// usable beside the side panel; otherwise the panel lies over it.
+/// and takes the window's full height. The side panel lies over the page without
+/// resizing it; when the window has room, the page around it stays usable.
 struct OverlayPanel<Content: View>: View {
     let placement: PanelPlacement
     /// Setting this to false plays the return, then calls `onClosed`.
@@ -149,12 +149,12 @@ struct OverlayPanel<Content: View>: View {
                 content.frame(width: size.width, height: size.height)
                     .glassPanel(theme, cornerRadius: Theme.Radius.panel, film: .reading, docked: drawer)
                     .overlay(alignment: .leading) { Rectangle().fill(theme.line).frame(width: drawer ? 1 : 0).allowsHitTesting(false) }
-                    .shadow(color: .black.opacity(drawer && !beside ? (theme.isDark ? 0.4 : 0.12) : 0), radius: 16)
+                    .shadow(color: .black.opacity(drawer ? (theme.isDark ? 0.4 : beside ? 0.1 : 0.12) : 0), radius: 16)
                     .scaleEffect(still || drawer ? 1 : 0.97)
                     .frame(maxWidth: .infinity, alignment: drawer ? .trailing : .center)
                     .offset(x: still || !drawer ? 0 : size.width + 24)
                     .opacity(open || (drawer && !reduceMotion) ? 1 : 0)
-                    .motion(value: placement)
+                    .motion(value: placement.isDrawer)
             }
         }
         .ignoresSafeArea()

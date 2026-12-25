@@ -18,11 +18,8 @@ struct TaskEditorPanel: View {
     let onClosed: () -> Void
     private var presented: Bool { state.taskEdit?.id == presentation.id }
 
-    /// The width of the side panel.
-    static var width: CGFloat { Theme.scaled(440) }
-
     private var placement: PanelPlacement {
-        state.taskPlacement == .dialog ? .center(CGSize(width: Theme.scaled(1040), height: Theme.scaled(780))) : .trailing(width: Self.width)
+        state.taskPlacement == .dialog ? .center(CGSize(width: Theme.scaled(1040), height: Theme.scaled(780))) : .trailing(width: state.sidePanelWidth)
     }
 
     var body: some View {
@@ -37,6 +34,9 @@ struct TaskEditorPanel: View {
                 .id(presentation.id)
                 .accessibilityElement(children: .contain).accessibilityLabel(presentation.isNew ? "New task" : "Task \(presentation.task.ticketID)")
                 .accessibilityAddTraits(besidePage ? [] : .isModal)
+                .overlay(alignment: .leading) {
+                    if state.taskPlacement == .drawer { SidePanelResizer(width: $state.sidePanelWidth) }
+                }
         }
     }
 }

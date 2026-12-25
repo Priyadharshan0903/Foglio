@@ -48,10 +48,15 @@ struct TodayView: View {
                 if hasCalendar, !calendar.range.contains(Date()) { await calendar.refresh() }
             }
         }
-        .sidePanel(item: selected) { event in
+        .sidePanel(item: selected, width: $state.sidePanelWidth) { event in
             EventDetailPanel(event: event, mark: calendar.mark(for: event.calendar), actions: actions) { selected = nil }
         }
         .background(theme.page).tint(theme.accentDeep)
+    }
+
+    /// Three quarters of a wide page, centred, and the whole page when narrow.
+    static func columnWidth(in page: CGFloat) -> CGFloat {
+        page < Theme.scaled(900) ? page : (page * 0.75).rounded()
     }
 
     // MARK: - Timeline
