@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/database"
@@ -38,18 +39,21 @@ func TestGitHubWebhook(t *testing.T) {
 	var logs bytes.Buffer
 	mux := http.NewServeMux()
 	httpapi.RegisterGitHubWebhook(mux, pool, webhookSecret, slog.New(slog.NewJSONHandler(&logs, nil)))
-	request := func(delivery, event, contentType, body string, status int) {
-		t.Helper()
+	deliver := func(delivery, event, contentType, body string) *httptest.ResponseRecorder {
 		mac := hmac.New(sha256.New, []byte(webhookSecret))
 		mac.Write([]byte(body))
-		req := httptest.NewRequest("POST", "/v1/github/webhook", strings.NewReader(body))
+		req := httptest.NewRequest("POST", "/v1/webhooks/github", strings.NewReader(body))
 		req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
 		req.Header.Set("X-GitHub-Event", event)
 		req.Header.Set("X-GitHub-Delivery", delivery)
 		req.Header.Set("Content-Type", contentType)
 		rec := httptest.NewRecorder()
 		mux.ServeHTTP(rec, req)
-		if rec.Code != status {
+		return rec
+	}
+	request := func(delivery, event, contentType, body string, status int) {
+		t.Helper()
+		if rec := deliver(delivery, event, contentType, body); rec.Code != status {
 			t.Fatalf("%s delivery returned %d, want %d: %s", event, rec.Code, status, rec.Body)
 		}
 	}
@@ -124,6 +128,23 @@ func TestGitHubWebhook(t *testing.T) {
 	send("pull_request_review", review("submitted", "changes_requested", 3, 6, "15"))
 	reviewState(3, "dismissed")
 	expect("closed", "Search", true)
+
+	codes := make([]int, 8)
+	var copies sync.WaitGroup
+	for i := range codes {
+		copies.Go(func() {
+			body := strings.Replace(opened, `"number":42`, `"number":43`, 1)
+			codes[i] = deliver(id(2), "pull_request", "application/json", body).Code
+		})
+	}
+	copies.Wait()
+	for _, code := range codes {
+		if code != 204 {
+			t.Fatalf("concurrent copies returned %v", codes)
+		}
+	}
+	count("github_deliveries WHERE id = '"+id(2)+"'", 1)
+	count("github_pull_requests WHERE number = 43", 1)
 
 	if _, err := pool.Exec(ctx, "UPDATE github_deliveries SET received_at = now() - interval '31 days'"); err != nil {
 		t.Fatal(err)

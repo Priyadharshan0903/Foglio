@@ -55,7 +55,7 @@ type pullRequestEvent struct {
 // RegisterGitHubWebhook accepts deliveries signed with the shared secret. GitHub has
 // no Foglio account, so the signature is the only proof of who sent the request.
 func RegisterGitHubWebhook(mux *http.ServeMux, pool *pgxpool.Pool, secret string, logger *slog.Logger) {
-	mux.HandleFunc("POST /v1/github/webhook", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /v1/webhooks/github", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "application/json")
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxWebhookBytes))

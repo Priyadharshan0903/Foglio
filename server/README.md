@@ -64,7 +64,7 @@ Migration 00003 adds `org_member_events`. The workspace API writes an event in t
 
 ## GitHub webhooks
 
-`POST /v1/github/webhook` stores pull request and review changes from GitHub. The route exists only when `GITHUB_WEBHOOK_SECRET` is set to at least 32 characters. It does not depend on `FOGLIO_LOCAL_DEV`. GitHub signs each request with that secret, and the server rejects a missing or wrong signature before parsing the body.
+`POST /v1/webhooks/github` stores pull request and review changes from GitHub. The route exists only when `GITHUB_WEBHOOK_SECRET` is set to at least 32 characters. It does not depend on `FOGLIO_LOCAL_DEV`. GitHub signs each request with that secret, and the server rejects a missing or wrong signature before parsing the body.
 
 Subscribe to `pull_request` and `pull_request_review` with the content type `application/json`. Other signed events, including `ping`, return `204` and are ignored. A repeated `X-GitHub-Delivery` ID also returns `204` and changes nothing. If saving fails the server returns `500` and forgets the ID, so the event can be redelivered from GitHub.
 
@@ -75,7 +75,7 @@ echo "GITHUB_WEBHOOK_SECRET=$(openssl rand -hex 32)" >> .env
 make dev-backend
 gh extension install cli/gh-webhook
 gh webhook forward --repo=OWNER/TEST-REPO --events=pull_request,pull_request_review \
-  --url=http://127.0.0.1:8788/v1/github/webhook --secret="$(sed -n 's/^GITHUB_WEBHOOK_SECRET=//p' .env)"
+  --url=http://127.0.0.1:8788/v1/webhooks/github --secret="$(sed -n 's/^GITHUB_WEBHOOK_SECRET=//p' .env)"
 ```
 
 Leave the last command running, then open or edit a pull request in that repository. Forwarding adds a temporary webhook to the repository and is for development only. It covers repository webhooks, not GitHub App events. Browse the result in the `github_pull_requests` table with `make dev-db`.

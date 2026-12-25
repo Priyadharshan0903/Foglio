@@ -161,7 +161,7 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/Memberships'}
         default: {$ref: '#/components/responses/Error'}
-  /v1/github/webhook:
+  /v1/webhooks/github:
     post:
       operationId: receiveGitHubDelivery
       summary: Store pull request and review changes sent by GitHub

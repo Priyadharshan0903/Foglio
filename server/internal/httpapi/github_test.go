@@ -46,7 +46,7 @@ func TestWebhookRefusesUnsignedRequests(t *testing.T) {
 		{"wrong method", "GET", "", 405},
 	} {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(tc.method, "/v1/github/webhook", strings.NewReader(tc.body))
+		req := httptest.NewRequest(tc.method, "/v1/webhooks/github", strings.NewReader(tc.body))
 		req.Header.Set("X-GitHub-Event", "pull_request")
 		mux.ServeHTTP(rec, req)
 		if rec.Code != tc.status {
