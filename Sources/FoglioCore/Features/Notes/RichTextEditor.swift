@@ -13,11 +13,13 @@ struct RichTextEditor: View {
     var accessibilityName = "Note text"
     /// Space beside the text.
     var inset: CGFloat = 28
+    /// Off where the page has its own undo and redo buttons.
+    var showsHistory = true
     var onBlur: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 0) {
-            RichEditorToolbar(controller: controller, theme: theme, inset: inset - 4)
+            RichEditorToolbar(controller: controller, theme: theme, inset: inset - 8, showsHistory: showsHistory)
             ZStack(alignment: .topLeading) {
                 ContinuousNoteEditor(noteID: id, markdown: markdown, color: NSColor(theme.text),
                                      checklistAccent: NSColor(theme.accent), checklistInk: NSColor(theme.onAccent),
@@ -46,17 +48,14 @@ struct RichTextEditor: View {
                     && ![.codeBlock, .literal].contains(controller.selectedStyle) {
                     GeometryReader { geometry in
                         InlineFormatBar(controller: controller, theme: theme)
-                            .padding(5).background(theme.raised).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
-                            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(theme.line, lineWidth: 1))
-                            .shadow(theme.shadowFloat)
-                            .fixedSize()
+                            .padding(5).fixedSize().glassPanel(theme, cornerRadius: Theme.Radius.card)
                             .offset(x: max(8, min(controller.selectionPoint.x - 105, geometry.size.width - 218)),
                                     y: max(4, min(controller.selectionPoint.y - 40, geometry.size.height - 38)))
                     }
                 }
             }
         }
-        .background(theme.surface).tint(theme.accentDeep)
+        .tint(theme.accentDeep)
         .alert("Couldn't attach file", isPresented: Binding(get: { controller.errorMessage != nil }, set: { if !$0 { controller.errorMessage = nil } })) {
             Button("OK") { controller.errorMessage = nil }
         } message: { Text(controller.errorMessage ?? "") }
@@ -67,6 +66,7 @@ struct RichEditorToolbar: View {
     @Bindable var controller: NoteEditorController
     let theme: Theme
     var inset: CGFloat = 24
+    var showsHistory = true
     @State private var linkLabel = ""
     @State private var linkURL = ""
     @FocusState private var linkFocused: Bool
@@ -80,9 +80,7 @@ struct RichEditorToolbar: View {
             } else {
                 proseTools
             }
-            separator
-            tool(.undo, help: "Undo (⌘Z)", enabled: controller.canUndo) { controller.undo() }
-            tool(.redo, help: "Redo (⇧⌘Z)", enabled: controller.canRedo) { controller.redo() }
+            if showsHistory { separator; HistoryButtons(controller: controller, theme: theme) }
         }
         .dropdown(isPresented: $controller.linkRequested) {
             VStack(alignment: .leading, spacing: 10) {
@@ -108,12 +106,12 @@ struct RichEditorToolbar: View {
         }
         .padding(.horizontal, inset).padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .top) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
         .overlay(alignment: .bottom) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
     }
 
     private var separator: some View {
-        Rectangle().fill(theme.line).frame(width: 1, height: 16).padding(.horizontal, 3)
+        Rectangle().fill(theme.line).frame(width: 1).frame(minHeight: 0, idealHeight: 16, maxHeight: 16).padding(.horizontal, 3)
+            .layoutValue(key: FlowLayout.IsSeparator.self, value: true)
     }
 
     private func commands(_ items: [EditorCommand]) -> [DropdownOption] {
@@ -203,12 +201,34 @@ struct RichEditorToolbar: View {
         controller.link(label: linkLabel, url: linkURL)
         controller.linkRequested = false
     }
-    private func tool(_ symbol: Glyph, help: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
+    private func tool(_ symbol: Glyph, help: String, action: @escaping () -> Void) -> some View {
+        EditorTool(symbol: symbol, help: help, theme: theme, action: action)
+    }
+}
+
+private struct EditorTool: View {
+    let symbol: Glyph
+    let help: String
+    let theme: Theme
+    var enabled = true
+    let action: () -> Void
+    var body: some View {
         Button(action: action) {
             GlyphIcon(symbol)
                 .foregroundStyle(enabled ? theme.text : theme.muted.opacity(0.5))
                 .iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small, active: enabled)
         }.buttonStyle(.flat).help(help).accessibilityLabel(help).disabled(!enabled)
+    }
+}
+
+struct HistoryButtons: View {
+    let controller: NoteEditorController
+    let theme: Theme
+    var body: some View {
+        HStack(spacing: 2) {
+            EditorTool(symbol: .undo, help: "Undo (⌘Z)", theme: theme, enabled: controller.canUndo) { controller.undo() }
+            EditorTool(symbol: .redo, help: "Redo (⇧⌘Z)", theme: theme, enabled: controller.canRedo) { controller.redo() }
+        }
     }
 }
 

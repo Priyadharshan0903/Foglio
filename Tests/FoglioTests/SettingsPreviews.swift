@@ -15,12 +15,12 @@ func renderSettingsPreviewsIfRequested() {
     defer { try? FileManager.default.removeItem(at: root); defaults.removePersistentDomain(forName: suite) }
     let store = Store(root: root); store.load()
     let state = AppState(defaults: defaults); state.section = .settings
-    state.agentConnectorStatus = "Connected · Reading only"
+    state.agentConnectorStatus = .connected(allowEdits: false)
     state.agentConnectorEnabled = true
     let calendar = CalendarSource(defaults: defaults, cacheRoot: root.appendingPathComponent("calendar"))
     func render<Content: View>(_ name: String, width: CGFloat = 1200, height: CGFloat = 860, content: Content) {
         let host = NSHostingView(rootView: content)
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = ActiveWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.contentView = host
         host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.15)); host.layoutSubtreeIfNeeded()
         if let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
@@ -37,12 +37,14 @@ func renderSettingsPreviewsIfRequested() {
         render("welcome-" + mode.rawValue, width: 900, height: 700,
                content: WorkspaceWelcome(session: session).environment(\.theme, state.theme))
         for action in [OrganizationForm.Mode.create, .join] {
-            let preview = SettingsCard(action.title, hint: action.hint, theme: state.theme) {
-                OrganizationForm(session: session, mode: action, cancel: {})
-            }.frame(width: 460).padding(36).background(state.theme.bg).environment(\.theme, state.theme)
-                .preferredColorScheme(state.theme.isDark ? .dark : .light)
-            render(action.title + "-" + mode.rawValue, width: 532, height: 500, content: preview)
+            render(action.title + "-" + mode.rawValue, width: 900, height: 700,
+                   content: WorkspaceWelcome(session: session, form: action).environment(\.theme, state.theme)
+                    .preferredColorScheme(state.theme.isDark ? .dark : .light))
         }
+        session.message = "The team server is not running."
+        render("welcome-offline-" + mode.rawValue, width: 900, height: 700,
+               content: WorkspaceWelcome(session: session).environment(\.theme, state.theme))
+        session.message = nil
     }
     Task { await session.perform(.list, selecting: api.first.id) }
     let deadline = Date().addingTimeInterval(2)

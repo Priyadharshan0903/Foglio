@@ -49,6 +49,8 @@ struct ContinuousNoteEditor: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
+    /// The view scrolls to its caret while it still has no size, so a note that
+    /// is not being written in goes back to its top once it is laid out.
     func makeNSView(context: Context) -> NSScrollView {
         let view = NoteTextView()
         view.delegate = context.coordinator
@@ -94,11 +96,11 @@ struct ContinuousNoteEditor: NSViewRepresentable {
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
         context.coordinator.observeScroll(scroll)
-        if requestFocus {
-            DispatchQueue.main.async {
+        DispatchQueue.main.async {
+            if requestFocus {
                 view.window?.makeFirstResponder(view)
                 view.setSelectedRange(NSRange(location: view.string.utf16.count, length: 0))
-            }
+            } else { scroll.contentView.scroll(to: view.frame.origin) }
         }
         return scroll
     }
@@ -112,6 +114,7 @@ struct ContinuousNoteEditor: NSViewRepresentable {
         view.linkTextAttributes = [.foregroundColor: linkColor ?? checklistAccent, .underlineStyle: NSUnderlineStyle.single.rawValue]
         view.selectedTextAttributes = [.backgroundColor: checklistAccent.withAlphaComponent(0.22), .foregroundColor: color]
         view.insertionPointColor = checklistAccent
+        if view.textContainerInset.width != inset { view.textContainerInset.width = inset }
         view.configureChecklists(accent: checklistAccent, ink: checklistInk, outline: checklistOutline)
         (view.layoutManager as? NoteChecklistLayoutManager)?.codeBackground = codeBackground
         if coordinator.noteID != noteID || coordinator.lastPublished != markdown {

@@ -120,6 +120,49 @@ func taskWorkspaceTests() {
             catch { Check.equal(store.statuses, before, "invalid update leaves statuses intact") }
         } catch { Check.expect(false, "workflow check failed: \(error)") }
     }
+    Check.suite("Statuses — deleting moves the tasks first") {
+        let (store, root) = fresh()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let testing = try! store.addStatus(name: "Testing", category: .inProgress)
+        let shipped = try! store.addStatus(name: "Shipped", category: .done)
+        let open = TaskItem(label: "Open"), closed = TaskItem(label: "Closed"), other = TaskItem(label: "Other")
+        for task in [open, closed, other] { store.addTask(task) }
+        store.setStatus(taskId: open.id, statusID: testing.id); store.setStatus(taskId: closed.id, statusID: shipped.id)
+        @MainActor func task(_ item: TaskItem, in store: Store) -> TaskItem { store.tasks.first { $0.id == item.id }! }
+        let order = store.manuallyOrderedTasks.map(\.id), before = store.tasks, statuses = store.statuses
+        for (id, destination) in [("todo", "done"), (testing.id, testing.id), (testing.id, "gone"), ("gone", "todo")] {
+            Check.expect(store.failure { try store.deleteStatus(id: id, movingTasksTo: destination) } != nil, "a built-in, unknown or equal status is refused")
+        }
+        Check.expect(store.tasks == before && store.statuses == statuses, "a refused delete changes nothing")
+        Check.expect(store.failure { try store.deleteStatus(id: testing.id, movingTasksTo: "backlog") } == nil, "a custom status can be deleted")
+        Check.expect(!store.statuses.contains { $0.id == testing.id }, "the deleted status leaves the board")
+        Check.equal(store.status(for: task(open, in: store)).id, "backlog", "its tasks move to the chosen status")
+        Check.equal(task(other, in: store), before.first { $0.id == other.id }!, "other tasks do not change")
+        Check.equal(store.manuallyOrderedTasks.map(\.id), order, "the task order stays")
+        Check.expect(store.failure { try store.deleteStatus(id: shipped.id, movingTasksTo: "todo") } == nil, "a custom done status can be deleted")
+        Check.expect(!task(closed, in: store).done && task(closed, in: store).completedAt == nil, "moving out of a done status reopens the task")
+        let reloaded = Store(root: root); reloaded.load()
+        Check.equal(reloaded.statuses, store.statuses, "the deletion survives relaunch")
+        Check.equal(reloaded.status(for: task(open, in: reloaded)).id, "backlog", "moved tasks survive relaunch")
+
+        let brief = try! store.addStatus(name: "Brief", category: .inProgress)
+        store.setStatus(taskId: other.id, statusID: brief.id)
+        let removed = task(other, in: store)
+        store.deleteTask(id: other.id)
+        try! store.deleteStatus(id: brief.id, movingTasksTo: "todo")
+        store.addTask(removed)
+        Check.equal(task(other, in: store).statusID, "in_progress", "undo after deleting its status keeps the category")
+        let undone = Store(root: root); undone.load()
+        Check.equal(undone.statuses, store.statuses, "undo does not bring back a recovered column")
+
+        let late = try! store.addStatus(name: "Late", category: .todo)
+        store.setStatus(taskId: open.id, statusID: late.id)
+        let path = root.appendingPathComponent("tasks.json")
+        try! FileManager.default.removeItem(at: path)
+        try! FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
+        Check.expect(store.failure { try store.deleteStatus(id: late.id, movingTasksTo: "done") } != nil, "a failed save is reported")
+        Check.expect(store.statuses.contains { $0.id == late.id } && store.status(for: task(open, in: store)).id == late.id, "a failed save keeps the status and its tasks")
+    }
     Check.suite("Task links — both sides, replacing, conflicts") {
         let (store, root) = fresh()
         defer { try? FileManager.default.removeItem(at: root) }

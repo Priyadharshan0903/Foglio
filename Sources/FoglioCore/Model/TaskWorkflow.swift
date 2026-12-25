@@ -26,4 +26,11 @@ enum TaskLayout: String { case board, list, timeline }
 extension TaskItem {
     /// Old files had only `done`. A missing workflow becomes To do or Done.
     var workflowStatus: TaskWorkflow { done ? .done : (workflow == .done ? .todo : workflow ?? .todo) }
+
+    mutating func place(in status: TaskBoardStatus) {
+        statusID = status.id
+        workflow = status.category
+        done = status.category == .done
+        completedAt = done ? (completedAt ?? Clock.now()) : nil
+    }
 }

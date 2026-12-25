@@ -3,12 +3,12 @@
 DEV_COMPOSE = docker compose -f compose.yaml -f compose.dev.yaml
 
 build:
-	swift build
+	./scripts/swiftpm.sh debug build
 
 # Runs the raw binary — fine for quick checks, but it has no Info.plist so
 # macOS treats it as a background process. Use `make app` for the real thing.
 run: build
-	swift run Foglio
+	./scripts/swiftpm.sh debug run Foglio
 
 # `swift test` is unusable without Xcode (see Package.swift), so the suite is a
 # plain executable.
@@ -19,7 +19,7 @@ test dev-test:
 	@./scripts/swiftpm.sh $(TEST_CONFIG) run FoglioTests
 
 mcp:
-	@swift build --product FoglioMCP
+	@./scripts/swiftpm.sh debug build --product FoglioMCP
 
 bundle:
 	@./scripts/bundle.sh debug

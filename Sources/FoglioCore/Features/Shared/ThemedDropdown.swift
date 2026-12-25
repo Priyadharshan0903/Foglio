@@ -94,7 +94,7 @@ struct ThemedDropdown: View {
             .frame(maxWidth: field ? .infinity : nil, alignment: .leading)
             .background(presented ? theme.accentSoft : tint?.opacity(0.11) ?? .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
             .hoverHighlight(theme, cornerRadius: Theme.Radius.control, active: !presented)
-            .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(focused || presented ? theme.accentDeep : outlined || (field && !quiet) ? theme.line : .clear) }
+            .modifier(DropdownFrame(outlined: outlined, line: focused || presented ? theme.accentDeep : field && !quiet ? theme.line : .clear, theme: theme))
         }.buttonStyle(.flat).focused($focused).focusEffectDisabled()
             .opacity(concealed && !focused && !presented ? 0 : 1)
             .accessibilityLabel(title).accessibilityValue(value ?? "")
@@ -114,6 +114,19 @@ struct ThemedDropdown: View {
             if let view = anchor.view, view.window != nil { NativeMenu.open(NativeMenu.make(options, theme: theme), below: view) }
             presented = false
         }
+    }
+}
+
+/// Glass for a dropdown among buttons, a line for one in a form.
+private struct DropdownFrame: ViewModifier {
+    let outlined: Bool
+    let line: Color
+    let theme: Theme
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+        Group {
+            if outlined { content.glassControl(theme.raised, line: theme.line, in: shape) } else { content }
+        }.overlay { shape.strokeBorder(line).allowsHitTesting(false) }
     }
 }
 

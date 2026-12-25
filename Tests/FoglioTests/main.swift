@@ -1,6 +1,15 @@
 @testable import FoglioCore
 import Foundation
 
+// Renders the requested images and leaves the checks out.
+if ProcessInfo.processInfo.environment["FOGLIO_PREVIEWS_ONLY"] != nil {
+    MainActor.assumeIsolated {
+        renderPreviewsIfRequested(); renderTaskPreviewsIfRequested(); renderPagePreviewsIfRequested()
+        renderSettingsPreviewsIfRequested(); renderLandingAssetsIfRequested()
+    }
+    exit(0)
+}
+
 designTokenTests()
 MainActor.assumeIsolated { themeTests() }
 MainActor.assumeIsolated { themeSurfaceTests() }
@@ -20,6 +29,7 @@ MainActor.assumeIsolated { taskCompletionTests() }
 MainActor.assumeIsolated { attachmentTests() }
 sourceModeTests()
 calendarLabelTests()
+calendarPeriodTests()
 datePickerTests()
 icsTests()
 importerTests()
@@ -33,6 +43,7 @@ MainActor.assumeIsolated { selectionTests() }
 MainActor.assumeIsolated { folderExportTests() }
 taskListQueryTests()
 MainActor.assumeIsolated { taskGroupingTests() }
+boardLayoutTests()
 MainActor.assumeIsolated { noteTypingSaveTests() }
 MainActor.assumeIsolated { tasksTests() }
 MainActor.assumeIsolated { laneTests() }
@@ -51,6 +62,7 @@ Task { @MainActor in
     #if FOGLIO_DEV
     await workspaceTests()
     #endif
+    await calendarReloadTests()
     await connectorIntegrationTests()
     Check.finish()
 }

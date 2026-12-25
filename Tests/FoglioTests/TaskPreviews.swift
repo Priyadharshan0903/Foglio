@@ -55,7 +55,7 @@ func renderTaskPreviewsIfRequested() {
         let theme = mode.theme
         render("new-" + mode.rawValue, width: 1040, height: 740,
                content: TaskDetailEditor(task: TaskItem(label: "", lane: list), isNew: true,
-                                         store: store, theme: theme, onClose: {}, onDelete: {}))
+                                         store: store, theme: theme, onClose: {}, onDelete: {}).background(theme.surface))
         var example = updated
         example.meta = """
         ## Verify the new collection
@@ -71,7 +71,7 @@ func renderTaskPreviewsIfRequested() {
         - [ ] Check the order of the first three items
         """
         render("code-" + mode.rawValue, width: 1040, height: 740,
-               content: TaskDetailEditor(task: example, isNew: false, store: store, theme: theme, onClose: {}, onDelete: {}))
+               content: TaskDetailEditor(task: example, isNew: false, store: store, theme: theme, onClose: {}, onDelete: {}).background(theme.surface))
         render("dropdown-" + mode.rawValue, width: 600, height: 330, content:
             HStack(spacing: 20) {
                 DropdownPanel(title: "Status", theme: theme, search: "Find status", options: store.statuses.map { status in
@@ -90,7 +90,7 @@ func renderTaskPreviewsIfRequested() {
         state.taskLayout = .list
         render("list-" + mode.rawValue, width: 880, height: 720, content: TasksView(state: state, store: store))
         state.taskLayout = .board
-        render("editor-" + mode.rawValue, width: 1040, height: 740, content: TaskDetailEditor(task: updated, isNew: false, store: store, theme: mode.theme, onClose: {}, onDelete: {}))
+        render("editor-" + mode.rawValue, width: 1040, height: 740, content: TaskDetailEditor(task: updated, isNew: false, store: store, theme: mode.theme, onClose: {}, onDelete: {}).background(mode.theme.surface))
     }
     render("statuses", width: 600, height: 620, content: TaskStatusManager(store: store, theme: .dark))
     let previewToday = Calendar.current.date(from: DateComponents(year: 2026, month: 10, day: 11))!
