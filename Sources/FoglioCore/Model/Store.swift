@@ -812,6 +812,14 @@ final class Store {
         write(taskWorkspace, to: workspaceURL)
     }
 
+    /// Makes a change and returns why it failed or could not be saved, for the
+    /// view to show. `nil` means it is safely on disk.
+    func failure(of change: () throws -> Void) -> String? {
+        clearPersistenceError()
+        do { try change() } catch { return error.localizedDescription }
+        return persistenceError.map { "Could not save: " + $0 }
+    }
+
     private func validStatusName(_ name: String, excluding id: String? = nil) throws -> String {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, name.count <= 80, name.rangeOfCharacter(from: .newlines) == nil else { throw TaskWorkspaceError.invalidName }

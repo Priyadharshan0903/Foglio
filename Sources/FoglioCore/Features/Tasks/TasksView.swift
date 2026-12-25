@@ -15,6 +15,7 @@ struct TasksView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var managingStatuses = false
     @State private var renamingStatus: TaskBoardStatus?
+    @State private var columnMoveError: String?
     @State private var selectedPriority: TaskPriority?
     @State private var sort: TaskSort = .manual
     private var projects: [String] { Array(Set(store.tasks.compactMap(\.project).filter { !$0.isEmpty })).sorted() }
@@ -57,6 +58,9 @@ struct TasksView: View {
         }
         .sheet(isPresented: $managingStatuses) { TaskStatusManager(store: store, theme: theme) }
         .sheet(item: $renamingStatus) { TaskStatusManager(store: store, theme: theme, renaming: $0) }
+        .alert("The column order was not saved", isPresented: Binding(get: { columnMoveError != nil }, set: { if !$0 { columnMoveError = nil } })) {
+            Button("OK") { columnMoveError = nil }
+        } message: { Text(columnMoveError ?? "") }
         .confirmationDialog(pendingLaneDeletion.map { "Delete “\($0.label)”?" } ?? "",
                             isPresented: Binding(get: { pendingLaneDeletion != nil }, set: { if !$0 { pendingLaneDeletion = nil } }),
                             titleVisibility: .visible) {
@@ -165,11 +169,15 @@ struct TasksView: View {
         return [
             DropdownOption("Add task", .plus) { create(in: workflow) },
             DropdownOption("Rename status…", .pencil) { renamingStatus = workflow },
-            DropdownOption("Move left", .arrowLeft, enabled: index > 0) { try? store.updateStatus(id: workflow.id, position: index - 1) },
+            DropdownOption("Move left", .arrowLeft, enabled: index > 0) { moveColumn(workflow, to: index - 1) },
             DropdownOption("Move right", .arrowRight, enabled: index < store.statuses.count - 1) {
-                try? store.updateStatus(id: workflow.id, position: index + 1)
+                moveColumn(workflow, to: index + 1)
             }
         ]
+    }
+
+    private func moveColumn(_ workflow: TaskBoardStatus, to index: Int) {
+        columnMoveError = store.failure { try store.updateStatus(id: workflow.id, position: index) }
     }
 
     private var board: some View {

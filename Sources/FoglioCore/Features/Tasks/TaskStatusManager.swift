@@ -77,16 +77,13 @@ struct TaskStatusManager: View {
         .background(theme.bg).tint(theme.accentDeep).preferredColorScheme(theme.isDark ? .dark : .light)
     }
     private func save() {
-        do {
-            store.clearPersistenceError()
+        error = store.failure {
             if let editingID { try store.updateStatus(id: editingID, name: name) }
             else { _ = try store.addStatus(name: name, category: category) }
-            if let failure = store.persistenceError { error = "Could not save: " + failure; return }
-            editingID = nil; name = ""; error = nil
-        } catch { self.error = error.localizedDescription }
+        }
+        if error == nil { editingID = nil; name = "" }
     }
     private func move(_ status: TaskBoardStatus, to index: Int) {
-        do { try store.updateStatus(id: status.id, position: index) }
-        catch { self.error = error.localizedDescription }
+        error = store.failure { try store.updateStatus(id: status.id, position: index) }
     }
 }
