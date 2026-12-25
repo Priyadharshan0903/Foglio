@@ -304,21 +304,28 @@ final class AgentService {
         if let raw = a["due_date"]?.string { task.dueDate = raw.isEmpty ? nil : try AgentRevision.parse(raw) }
         if let value = a["estimate"]?.number { task.estimate = value == 0 ? nil : Int(value) }
         if let parent = a["parent_id"]?.string { task.parentID = parent.isEmpty ? nil : try self.task(["id": .string(parent)]).id }
+        let before = TaskLinks(of: task, among: store.tasks)
+        var links = before
         if let items = a["blocked_by"]?.array {
             var seen = Set<UUID>()
-            task.blockedBy = try items.map { try self.task(["id": $0]).id }.filter { seen.insert($0).inserted }
+            let ids = try items.map { try self.task(["id": $0]).id }.filter { seen.insert($0).inserted }
+            task.blockedBy = ids; links[.blockedBy] = Set(ids)
         }
-        for (key, path) in [("related_to", \TaskItem.relatedTo), ("duplicate_of", \TaskItem.duplicateOf)] {
+        for (key, kind, path) in [("related_to", TaskLinkKind.relatesTo, \TaskItem.relatedTo), ("duplicate_of", .duplicates, \TaskItem.duplicateOf)] {
             guard let items = a[key]?.array else { continue }
             var seen = Set<UUID>()
             let ids = try items.map { try self.task(["id": $0]).id }.filter { seen.insert($0).inserted }
-            task[keyPath: path] = ids.isEmpty ? nil : ids
+            task[keyPath: path] = ids.isEmpty ? nil : ids; links[kind] = Set(ids)
         }
         do {
             if a["parent_id"] != nil || a["type"] != nil { try TaskRelations.validateParent(of: task, among: store.tasks) }
             try TaskRelations.validate(task, among: store.tasks)
         }
         catch { throw ConnectorError("invalid_relation", error.localizedDescription) }
+        let twice = links.linkedTwice(since: before)
+        if let other = store.tasks.first(where: { twice.contains($0.id) }) {
+            throw ConnectorError("invalid_relation", "Two tasks can have only one link. \(other.ticketID) is already linked to this task in another way. Clear that link first.")
+        }
     }
     private func checkRevision(_ a: [String: JSON], _ revision: String) throws {
         guard a["revision"]?.string == revision else { throw ConnectorError("conflict", "This item changed after it was read. Get it again and apply your edit to the current content.") }

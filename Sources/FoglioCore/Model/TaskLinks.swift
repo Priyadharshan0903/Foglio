@@ -46,6 +46,14 @@ struct TaskLinks: Equatable {
         for kind in TaskLinkKind.allCases { self[kind].remove(id) }
     }
 
+    /// Tasks this edit of `original` links a second time. A pair that already had
+    /// two relations is left alone, so older data can still be edited.
+    func linkedTwice(since original: TaskLinks) -> Set<UUID> {
+        Set(ids.flatMap { kind, items in
+            items.subtracting(original[kind]).filter { id in ids.contains { $0.key != kind && $0.value.contains(id) } }
+        })
+    }
+
     /// This edit of `original`, made to links that may have changed since.
     func rebased(from original: TaskLinks, onto current: TaskLinks) -> TaskLinks {
         var result = current

@@ -232,6 +232,15 @@ func taskEditorTests() {
         settle(2) { state.taskEdit == nil && store.editingTaskIds.isEmpty }
         Check.expect(state.taskEdit == nil, "an unchanged task closes without asking")
         Check.expect(store.editingTaskIds.isEmpty, "agents can edit the task again once it closes")
+        state.openTask(second)
+        settle(2) { store.editingTaskIds.contains(second.id) }
+        store.addTask(TaskItem(label: "Third", lane: store.defaultLane, blockedBy: [second.id]))
+        settle(0.5)
+        Check.expect(!state.taskDraftChanged, "a link added elsewhere is not an edit made in the open editor")
+        state.requestTaskClose()
+        settle(2) { state.taskEdit == nil && store.editingTaskIds.isEmpty }
+        Check.expect(state.taskEdit == nil, "so the task still closes without asking")
+        Check.equal(store.tasks.first { $0.label == "Third" }?.blockedBy, [second.id], "and the new link stays")
         // The editor merges labels that differ only by case, so this opens with a change.
         var draft = second; draft.labels = ["Plan", "plan"]
         state.openTask(draft)

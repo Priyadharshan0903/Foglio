@@ -209,6 +209,13 @@ func connectorIntegrationTests() async {
         _ = try await call("task_update", ["id": linkA["id"]!, "revision": readA["revision"]!, "related_to": .array([])])
         Check.equal(try await call("task_get", ["id": linkB["id"]!])["related_to"]?.array?.count, 0, "clearing a relation from either side removes it")
         await fails("task_create", ["title": "Lost", "related_to": .array(["FOG-99999"])], code: "not_found")
+        await fails("task_create", ["title": "Twice", "blocked_by": .array([linkA["id"]!]), "related_to": .array([linkA["id"]!])], code: "invalid_relation")
+        let blocked = try await call("task_create", ["title": "Link C", "blocked_by": .array([linkA["id"]!])])
+        await fails("task_update", ["id": blocked["id"]!, "revision": blocked["revision"]!, "related_to": .array([linkA["id"]!])], code: "invalid_relation")
+        let blocker = try await call("task_get", ["id": linkA["id"]!])
+        await fails("task_update", ["id": linkA["id"]!, "revision": blocker["revision"]!, "duplicate_of": .array([blocked["id"]!])], code: "invalid_relation")
+        let switched = try await call("task_update", ["id": blocked["id"]!, "revision": blocked["revision"]!, "blocked_by": .array([]), "related_to": .array([linkA["id"]!])])
+        Check.equal(switched["related_to"]?.array?.first, linkA["id"], "clearing the first link in the same call allows another kind")
 
         Check.suite("Agents — manual ordering, validation, and stale order protection") {}
         let orderA = try await call("task_create", ["title": "Order A"])

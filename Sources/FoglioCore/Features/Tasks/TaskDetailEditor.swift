@@ -28,7 +28,9 @@ struct TaskDetailEditor: View {
     @State private var parentID: UUID?
     @State private var links: TaskLinks
     @State private var linking = false
-    private let originalLinks: TaskLinks
+    /// The links from when the editor opened. Kept in state, because `init` runs
+    /// again on redraw and would mistake a link added since for one removed here.
+    @State private var originalLinks: TaskLinks
     @State private var estimate: Int
     @State private var saveError: String?
     @State private var controller = NoteEditorController()
@@ -61,8 +63,9 @@ struct TaskDetailEditor: View {
         _dueDate = State(initialValue: task.dueDate ?? Calendar.current.startOfDay(for: Clock.now()))
         _estimate = State(initialValue: task.estimate ?? 0)
         _parentID = State(initialValue: task.parentID)
-        originalLinks = TaskLinks(of: task, among: store.tasks)
-        _links = State(initialValue: originalLinks)
+        let startLinks = TaskLinks(of: task, among: store.tasks)
+        _originalLinks = State(initialValue: startLinks)
+        _links = State(initialValue: startLinks)
     }
     private var labelValues: [String] {
         var seen = Set<String>()

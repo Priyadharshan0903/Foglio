@@ -166,6 +166,8 @@ func taskWorkspaceTests() {
         var trimmed = doubled; trimmed[.relatesTo] = []
         Check.equal(trimmed.rebased(from: doubled, onto: doubled)[.relatesTo], [], "removing one of two relations is saved")
         Check.equal(trimmed.rebased(from: doubled, onto: doubled)[.blockedBy], [c], "the other relation stays")
+        Check.equal(doubled.linkedTwice(since: trimmed), [c], "a second relation with the same task is found")
+        Check.equal(doubled.linkedTwice(since: doubled), [], "two relations from an older library can still be edited")
         store.deleteTask(id: a)
         Check.expect(links("B")[.blockedBy].isEmpty && links("C")[.duplicates].isEmpty, "deleting a task clears its links")
     }
