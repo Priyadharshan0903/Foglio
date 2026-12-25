@@ -26,7 +26,7 @@ On first launch, choose Personal, create an organization or join with an invite 
 
 ![Foglio Dev welcome screen with Personal, Create an organization and Join an organization](images/dev-welcome.png)
 
-1. Choose **Create organization**. Enter an organization name, first team name and ticket key such as `PLAT`. Each key starts with a letter and contains up to 12 letters or digits. Keys are unique within an organization.
+1. Choose **Create organization**. Enter an organization name and first team name. **Team ID** is optional and becomes the prefix of ticket IDs, as in `PLAT-1`. Leave it blank and the server makes one from the team name that no other team in the organization uses. Your own ID must start with a letter and contain up to 12 letters or digits.
 2. Check the **top of the sidebar** for the team and organization. **Connected** means Foglio verified membership with the local API. Notes and tasks are local, so two members can have different content and local ticket numbers.
 3. Add a note and task. Use the sidebar switcher to return to Personal, then switch back. The team’s note and task should reappear. Calendar and agent access stay in Personal.
 4. Open **Settings → Organizations**. Owners and admins can create more teams and select **Invite** for a team they belong to. The single-use code grants member access to that organization and team for the person who redeems it. The code expires after seven days.

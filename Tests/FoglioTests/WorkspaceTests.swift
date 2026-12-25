@@ -130,6 +130,9 @@ private func checkDisposableAPIIfRequested() async {
             Check.expect(false, "the API returned no team")
             return
         }
+        let unnamed = try await owner.memberships(.addTeam(organization: organization.id, team: "Platform", key: ""))
+        Check.expect(unnamed.organizations.first?.teams.contains { $0.id == unnamed.selectedTeamId && $0.ticketKey == "PLAT2" } == true,
+                     "a blank team ID gets a free one from the server")
         let code = try await owner.invite(team: id)
         let joined = try await guest.memberships(.join(code: code))
         Check.expect(joined.selectedTeamId == id && joined.organizations.first?.role == "member", "the native client joins as a member")

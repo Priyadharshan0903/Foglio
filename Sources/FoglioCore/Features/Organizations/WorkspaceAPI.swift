@@ -91,12 +91,17 @@ final class LocalWorkspaceAPI: NSObject, WorkspaceAPI, URLSessionTaskDelegate {
         case .list:
             return try await request("orgs")
         case let .create(name, team, key):
-            return try await request("orgs", ["organizationName": name, "teamName": team, "ticketKey": key])
+            return try await request("orgs", ["organizationName": name].merging(teamFields(team, key)) { $1 })
         case let .addTeam(id, team, key):
-            return try await request("orgs/\(id)/teams", ["teamName": team, "ticketKey": key])
+            return try await request("orgs/\(id)/teams", teamFields(team, key))
         case let .join(code):
             return try await request("invites/accept", ["code": code])
         }
+    }
+
+    // Without a key, the server picks one that no other team in the organization uses.
+    private func teamFields(_ team: String, _ key: String) -> [String: String] {
+        key.isEmpty ? ["teamName": team] : ["teamName": team, "ticketKey": key]
     }
 
     func invite(team: UUID) async throws -> String {
