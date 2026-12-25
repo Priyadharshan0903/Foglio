@@ -166,8 +166,6 @@ final class AppState {
 
     /// The search palette (⌘K).
     var searching = false
-    /// The sidebar's search button, which the palette grows out of.
-    @ObservationIgnored var searchAnchor: CGRect?
 
     /// Bumped to ask the window to put the caret in the page's filter field (⌘F).
     var searchFocusRequests = 0

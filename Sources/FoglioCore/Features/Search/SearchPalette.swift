@@ -8,20 +8,21 @@ struct SearchPalette: View {
     let teamActive: Bool
     /// Other workspaces to switch to. Empty outside Foglio Dev.
     let workspaces: [SearchResult]
-    /// Called once the panel has finished closing.
-    let onClosed: () -> Void
     @State private var query = ""
     private var theme: Theme { state.theme }
 
     var body: some View {
         let results = SearchIndex.results(for: query, in: store, teamActive: teamActive, workspaces: workspaces)
-        MorphPanel(presented: state.searching, source: state.sidebarVisible ? state.searchAnchor : nil, width: 580, top: 88,
-                   onBackdrop: { state.searching = false }, onClosed: onClosed) {
-            SearchPanel(query: $query, presented: state.searching, theme: theme, results: results,
-                        choose: choose, close: { state.searching = false })
+        ZStack(alignment: .topTrailing) {
+            Color.black.opacity(theme.isDark ? 0.3 : Glass.available ? 0.06 : 0.18).contentShape(Rectangle())
+                .onTapGesture { state.searching = false }.accessibilityHidden(true)
+            SearchPanel(query: $query, theme: theme, results: results, choose: choose, close: { state.searching = false })
+                .frame(width: 480).glassPanel(theme, cornerRadius: 14)
+                // Directly under the search button in the top bar.
+                .padding(.top, PageHeader<Text, EmptyView>.height + 6).padding(.trailing, 10)
         }
+        .ignoresSafeArea()
         .tint(theme.accentDeep)
-        .onChange(of: state.searching) { _, open in if open { query = "" } }
     }
 
     private func choose(_ result: SearchResult) {
@@ -41,7 +42,6 @@ struct SearchPalette: View {
 /// The search field and its results, with the row the arrow keys are on.
 private struct SearchPanel: View {
     @Binding var query: String
-    let presented: Bool
     let theme: Theme
     let results: [SearchResult]
     let choose: (SearchResult) -> Void
@@ -87,7 +87,6 @@ private struct SearchPanel: View {
         .onExitCommand(perform: close)
         .accessibilityElement(children: .contain).accessibilityLabel("Search").accessibilityAddTraits(.isModal)
         .onAppear { focused = true }
-        .onChange(of: presented) { _, open in if open { focused = true } }
     }
 
     private func chooseCurrent() {
