@@ -92,7 +92,7 @@ In **Settings → Shortcuts**, click the New Note shortcut and press a new combi
 
 **Day**, **Week** and **Month** show your meetings, with one color for each calendar. The arrows move by a day, week or month, **Today** returns to the current time, and the date button goes to any date. Meetings that overlap are shown side by side, and one that runs past midnight continues on the next day. In a month, click a day's number to open that day.
 
-Click a meeting for its details, to join it, or to start a note or a follow-up task from it; these are also in its context menu. **•••** has **Refresh** and **Calendar source…**, where you choose macOS Calendar, a calendar URL, or an `.ics` file. Foglio says so when a source cannot be read or an export is out of date. It does not show all-day events or create meetings.
+Click a meeting for its details, to join it, or to start a note or a follow-up task from it; these are also in its context menu. Today shows the next meeting and the day's schedule with the same details and actions. **•••** has **Refresh** and **Calendar source…**, where you choose macOS Calendar, a calendar URL, or an `.ics` file. Foglio says so when a source cannot be read or an export is out of date. It does not show all-day events or create meetings.
 
 ## Connect your agents
 

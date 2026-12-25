@@ -28,6 +28,17 @@ func todayTests() {
                     "0 due today · 0 in progress", "teams leave meetings out")
     }
 
+    Check.suite("Today — a meeting link reads as its service") {
+        func place(_ location: String) -> String? {
+            DayEvent(id: "1", title: "Call", start: now, end: now, location: location, organizer: "", attendees: [], calendar: "").placeName
+        }
+        Check.equal(place("https://meet.google.com/abc-defg-hij"), "Google Meet", "a link alone shows the service")
+        Check.equal(place("https://acme.zoom.us/j/123?pwd=x"), "Zoom", "company addresses belong to their service")
+        Check.equal(place("Room 4, https://teams.microsoft.com/l/1"), "Room 4", "a room is kept without the link")
+        Check.equal(place("https://example.com/map"), "https://example.com/map", "other links stay as written")
+        Check.equal(place("No location"), nil, "a missing place is left out")
+    }
+
     Check.suite("Timeline — dated tasks run from creation to their due date") {
         @MainActor func task(_ label: String, _ project: String?, from: Int, to: Int?) -> TaskItem {
             TaskItem(label: label, createdAt: due(from), project: project, dueDate: to.map(due))
