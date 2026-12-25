@@ -24,7 +24,7 @@ Write in a familiar editor, organize tasks on a board, list or timeline, and tur
 - **Make it yours:** four themes with nine accent colors or your own, custom colors, corners and spacing, your own fonts and text sizes, a themed date picker, quick capture, a customizable global New Note shortcut, and focused Settings pages.
 - **Take your work with you:** export readable Markdown and a restorable archive with attachments. Import asks before replacing your library.
 
-Notes are listed by when you last edited them. **•••** has **Select notes…**, to move or delete several at once, and **Recently deleted**, where a note can be restored for 10 days. Older libraries and archives still load. Foglio ignores retired activity logs and goals and leaves their original files untouched. New exports omit those sections.
+Folders sit beside the notes, which are listed by when you last edited them; drop a note on a folder to move it. **•••** has **Select notes…**, to move or delete several at once, **Hide folders**, and **Recently deleted**, where a note can be restored for 10 days. Older libraries and archives still load. Foglio ignores retired activity logs and goals and leaves their original files untouched. New exports omit those sections.
 
 ## Get started
 

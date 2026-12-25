@@ -127,6 +127,12 @@ final class AppState {
     var selectingNotes = false
     var noteSelection: Set<UUID> = []
 
+    /// Ends a selection too, since it could hold notes that are no longer in view.
+    func showFolder(_ folder: Folder?) {
+        folderFilter = folder
+        endNoteSelection()
+    }
+
     /// Leaves selection mode, dropping whatever was ticked.
     func endNoteSelection() {
         selectingNotes = false
@@ -184,6 +190,8 @@ final class AppState {
     var calendarScope: CalendarScope = .week {
         didSet { defaults.set(calendarScope.rawValue, forKey: "calendarScope") }
     }
+
+    var noteFoldersVisible = true { didSet { defaults.set(noteFoldersVisible, forKey: "noteFoldersVisible") } }
 
     var taskPlacement: TaskPlacement = .dialog {
         didSet { defaults.set(taskPlacement.rawValue, forKey: "taskPlacement") }
@@ -284,6 +292,7 @@ final class AppState {
         if defaults.object(forKey: "sidebarWidth") != nil {
             sidebarWidth = min(max(CGFloat(defaults.double(forKey: "sidebarWidth")), Self.sidebarWidths.min), Self.sidebarWidths.max)
         }
+        if defaults.object(forKey: "noteFoldersVisible") != nil { noteFoldersVisible = defaults.bool(forKey: "noteFoldersVisible") }
         taskLayout = TaskLayout(rawValue: defaults.string(forKey: "taskLayout") ?? "") ?? .board
         taskGrouping = TaskGrouping(rawValue: defaults.string(forKey: "taskGrouping") ?? "") ?? .none
         calendarScope = CalendarScope(rawValue: defaults.string(forKey: "calendarScope") ?? "") ?? .week

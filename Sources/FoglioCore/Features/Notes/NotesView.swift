@@ -13,11 +13,7 @@ struct NotesView: View {
     /// not because it can't be undone. One list rather than one note, because
     /// the same dialog confirms a whole selection.
     @State private var pendingDeletion: [Note] = []
-    @State private var showFolders = false
-
-    /// The folder currently being named, or renamed — see `FolderEdit`.
-    @State private var folderEdit: FolderEdit?
-    @FocusState private var folderFieldFocused: Bool
+    @State private var width: CGFloat = 1000
 
     private var theme: Theme { state.theme }
 
@@ -49,8 +45,9 @@ struct NotesView: View {
         VStack(spacing: 0) {
             header
             HStack(spacing: 0) {
-                if showFolders {
-                    folderPane
+                if showsFolders {
+                    NoteFolders(state: state, store: store).frame(width: Theme.scaled(190))
+                        .transition(.move(edge: .leading).combined(with: .opacity))
                     Divider().overlay(theme.line)
                 }
                 if visibleNotes.isEmpty { emptyPage } else {
@@ -62,6 +59,7 @@ struct NotesView: View {
                 }
             }
         }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
         .background(theme.page).environment(\.theme, theme)
         .onChange(of: state.folderFilter) { _, _ in reconcileSelection() }
         .onChange(of: state.search) { _, _ in
@@ -142,6 +140,11 @@ struct NotesView: View {
 
     // MARK: - Header
 
+    /// A narrow window keeps its space for the note, and offers the folders in
+    /// a menu instead.
+    private var fitsFolders: Bool { width >= Theme.scaled(900) }
+    private var showsFolders: Bool { state.noteFoldersVisible && fitsFolders }
+
     private var chosen: [Note] { visibleNotes.filter { state.noteSelection.contains($0.id) } }
 
     private var subtitle: String {
@@ -154,11 +157,14 @@ struct NotesView: View {
     private var header: some View {
         PageHeader(state.folderFilter?.label ?? "All notes", subtitle: subtitle) {
             if state.selectingNotes { selectionActions } else {
-                PageFilterField(state: state, placeholder: "Filter notes")
+                if !showsFolders { folderMenu }
+                PageFilterField(state: state, placeholder: "Filter notes", width: fitsFolders ? 220 : 150)
                 newNoteButton
                 ThemedDropdown(title: "Notes options", theme: theme, symbol: .ellipsis, options: [
                     DropdownOption("Select notes…", .circleCheck, enabled: !visibleNotes.isEmpty) { state.selectingNotes = true },
-                    DropdownOption(showFolders ? "Hide folders" : "Show folders", .folder) { showFolders.toggle() },
+                    DropdownOption(state.noteFoldersVisible ? "Hide folders" : "Show folders", .folder, enabled: fitsFolders) {
+                        Motion.perform { state.noteFoldersVisible.toggle() }
+                    },
                     .divider,
                     DropdownOption("Recently deleted (\(store.activeTrash().count))", .trash) { state.showingDeletedNotes = true }
                 ])
@@ -166,6 +172,14 @@ struct NotesView: View {
         }
         .overlay(alignment: .bottom) { PageLine() }
         .motion(Motion.fade, value: state.selectingNotes)
+    }
+
+    private var folderMenu: some View {
+        ThemedDropdown(title: "Folder", theme: theme, value: state.folderFilter?.label ?? "All notes", outlined: true, options: [
+            DropdownOption("All notes", .files, selected: state.folderFilter == nil) { state.showFolder(nil) }, .divider
+        ] + store.folders.map { folder in
+            DropdownOption(folder.label, .folder, selected: state.folderFilter == folder) { state.showFolder(folder) }
+        })
     }
 
     /// Takes the place of the page's actions while notes are being ticked.
@@ -192,197 +206,6 @@ struct NotesView: View {
         } label: { Label("New note", icon: .plus) }
             .buttonStyle(.primaryAction)
             .help("New note in \(state.folderFilter?.label ?? Folder.scratch.label) (⌘N)")
-    }
-
-    // MARK: - Folders
-
-    /// The inline folder text field — one piece of state, because it is one
-    /// control: `folder == nil` is naming a new folder, otherwise it is
-    /// renaming that one.
-    private struct FolderEdit: Equatable {
-        var folder: Folder?
-        var text: String
-    }
-
-    private var folderPane: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 4) {
-                Text("Folders")
-                    .font(Theme.font(.label, .medium))
-                    .foregroundStyle(theme.muted)
-                Spacer(minLength: 4)
-                Button {
-                    folderEdit = FolderEdit(folder: nil, text: "")
-                    folderFieldFocused = true
-                } label: {
-                    GlyphIcon(.plus, .small)
-                        .foregroundStyle(theme.muted)
-                        .padding(3)
-                        .hoverHighlight(theme, cornerRadius: Theme.Radius.small)
-                }
-                .buttonStyle(.flat)
-                .help("New folder")
-            }
-            .padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 6)
-
-            // Scrolls because the list is no longer three fixed rows: enough
-            // folders would otherwise push the pane past the bottom of the
-            // window with no way to reach them.
-            ScrollView {
-                VStack(alignment: .leading, spacing: 4) {
-                    folderList
-                }
-            }
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 16)
-        .frame(width: Theme.scaled(168))
-        .frame(maxHeight: .infinity)
-        .background(theme.surface)
-    }
-
-    @ViewBuilder
-    private var folderList: some View {
-        folderRow(nil, label: "All notes", icon: .files, count: store.notes.count)
-
-        ForEach(store.folders) { folder in
-            if folderEdit?.folder == folder {
-                folderField(placeholder: folder.label)
-            } else {
-                folderRow(
-                    folder,
-                    label: folder.label,
-                    icon: .folder,
-                    count: store.notes.filter { $0.folder == folder }.count
-                )
-                .contextMenu {
-                    Button("Rename…") {
-                        folderEdit = FolderEdit(folder: folder, text: folder.rawValue)
-                        folderFieldFocused = true
-                    }
-                    // Scratch is where the notes of a deleted folder land,
-                    // so it is the one folder that has to stay.
-                    if folder != .scratch {
-                        Button("Delete Folder", role: .destructive) { deleteFolder(folder) }
-                    }
-                }
-            }
-        }
-
-        // Naming a new folder: the field sits at the end of the list,
-        // where the folder itself is about to appear.
-        if let edit = folderEdit, edit.folder == nil {
-            folderField(placeholder: "Folder name")
-        }
-    }
-
-    private func folderField(placeholder: String) -> some View {
-        TextField(placeholder, text: Binding(
-            get: { folderEdit?.text ?? "" },
-            set: { folderEdit?.text = $0 }
-        ))
-        .textFieldStyle(.plain)
-        .font(Theme.font(.body))
-        .foregroundStyle(theme.text)
-        .focused($folderFieldFocused)
-        // Focus is taken here rather than where the edit starts: the field
-        // doesn't exist yet at that point, so a `@FocusState` set from the
-        // button would land on nothing.
-        .onAppear { folderFieldFocused = true }
-        .onSubmit { commitFolderEdit() }
-        // Escape abandons the name. Without this it would fall through to the
-        // window, which reads Escape as "close" — a heavy answer to a typo.
-        .onExitCommand { cancelFolderEdit() }
-        // Clicking away is a cancel, not a commit: a half-typed name shouldn't
-        // become a folder because focus moved.
-        .onChange(of: folderFieldFocused) { _, focused in
-            if !focused { folderEdit = nil }
-        }
-        .padding(.horizontal, 10).padding(.vertical, 8)
-        .background(theme.field)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                .strokeBorder(theme.line, lineWidth: 1)
-        )
-    }
-
-    private func cancelFolderEdit() {
-        folderEdit = nil
-        folderFieldFocused = false
-    }
-
-    private func commitFolderEdit() {
-        guard let edit = folderEdit,
-              !edit.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        if let existing = edit.folder {
-            store.renameFolder(existing, to: edit.text)
-            // Follow the rename, so the pane doesn't jump back to All notes.
-            if state.folderFilter == existing { state.folderFilter = Folder(edit.text) }
-        } else if let created = store.addFolder(named: edit.text) {
-            state.folderFilter = created
-        }
-        folderEdit = nil
-        folderFieldFocused = false
-    }
-
-    private func deleteFolder(_ folder: Folder) {
-        if state.folderFilter == folder { state.folderFilter = nil }
-        store.deleteFolder(folder)
-    }
-
-    private func folderRow(_ folder: Folder?, label: String, icon: Glyph, count: Int) -> some View {
-        let selected = state.folderFilter == folder
-        return Button {
-            state.folderFilter = folder
-            // A selection made under one filter would act on notes you can no
-            // longer see, so changing filter ends it.
-            state.endNoteSelection()
-        } label: {
-            HStack(spacing: 9) {
-                GlyphIcon(icon)
-                Text(label).font(Theme.font(.body)).lineLimit(1)
-                Spacer(minLength: 4)
-                Text("\(count)").font(Theme.code(.caption)).foregroundStyle(theme.muted)
-            }
-            .foregroundStyle(selected ? theme.text : theme.muted)
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(selected ? theme.accentSoft : .clear)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
-        }
-        .buttonStyle(.flat)
-        .modifier(FolderDrop(folder: folder, theme: theme) { ids in
-            guard let folder else { return }
-            store.move(noteIds: ids, to: folder)
-        })
-    }
-
-    /// Notes dropped on a folder row are filed there. "All notes" isn't a
-    /// folder, so it takes no drops.
-    private struct FolderDrop: ViewModifier {
-        let folder: Folder?
-        let theme: Theme
-        let onDrop: ([UUID]) -> Void
-
-        @State private var targeted = false
-
-        func body(content: Content) -> some View {
-            guard folder != nil else { return AnyView(content) }
-            return AnyView(
-                content
-                    .background(
-                        RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                            .fill(targeted ? theme.accentSoft : .clear)
-                    )
-                    .dropDestination(for: String.self) { payload, _ in
-                        let ids = payload.flatMap(NoteDrag.ids(from:))
-                        guard !ids.isEmpty else { return false }
-                        onDrop(ids)
-                        return true
-                    } isTargeted: { targeted = $0 }
-            )
-        }
     }
 
     // MARK: - Editor
