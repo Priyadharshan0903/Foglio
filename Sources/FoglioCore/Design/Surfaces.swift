@@ -40,7 +40,8 @@ enum Mark: Int, CaseIterable {
     /// `Hasher` is seeded per process, so this uses FNV-1a instead.
     static func named(_ name: String) -> Mark {
         let hash = name.lowercased().utf8.reduce(UInt64(0xcbf29ce484222325)) { ($0 ^ UInt64($1)) &* 0x100000001b3 }
-        return allCases[Int(hash % UInt64(allCases.count))]
+        // The low bits alone repeat for similar names, so fold the high bits in.
+        return allCases[Int((hash ^ (hash >> 29)) % UInt64(allCases.count))]
     }
 }
 
