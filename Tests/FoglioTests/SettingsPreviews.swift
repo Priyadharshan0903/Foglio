@@ -23,13 +23,17 @@ func renderSettingsPreviewsIfRequested() {
         let window = ActiveWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.contentView = host
         host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.15)); host.layoutSubtreeIfNeeded()
-        if let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+        if ProcessInfo.processInfo.environment["FOGLIO_PAGE_PREVIEW_LIVE"] != nil, let image = liveImage(of: window) {
+            try! NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!.write(to: output.appendingPathComponent(name + ".png"))
+        } else if let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
             host.cacheDisplay(in: host.bounds, to: bitmap)
             try! bitmap.representation(using: .png, properties: [:])!.write(to: output.appendingPathComponent(name + ".png"))
         }
         window.close()
     }
     #if FOGLIO_DEV
+    // The checks have no icon of their own, and Welcome shows the app's.
+    if let icon = NSImage(contentsOfFile: "build/Foglio.icns") { NSApplication.shared.applicationIconImage = icon }
     let api = FixtureWorkspaceAPI()
     let session = WorkspaceSession(state: state, personal: store, defaults: defaults, api: api)
     for mode in [ThemeMode.dark, .light] {

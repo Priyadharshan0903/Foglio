@@ -4,20 +4,26 @@ A native Mac workspace for notes, tasks, and your calendar—with a local MCP co
 
 Write in a familiar editor, organize tasks on a board, list or timeline, and turn meetings into notes and follow-ups. Choose a theme and accent color; your notes stay in Markdown and your task data stays on your Mac.
 
-![Foglio task board in Ember, showing ticket IDs, custom statuses, priorities, and project details](docs/images/tasks-board.png)
+![Foglio task board in the Dark theme, with a sidebar of projects, status lanes, stories and their sub-items, due dates and priorities](docs/images/tasks-board.png)
 
 *Actual app renders from the test preview fixtures. All notes, tasks, and connection states shown here are examples.*
 
 ## A closer look
 
 <table>
-<tr><th>Notes</th><th>Task details</th></tr>
+<tr><th>Today</th><th>Task details</th></tr>
 <tr>
-<td><img src="docs/images/notes-editor.png" alt="Foglio Notes with a studio-launch checklist and rich text" width="720"></td>
-<td><img src="docs/images/task-editor.png" alt="Task description editor with a separate properties panel and a stable ticket ID" width="720"></td>
+<td><img src="docs/images/today.png" alt="Today with the next meeting, tasks that need attention, recent notes and the day's schedule" width="720"></td>
+<td><img src="docs/images/task-editor.png" alt="A story open over the board, with its description and sub-items beside its properties" width="720"></td>
+</tr>
+<tr><th>Notes</th><th>Calendar</th></tr>
+<tr>
+<td><img src="docs/images/notes-editor.png" alt="Notes with folders, a list by date and a note with a checklist" width="720"></td>
+<td><img src="docs/images/calendar.png" alt="A week of meetings from three calendars, each with its own color" width="720"></td>
 </tr>
 </table>
 
+- **Today:** the next meeting, tasks that are overdue, due today or in progress, what is coming up, recent notes and the day's schedule.
 - **Notes:** rich text, headings, highlights, nested numbered and unordered lists, circular checklists, quotes, code, tables, links, and attachments. Paste from a web page and the formatting stays; paste or drop images and files straight into a note. Markdown files remain readable outside Foglio.
 - **Tasks:** board, list and timeline views, drag between or within status columns with saved manual ordering, custom statuses, stable `FOG-42` ticket IDs, story, task, and bug types with subtasks and sub-bugs, priorities, projects, assignees, labels, due dates, estimates, and blocking relationships.
 - **Calendar:** day, week and month views of macOS Calendar, a calendar URL, or an `.ics` file. Create a meeting note or a follow-up task without leaving the workspace.
@@ -82,7 +88,7 @@ Drag the edge of the sidebar to resize it, and press **⌃⌘S** to hide or show
 
 Choose **Settings → Appearance** to pick a theme (Light, Paper, Dark or Midnight) and, separately, one of nine accent colors. The accent is used for main actions, links and the current date. Themes chosen in earlier versions open as the closest new theme and accent.
 
-The same page also lets you use any accent color, change the background, sidebar, card, text and status colors of each theme, and adjust corners, spacing, line strength, status tint, transparency, shadows and animations. Foglio warns you when text becomes hard to read, and **Restore default style** undoes all of it.
+The same page also lets you use any accent color, change the background, sidebar, card, text and status colors of each theme, and adjust corners, spacing, line strength, status tint, transparency, shadows and animations. On macOS 26 and later, the sidebar, page headers, buttons and panels are Liquid Glass; **Glass** sets it from frosted to clear, and turning off **Transparency** makes every surface solid. Foglio warns you when text becomes hard to read, and **Restore default style** undoes all of it.
 
 Choose **Settings → Fonts & text** to change the app font, the font of notes and the code font to any font installed on your Mac, and to set text sizes, line spacing and how wide the text of a note may get. Buttons and icons grow with the text. Your Markdown files are not changed.
 

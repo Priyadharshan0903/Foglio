@@ -64,9 +64,10 @@ when a tool adds them by default.
   followed by `swift run --disable-sandbox FoglioTests`.
 - Add meaningful checks for changed persistence, migration, ordering, revisions,
   permissions, and validation. Avoid tests that only mirror layout code.
-- Build the app with `swift build --product Foglio`; add `--disable-sandbox` when
-  required by the runner.
-- `FOGLIO_TASK_PREVIEWS`, `FOGLIO_SETTINGS_PREVIEWS`, and `FOGLIO_LANDING_ASSETS`
+- Build the app with `./scripts/swiftpm.sh debug build --product Foglio`; set
+  `FOGLIO_DISABLE_SWIFT_SANDBOX=1` when required by the runner. Plain `swift build`
+  records an old SDK, and macOS then leaves out Liquid Glass.
+- `FOGLIO_PAGE_PREVIEWS`, `FOGLIO_TASK_PREVIEWS`, `FOGLIO_SETTINGS_PREVIEWS`, and `FOGLIO_LANDING_ASSETS`
   enable isolated native PNG rendering in `FoglioTests`. Inspect relevant images
   for layout changes; see the screenshot guide for regeneration commands.
 - Website changes: `npm --prefix website run build`; check links, assets, tool
