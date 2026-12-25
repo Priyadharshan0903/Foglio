@@ -14,6 +14,7 @@ struct TasksView: View {
     @State private var completingTaskIDs: Set<UUID> = []
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     private var reduceMotion: Bool { Motion.isReduced(systemReduceMotion) }
+    @State private var collapsedStatuses: Set<String> = []
     @State private var managingStatuses = false
     @State private var renamingStatus: TaskBoardStatus?
     @State private var columnMoveError: String?
@@ -330,89 +331,54 @@ struct TasksView: View {
         }.buttonStyle(.flat).help("Add task to \(workflow.label)").accessibilityLabel("Add task to \(workflow.label)")
     }
 
-    private func chip(_ text: String, symbol: Glyph? = nil, color: Color? = nil) -> some View {
-        HStack(spacing: 4) {
-            if let symbol { GlyphIcon(symbol, .small) }
-            Text(text).font(Theme.font(.caption)).lineLimit(1)
-        }
-        .foregroundStyle(color ?? theme.muted).padding(.horizontal, 6).frame(height: Theme.scaled(19))
-        .overlay { RoundedRectangle(cornerRadius: Theme.Radius.small).strokeBorder(theme.line) }
-    }
-
     private var list: some View {
         GeometryReader { geometry in
-            let wide = geometry.size.width >= 760
+            let columns = TaskTableColumn.fitting(geometry.size.width - 2 * Theme.Size.gutter, inProject: state.taskProject != nil)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
                     ForEach(store.statuses) { workflow in
                         let tasks = visible.filter { store.status(for: $0).id == workflow.id }
                         if !tasks.isEmpty {
                             SwiftUI.Section {
-                                // Keep row identities scoped to their status group so
-                                // moving a UUID refreshes its captured completion state.
-                                LazyVStack(alignment: .leading, spacing: 0) {
-                                    ForEach(tasks) { task in listRow(task, wide: wide) }
-                                }.padding(.bottom, 10)
+                                if !collapsedStatuses.contains(workflow.id) { listGroup(tasks, columns: columns) }
+                                Color.clear.frame(height: 14)
                             } header: { listHeader(workflow, count: tasks.count) }
                         }
                     }
                     if visible.isEmpty { emptyList }
-                }.padding(.horizontal, 11).padding(.bottom, 16)
+                }.padding(.horizontal, Theme.Size.gutter).padding(.vertical, 16)
             }
         }
+    }
+
+    private func listGroup(_ tasks: [TaskItem], columns: [TaskTableColumn]) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.control)
+        // Keep row identities scoped to their status group so moving a UUID
+        // refreshes its captured completion state.
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            TaskTableHeader(columns: columns)
+            ForEach(tasks) { task in listRow(task, columns: columns, last: task.id == tasks.last?.id) }
+        }
+        .background(theme.card, in: shape).clipShape(shape).overlay { shape.strokeBorder(theme.line).allowsHitTesting(false) }
+        .padding(.top, 8).transition(.opacity)
     }
 
     private func listHeader(_ workflow: TaskBoardStatus, count: Int) -> some View {
-        HStack(spacing: 8) {
-            statusIcon(workflow)
-            Text(workflow.label).font(Theme.font(.body, .semibold)).foregroundStyle(theme.text)
-            Text("\(count)").font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted)
-            Spacer()
-            Button { create(in: workflow) } label: {
-                GlyphIcon(.plus).foregroundStyle(theme.muted)
+        let open = !collapsedStatuses.contains(workflow.id)
+        return StatusHeading(status: workflow, count: count, tint: state.appearance.laneTint) {
+            Button { Motion.perform { collapsedStatuses.formSymmetricDifference([workflow.id]) } } label: {
+                GlyphIcon(.chevronDown).foregroundStyle(theme.muted).rotationEffect(.degrees(open ? 0 : -90))
                     .iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small)
-            }.buttonStyle(.flat).help("Add task to \(workflow.label)").accessibilityLabel("Add task to \(workflow.label)")
-        }
-        .padding(.leading, 10).padding(.trailing, 6).frame(height: Theme.Size.row)
-        // Opaque beneath the tint, because rows scroll under a pinned header.
-        .background(theme.track, in: RoundedRectangle(cornerRadius: Theme.Radius.control)).background(theme.page)
-        .accessibilityElement(children: .contain)
+            }.buttonStyle(.flat).padding(.leading, -7).padding(.trailing, -5)
+                .help(open ? "Collapse" : "Expand").accessibilityLabel("\(open ? "Collapse" : "Expand") \(workflow.label)")
+        } actions: { addButton(workflow) }
     }
 
-    private func listRow(_ task: TaskItem, wide: Bool) -> some View {
-        let children = store.tasks.filter { $0.parentID == task.id }
-        let blocked = store.tasks.contains { (task.blockedBy ?? []).contains($0.id) && !$0.done }
-        return Button { state.openTask(task) } label: {
-            HStack(spacing: 10) {
-                PriorityMark(priority: task.taskPriority)
-                TypeMark(type: task.taskType)
-                Text(task.ticketID).font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted).lineLimit(1)
-                    .frame(minWidth: Theme.scaled(50), alignment: .leading).fixedSize()
-                statusIcon(store.status(for: task))
-                TaskTitle(task: task, theme: theme, font: Theme.font(.body, .medium), lineLimit: 1,
-                          animateCompletion: completingTaskIDs.contains(task.id)).layoutPriority(1)
-                if blocked { chip("Blocked", symbol: .ban, color: theme.attention).fixedSize() }
-                if !children.isEmpty { chip("\(children.filter(\.done).count) of \(children.count)", symbol: .listChecks).fixedSize() }
-                Spacer(minLength: 8)
-                if wide {
-                    ForEach((task.labels ?? []).prefix(2), id: \.self) { chip($0) }
-                    if store.lanes.count > 1 && selectedList == nil {
-                        Text(task.lane.label).font(Theme.font(.label)).foregroundStyle(theme.muted).lineLimit(1)
-                    }
-                    if let project = task.project, !project.isEmpty, state.taskProject == nil {
-                        ProjectLabel(name: project, store: store).frame(width: Theme.scaled(112), alignment: .leading)
-                    }
-                } else if let project = task.project, !project.isEmpty, state.taskProject == nil {
-                    ProjectMark(name: project, store: store).help(project)
-                        .accessibilityElement(children: .ignore).accessibilityLabel("Project \(project)")
-                }
-                Group { if let name = task.assignee, !name.isEmpty { AssigneeMark(name: name) } else { Color.clear } }
-                    .frame(width: 20, height: 20)
-                Group { if task.dueDate != nil { DueLabel(task: task) } else { Color.clear } }
-                    .frame(width: Theme.scaled(48), height: Theme.scaled(16), alignment: .trailing)
-            }
-            .padding(.horizontal, 10).frame(height: Theme.Size.listRow).hoverHighlight(theme, cornerRadius: Theme.Radius.control)
-            .overlay(alignment: .bottom) { Rectangle().fill(theme.lineSoft).frame(height: 1) }
+    private func listRow(_ task: TaskItem, columns: [TaskTableColumn], last: Bool) -> some View {
+        Button { state.openTask(task) } label: {
+            TaskTableRow(task: task, columns: columns, store: store, showsProject: state.taskProject == nil,
+                         animateCompletion: completingTaskIDs.contains(task.id))
+                .overlay(alignment: .bottom) { if !last { Rectangle().fill(theme.lineSoft).frame(height: 1) } }
         }.buttonStyle(.flat)
             .tracksTaskFrame(task.id, in: state)
             .overlay {
@@ -469,7 +435,6 @@ struct TasksView: View {
         Button("Delete task", role: .destructive) { delete(task) }
     }
 
-    private func statusIcon(_ workflow: TaskBoardStatus) -> some View { StatusMark(status: workflow) }
     private func place(_ id: UUID, beside task: TaskItem, after: Bool) {
         if store.placeTask(taskId: id, statusID: store.status(for: task).id, relativeTo: task.id,
                            after: after) { sort = .manual }
