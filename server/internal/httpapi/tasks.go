@@ -35,9 +35,10 @@ type task struct {
 	TicketNumber int64       `json:"ticketNumber"`
 	Version      int64       `json:"version"`
 	taskFields
-	CreatedAt   time.Time  `json:"createdAt"`
-	UpdatedAt   time.Time  `json:"updatedAt"`
-	CompletedAt *time.Time `json:"completedAt"`
+	CreatedAt    time.Time     `json:"createdAt"`
+	UpdatedAt    time.Time     `json:"updatedAt"`
+	CompletedAt  *time.Time    `json:"completedAt"`
+	PullRequests []pullRequest `json:"pullRequests"`
 
 	descriptionVersion int64
 }
@@ -53,10 +54,8 @@ func listStatuses(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, error
 	if teamID.Scan(r.PathValue("team")) != nil {
 		return nil, badInput
 	}
-	if member, err := q.IsTeamMember(r.Context(), db.IsTeamMemberParams{TeamID: teamID, UserID: actor}); err != nil {
+	if err := requireMember(r.Context(), q, teamID, actor); err != nil {
 		return nil, err
-	} else if !member {
-		return nil, noTeamAccess
 	}
 	rows, err := q.ListStatuses(r.Context(), teamID)
 	if err != nil {
@@ -81,7 +80,7 @@ func loadTasks(ctx context.Context, q *db.Queries, teamID pgtype.UUID, ids []pgt
 	for _, row := range rows {
 		t := &task{ID: row.ID, TicketNumber: row.TicketNumber, Version: row.Version,
 			CreatedAt: row.CreatedAt.Time.UTC(), UpdatedAt: row.UpdatedAt.Time.UTC(), CompletedAt: timeOrNil(row.CompletedAt),
-			descriptionVersion: row.DescriptionVersion,
+			descriptionVersion: row.DescriptionVersion, PullRequests: []pullRequest{},
 			taskFields: taskFields{Title: &row.Title, Description: &row.Description, StatusID: &row.StatusID, Rank: &row.Rank,
 				Type: &row.Type, Priority: &row.Priority, Project: textOrNil(row.Project), AssigneeID: uuidOrNil(row.AssigneeID),
 				Labels: append([]string{}, row.Labels...), DueAt: timeOrNil(row.DueAt), ParentID: uuidOrNil(row.ParentID),
@@ -91,7 +90,7 @@ func loadTasks(ctx context.Context, q *db.Queries, teamID pgtype.UUID, ids []pgt
 		}
 		tasks[row.ID] = t
 	}
-	return tasks, nil
+	return tasks, addPullRequests(ctx, q, teamID, tasks, ids)
 }
 
 func (w write) task(ctx context.Context) (*task, error) {
