@@ -177,9 +177,12 @@ struct TaskColumnDropDecoration: ViewModifier {
     let theme: Theme
     func body(content: Content) -> some View {
         content
-            .background(active ? theme.accentSoft : theme.field.opacity(0.5))
-            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(active ? theme.accentDeep : .clear, lineWidth: 1))
+            // The highlight reaches into the gap between lanes, clear of the cards.
+            .background {
+                let shape = RoundedRectangle(cornerRadius: Theme.Radius.card)
+                shape.fill(active ? theme.accentSoft : .clear)
+                    .overlay { shape.strokeBorder(active ? theme.accentDeep : .clear) }.padding(-5)
+            }
             .overlay {
                 if active {
                     GeometryReader { geometry in

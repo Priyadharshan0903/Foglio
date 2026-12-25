@@ -28,7 +28,7 @@ struct TaskStatusManager: View {
                 VStack(spacing: 0) {
                     ForEach(Array(store.statuses.enumerated()), id: \.element.id) { index, status in
                         HStack(spacing: 12) {
-                            GlyphIcon(status.symbol).foregroundStyle(theme.accentDeep)
+                            StatusMark(status: status)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(status.name).font(Theme.font(.body, .medium))
                                 Text(status.category.label + " category").font(Theme.font(.caption)).foregroundStyle(theme.muted)

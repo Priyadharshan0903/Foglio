@@ -276,13 +276,4 @@ enum TaskPriority: Int, Codable, CaseIterable, Identifiable {
         case .low: "Low"
         }
     }
-    var symbol: Glyph {
-        switch self {
-        case .none: .minus
-        case .urgent: .chevronsUp
-        case .high: .chevronUp
-        case .normal: .equal
-        case .low: .chevronDown
-        }
-    }
 }

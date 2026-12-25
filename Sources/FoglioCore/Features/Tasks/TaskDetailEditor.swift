@@ -157,15 +157,15 @@ struct TaskDetailEditor: View {
                     })
                 }
                 property("Status") {
-                    ThemedDropdown(title: "Status", theme: theme, value: status.name, symbol: status.symbol,
+                    ThemedDropdown(title: "Status", theme: theme, value: status.name, image: status.image(theme),
                                    field: true, options: store.statuses.map { item in
-                        DropdownOption(item.name, item.symbol, selected: item.id == statusID) { statusID = item.id }
+                        DropdownOption(item.name, image: item.image(theme), selected: item.id == statusID) { statusID = item.id }
                     })
                 }
                 property("Priority") {
-                    ThemedDropdown(title: "Priority", theme: theme, value: priority.label, symbol: priority.symbol,
+                    ThemedDropdown(title: "Priority", theme: theme, value: priority.label, image: priority.image(theme),
                                    field: true, placeholder: priority == .none, options: TaskPriority.allCases.map { value in
-                        DropdownOption(value.label, value.symbol, selected: value == priority) { priority = value }
+                        DropdownOption(value.label, image: value.image(theme), selected: value == priority) { priority = value }
                     })
                 }
                 property("List") {

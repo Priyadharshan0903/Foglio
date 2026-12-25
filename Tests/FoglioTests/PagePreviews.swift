@@ -129,7 +129,7 @@ func renderPagePreviewsIfRequested() {
             let theme = mode.theme
             for (kind, right) in [("menu", false), ("menu", true), ("search", false), ("search", true), ("date", true)] {
                 let reference = MenuAnchor.Reference()
-                let options = TaskPriority.allCases.map { DropdownOption($0.label, $0.symbol, selected: $0 == .high, enabled: $0 != .none) {} }
+                let options = TaskPriority.allCases.map { DropdownOption($0.label, image: $0.image(state.theme), selected: $0 == .high, enabled: $0 != .none) {} }
                 let control = Text(kind).frame(width: kind == "menu" && right ? 70 : 150, height: 32).background(theme.field).background(MenuAnchor(reference: reference))
                     .dropdown(isPresented: .constant(kind != "menu")) {
                         if kind == "date" { ThemedDateCalendar(selection: .constant(Clock.now()), theme: theme, onClose: {}) } else {
