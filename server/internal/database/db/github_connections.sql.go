@@ -44,54 +44,45 @@ func (q *Queries) CheckRepositoryFully(ctx context.Context, repositoryID int64) 
 	return err
 }
 
-const claimRepositoriesToCheck = `-- name: ClaimRepositoriesToCheck :many
+const claimRepositoryToCheck = `-- name: ClaimRepositoryToCheck :one
 UPDATE github_installation_repositories r SET pulls_tried_at = now()
 FROM (
     SELECT c.installation_id, c.repository_id
     FROM github_installation_repositories c JOIN github_installations i ON i.id = c.installation_id
     WHERE NOT i.suspended AND (c.pulls_tried_at IS NULL OR c.pulls_tried_at < now() - interval '2 minutes')
       AND EXISTS (SELECT 1 FROM team_repositories tr WHERE tr.repository_id = c.repository_id)
-    ORDER BY c.pulls_tried_at NULLS FIRST LIMIT 20 FOR UPDATE OF c SKIP LOCKED
+    ORDER BY c.pulls_tried_at NULLS FIRST LIMIT 1 FOR UPDATE OF c SKIP LOCKED
 ) due
 WHERE r.installation_id = due.installation_id AND r.repository_id = due.repository_id
 RETURNING r.installation_id, r.repository_id, r.name, r.pulls_checked_at, ARRAY(
     SELECT t.ticket_key FROM team_repositories tr JOIN teams t ON t.id = tr.team_id WHERE tr.repository_id = r.repository_id
-)::text[] AS ticket_keys
+)::text[] AS ticket_keys, ARRAY(
+    SELECT DISTINCT l.number FROM task_pull_requests l WHERE l.repository_id = r.repository_id AND l.source = 'manual'
+)::bigint[] AS manual_numbers
 `
 
-type ClaimRepositoriesToCheckRow struct {
+type ClaimRepositoryToCheckRow struct {
 	InstallationID int64
 	RepositoryID   int64
 	Name           string
 	PullsCheckedAt pgtype.Timestamptz
 	TicketKeys     []string
+	ManualNumbers  []int64
 }
 
-// Marks them as tried, so another server or a failing repository cannot hold up the rest.
-func (q *Queries) ClaimRepositoriesToCheck(ctx context.Context) ([]ClaimRepositoriesToCheckRow, error) {
-	rows, err := q.db.Query(ctx, claimRepositoriesToCheck)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ClaimRepositoriesToCheckRow{}
-	for rows.Next() {
-		var i ClaimRepositoriesToCheckRow
-		if err := rows.Scan(
-			&i.InstallationID,
-			&i.RepositoryID,
-			&i.Name,
-			&i.PullsCheckedAt,
-			&i.TicketKeys,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+// Marks it as tried, so another server or a failing repository cannot hold up the rest.
+func (q *Queries) ClaimRepositoryToCheck(ctx context.Context) (ClaimRepositoryToCheckRow, error) {
+	row := q.db.QueryRow(ctx, claimRepositoryToCheck)
+	var i ClaimRepositoryToCheckRow
+	err := row.Scan(
+		&i.InstallationID,
+		&i.RepositoryID,
+		&i.Name,
+		&i.PullsCheckedAt,
+		&i.TicketKeys,
+		&i.ManualNumbers,
+	)
+	return i, err
 }
 
 const connectInstallation = `-- name: ConnectInstallation :exec
