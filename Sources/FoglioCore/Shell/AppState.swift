@@ -191,7 +191,8 @@ final class AppState {
         didSet { defaults.set(calendarScope.rawValue, forKey: "calendarScope") }
     }
 
-    var noteFoldersVisible = true { didSet { defaults.set(noteFoldersVisible, forKey: "noteFoldersVisible") } }
+    /// Off until chosen, because the note list has its own folder filter.
+    var noteFoldersVisible = false { didSet { defaults.set(noteFoldersVisible, forKey: "noteFoldersVisible") } }
 
     var taskPlacement: TaskPlacement = .dialog {
         didSet { defaults.set(taskPlacement.rawValue, forKey: "taskPlacement") }

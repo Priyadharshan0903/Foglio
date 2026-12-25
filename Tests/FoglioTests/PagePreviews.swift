@@ -88,6 +88,10 @@ func renderPagePreviewsIfRequested() {
     page("search", .today) { state.searching = true }
     page("search-board", .tasks) { state.taskLayout = .board; state.searching = true }
     page("notes", .notes)
+    page("notes-folders", .notes) { state.noteFoldersVisible = true }
+    state.noteFoldersVisible = false
+    page("notes-empty", .notes) { state.showFolder(store.addFolder(named: "Invoices")) }
+    store.deleteFolder(Folder("Invoices")); state.showFolder(nil)
     page("notes-filter", .notes) { state.search = "nothing like this" }
     page("notes-select", .notes) { state.search = ""; state.selectingNotes = true; state.noteSelection = Set(store.notes.prefix(2).map(\.id)) }
     state.section = .notes; state.endNoteSelection()
