@@ -52,20 +52,16 @@ struct OrganizationForm: View {
                 VStack(alignment: .leading, spacing: 6) {
                     field("Ticket key", "PLAT", $key, .key)
                     Text(validKey ? "Tasks will have IDs like \(normalizedKey)-1." : "Use 1–12 letters or digits, starting with a letter.")
-                        .font(Theme.font(.label)).foregroundStyle(!key.isEmpty && !validKey ? theme.clay : theme.muted)
+                        .font(Theme.font(.label)).foregroundStyle(!key.isEmpty && !validKey ? theme.attention : theme.muted)
                 }
             }
             if let message = session.message { WorkspaceNotice(message: message) }
-            HStack {
-                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-                    .buttonStyle(.flat).foregroundStyle(theme.muted).modifier(SettingsFocus())
+            HStack(spacing: 8) {
                 Spacer()
                 if session.busy { ProgressView().controlSize(.small) }
-                Button(mode.title, action: submit)
-                    .buttonStyle(OrganizationButton(theme: theme, primary: true))
-                    .modifier(SettingsFocus()).disabled(!valid)
-                    .keyboardShortcut(.defaultAction)
-            }.font(Theme.font(.body, .medium))
+                Button("Cancel", action: cancel).buttonStyle(.secondaryAction).keyboardShortcut(.cancelAction)
+                Button(mode.title, action: submit).buttonStyle(.primaryAction).disabled(!valid).keyboardShortcut(.defaultAction)
+            }
         }.disabled(session.busy).onAppear {
             focused = mode == .join ? .code : (mode == .create ? .organization : .team)
         }
@@ -74,11 +70,9 @@ struct OrganizationForm: View {
     private func field(_ label: String, _ placeholder: String, _ text: Binding<String>, _ field: Field) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label).font(Theme.font(.label, .medium)).foregroundStyle(theme.text)
-            TextField(placeholder, text: text).textFieldStyle(.plain)
-                .font(field == .key || field == .code ? Theme.code(.body) : Theme.font(.body)).foregroundStyle(theme.text)
-                .focused($focused, equals: field).accessibilityLabel(label)
-                .padding(10).background(theme.field, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
-                .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).stroke(focused == field ? theme.accentDeep : theme.line) }
+            TextField(label, text: text, prompt: Text(placeholder).foregroundStyle(theme.muted))
+                .font(field == .key || field == .code ? Theme.code(.body) : Theme.font(.body))
+                .focused($focused, equals: field).accessibilityLabel(label).inputField(focused: focused == field)
                 .onSubmit {
                     if field == .organization { focused = .team }
                     else if field == .team { focused = .key }
@@ -99,26 +93,14 @@ struct OrganizationForm: View {
     }
 }
 
-struct OrganizationButton: ButtonStyle {
-    let theme: Theme
-    var primary = false
-    @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(Theme.font(.label, .semibold))
-            .foregroundStyle(primary ? theme.onAccent : theme.accentDeep)
-            .padding(.horizontal, 13).frame(height: Theme.scaled(33))
-            .background(primary ? theme.accent : theme.accentSoft, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
-            .contentShape(Rectangle()).opacity(enabled ? (configuration.isPressed ? 0.65 : 1) : 0.45)
-    }
-}
-
 struct WorkspaceNotice: View {
     let message: String
     @Environment(\.theme) private var theme
     var body: some View {
-        Label(message, icon: .circleAlert)
-            .font(Theme.font(.label)).foregroundStyle(theme.text)
-            .fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            GlyphIcon(.triangleAlert).foregroundStyle(theme.attention)
+            Text(message).font(Theme.font(.label)).foregroundStyle(theme.text).fixedSize(horizontal: false, vertical: true)
+        }.accessibilityElement(children: .combine)
     }
 }
 #endif
