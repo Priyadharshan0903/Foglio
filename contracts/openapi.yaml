@@ -161,6 +161,136 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/Memberships'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/statuses:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+    get:
+      operationId: listStatuses
+      summary: List the team's board columns from left to right
+      description: Every team has the four default columns. Editing columns is not available yet.
+      security: [{localDevice: []}]
+      responses:
+        '200':
+          description: Board columns in order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [statuses]
+                properties:
+                  statuses:
+                    type: array
+                    items: {$ref: '#/components/schemas/Status'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/changes:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+    get:
+      operationId: listChanges
+      summary: Catch up on everything that changed since a cursor
+      description: >-
+        Start at 0 for a full sync. Save the returned cursor after applying a page, and keep asking while hasMore is true.
+        Each item appears once with its current state, so skipped sequence numbers are normal. A task can refer to a
+        parent or blocker that arrives on a later page. When an item is deleted, remove links to it from other tasks.
+      security: [{localDevice: []}]
+      parameters:
+        - name: after
+          in: query
+          description: The last cursor this client applied.
+          schema: {type: integer, format: int64, minimum: 0, default: 0}
+      responses:
+        '200':
+          description: Up to 100 changes in sequence order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [changes, cursor, hasMore]
+                properties:
+                  changes:
+                    type: array
+                    maxItems: 100
+                    items: {$ref: '#/components/schemas/Change'}
+                  cursor: {type: integer, format: int64, minimum: 0}
+                  hasMore: {type: boolean}
+        '409':
+          description: The cursor is ahead of the server, for example after its database was reset. Sync again from 0.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/tasks:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+    post:
+      operationId: createTask
+      summary: Create a task and assign its ticket number
+      description: The client chooses the ID, so a task made offline keeps it. Create a parent or blocker before the task that refers to it.
+      security: [{localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              unevaluatedProperties: false
+              required: [id, title, statusId, rank]
+              allOf: [{$ref: '#/components/schemas/TaskFields'}]
+              properties:
+                id: {type: string, format: uuid}
+      responses:
+        '200': {$ref: '#/components/responses/Task'}
+        '404': {$ref: '#/components/responses/Gone'}
+        '409':
+          description: The task ID or operation ID was already used. The ID of a deleted task stays used.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/tasks/{task}:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+      - name: task
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    patch:
+      operationId: updateTask
+      summary: Change only the fields that are sent
+      description: >-
+        Edits to different fields are all kept. For the same field, the last write to reach the server wins. A new
+        description needs baseVersion, the task version the edit started from.
+      security: [{localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              unevaluatedProperties: false
+              allOf: [{$ref: '#/components/schemas/TaskFields'}]
+              properties:
+                baseVersion: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200': {$ref: '#/components/responses/Task'}
+        '404': {$ref: '#/components/responses/Gone'}
+        '409': {$ref: '#/components/responses/OperationInUse'}
+        '412':
+          description: Someone changed the description after baseVersion. Nothing in this request was saved.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deleteTask
+      summary: Delete a task permanently and remove links to it
+      security: [{localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+      responses:
+        '204':
+          description: Deleted. Its ticket number is not used again.
+        '404': {$ref: '#/components/responses/Gone'}
+        '409': {$ref: '#/components/responses/OperationInUse'}
+        default: {$ref: '#/components/responses/Error'}
   /v1/webhooks/github:
     post:
       operationId: receiveGitHubDelivery
@@ -201,6 +331,19 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
+    Team:
+      name: team
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    Operation:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: >-
+        A new UUID for each edit. Send the same one when retrying. A repeated operation is not applied again and returns
+        the item's current state.
+      schema: {type: string, format: uuid}
   securitySchemes:
     githubSignature:
       type: apiKey
@@ -212,6 +355,70 @@ components:
       scheme: bearer
       description: Random 32-byte device credential in hexadecimal. Routes require FOGLIO_LOCAL_DEV=1 and are for isolated local use only.
   schemas:
+    Problem:
+      type: object
+      required: [message]
+      properties:
+        message: {type: string}
+    Status:
+      type: object
+      required: [id, name, category]
+      properties:
+        id: {type: string, minLength: 1, maxLength: 80}
+        name: {type: string, minLength: 1, maxLength: 80}
+        category: {type: string, enum: [backlog, todo, inProgress, done]}
+    TaskFields:
+      type: object
+      properties:
+        title: {type: string, minLength: 1, maxLength: 500, description: Must contain more than spaces.}
+        description: {type: string, maxLength: 262144, default: '', description: Markdown.}
+        statusId: {type: string, minLength: 1, maxLength: 80}
+        rank:
+          type: string
+          pattern: '^[0-9A-Za-z]{1,64}$'
+          description: Position within a column. Compare as ASCII bytes, then by task ID. Moving a card changes only its own rank.
+        type: {type: string, enum: [story, task, bug], default: task}
+        priority: {type: integer, minimum: 0, maximum: 4, default: 0, description: '0 none, 1 urgent, 2 high, 3 normal, 4 low.'}
+        project: {type: [string, 'null'], maxLength: 120}
+        assigneeId:
+          type: [string, 'null']
+          format: uuid
+          description: Must be a team member when set. Kept if that person later leaves the team.
+        labels:
+          type: array
+          maxItems: 20
+          default: []
+          items: {type: string, maxLength: 80}
+        dueAt: {type: [string, 'null'], format: date-time}
+        estimate: {type: [integer, 'null'], format: int32, minimum: 0}
+        parentId: {type: [string, 'null'], format: uuid}
+        blockedBy:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          default: []
+          description: Replaces the whole list.
+          items: {type: string, format: uuid}
+    Task:
+      type: object
+      allOf: [{$ref: '#/components/schemas/TaskFields'}]
+      required: [id, ticketNumber, version, title, description, statusId, rank, type, priority, project, assigneeId, labels, dueAt, estimate, parentId, blockedBy, createdAt, updatedAt, completedAt]
+      properties:
+        id: {type: string, format: uuid}
+        ticketNumber: {type: integer, format: int64, minimum: 1, description: Show it after the team's ticketKey, as in PLAT-42.}
+        version: {type: integer, format: int64, minimum: 1}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        completedAt: {type: [string, 'null'], format: date-time, description: Set by the server while the task is in a done column.}
+    Change:
+      type: object
+      required: [seq, kind, id]
+      description: An item without its content was deleted.
+      properties:
+        seq: {type: integer, format: int64, minimum: 1}
+        kind: {type: string, enum: [task]}
+        id: {type: string, format: uuid}
+        task: {$ref: '#/components/schemas/Task'}
     Member:
       type: object
       additionalProperties: false
@@ -252,6 +459,15 @@ components:
           type: array
           items: {$ref: '#/components/schemas/Team'}
   responses:
+    Task:
+      description: The task as it is now.
+      content: {application/json: {schema: {$ref: '#/components/schemas/Task'}}}
+    Gone:
+      description: The item does not exist in this team or was deleted. Drop the edit.
+      content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
+    OperationInUse:
+      description: This operation ID was already used for a different item.
+      content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
     Memberships:
       description: Current memberships. Create and join operations also return the team to open.
       content:

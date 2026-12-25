@@ -1,0 +1,65 @@
+-- name: AddDefaultStatuses :exec
+INSERT INTO statuses (team_id, id, name, category, position) VALUES
+    ($1, 'backlog', 'Backlog', 'backlog', 0), ($1, 'todo', 'To do', 'todo', 1),
+    ($1, 'in_progress', 'In progress', 'inProgress', 2), ($1, 'done', 'Done', 'done', 3);
+
+-- name: ListStatuses :many
+SELECT id, name, category FROM statuses WHERE team_id = $1 ORDER BY position, id;
+
+-- name: ListTasks :many
+SELECT t.id, t.ticket_number, t.title, t.description, t.description_version, t.status_id, t.rank, t.type,
+    t.priority, t.project, t.assignee_id, t.labels, t.due_at, t.estimate, t.parent_id, t.version,
+    t.created_at, t.updated_at, t.completed_at,
+    ARRAY(SELECT b.blocked_by FROM task_blocks b
+          WHERE b.team_id = t.team_id AND b.task_id = t.id ORDER BY b.blocked_by)::uuid[] AS blocked_by
+FROM tasks t WHERE t.team_id = sqlc.arg(team_id) AND t.id = ANY(sqlc.arg(ids)::uuid[]);
+
+-- name: CreateTask :exec
+WITH ticket AS (
+    UPDATE teams SET last_number = last_number + 1 WHERE teams.id = sqlc.arg(team_id) RETURNING last_number
+)
+INSERT INTO tasks (team_id, id, ticket_number, title, description, status_id, rank, type, priority,
+    project, assignee_id, labels, due_at, estimate, parent_id, completed_at)
+SELECT sqlc.arg(team_id), sqlc.arg(id), last_number, sqlc.arg(title), sqlc.arg(description), sqlc.arg(status_id)::text,
+    sqlc.arg(rank), sqlc.arg(type), sqlc.arg(priority), sqlc.narg(project), sqlc.narg(assignee_id),
+    sqlc.arg(labels)::text[], sqlc.narg(due_at), sqlc.narg(estimate), sqlc.narg(parent_id),
+    CASE WHEN EXISTS (SELECT 1 FROM statuses s WHERE s.team_id = sqlc.arg(team_id)
+        AND s.id = sqlc.arg(status_id)::text AND s.category = 'done') THEN now() END
+FROM ticket;
+
+-- name: UpdateTask :exec
+UPDATE tasks t SET
+    title = sqlc.arg(title), description = sqlc.arg(description), status_id = sqlc.arg(status_id), rank = sqlc.arg(rank),
+    type = sqlc.arg(type), priority = sqlc.arg(priority), project = sqlc.narg(project), assignee_id = sqlc.narg(assignee_id),
+    labels = sqlc.arg(labels)::text[], due_at = sqlc.narg(due_at), estimate = sqlc.narg(estimate), parent_id = sqlc.narg(parent_id),
+    completed_at = CASE WHEN EXISTS (SELECT 1 FROM statuses s WHERE s.team_id = t.team_id
+        AND s.id = sqlc.arg(status_id) AND s.category = 'done') THEN coalesce(t.completed_at, now()) END,
+    description_version = CASE WHEN t.description = sqlc.arg(description) THEN t.description_version ELSE t.version + 1 END,
+    version = t.version + 1, updated_at = now()
+WHERE t.team_id = sqlc.arg(team_id) AND t.id = sqlc.arg(id);
+
+-- name: DeleteTask :execrows
+DELETE FROM tasks WHERE team_id = $1 AND id = $2;
+
+-- name: ClearBlockers :exec
+DELETE FROM task_blocks WHERE team_id = $1 AND task_id = $2;
+
+-- name: AddBlockers :exec
+INSERT INTO task_blocks (team_id, task_id, blocked_by)
+SELECT sqlc.arg(team_id), sqlc.arg(task_id), unnest(sqlc.arg(blocked_by)::uuid[]);
+
+-- name: HasRelationCycle :one
+-- UNION drops repeated rows, so each walk ends even inside a loop.
+WITH RECURSIVE parents AS (
+    SELECT t.team_id, t.id AS origin, t.parent_id AS linked FROM tasks t
+    WHERE t.team_id = sqlc.arg(team_id) AND t.id = sqlc.arg(id)
+    UNION
+    SELECT t.team_id, p.origin, t.parent_id FROM tasks t JOIN parents p ON t.team_id = p.team_id AND t.id = p.linked
+), blockers AS (
+    SELECT b.team_id, b.task_id AS origin, b.blocked_by AS linked FROM task_blocks b
+    WHERE b.team_id = sqlc.arg(team_id) AND b.task_id = sqlc.arg(id)
+    UNION
+    SELECT b.team_id, p.origin, b.blocked_by FROM task_blocks b JOIN blockers p ON b.team_id = p.team_id AND b.task_id = p.linked
+)
+SELECT (EXISTS (SELECT 1 FROM parents WHERE linked = origin)
+     OR EXISTS (SELECT 1 FROM blockers WHERE linked = origin))::boolean AS has_cycle;

@@ -1,6 +1,6 @@
 # Foglio team API
 
-Start with the [contributor setup guide](../docs/local-development.md). The [HTTP contract](../contracts/openapi.yaml) covers readiness, GitHub webhooks and development-only organization, team and invite routes. Membership is stored in PostgreSQL. Notes, tasks and agent connections remain on the Mac.
+Start with the [contributor setup guide](../docs/local-development.md). The [HTTP contract](../contracts/openapi.yaml) covers readiness, GitHub webhooks and development-only organization, team, invite and task routes. Membership and team tasks are stored in PostgreSQL. The Mac app does not call the task routes yet, so its notes, tasks and agent connections remain on the Mac.
 
 ## Local development
 
@@ -81,3 +81,21 @@ gh webhook forward --repo=OWNER/TEST-REPO --events=pull_request,pull_request_rev
 Leave the last command running, then open or edit a pull request in that repository. Forwarding adds a temporary webhook to the repository and is for development only. It covers repository webhooks, not GitHub App events. Browse the result in the `github_pull_requests` table with `make dev-db`.
 
 The server currently stores events for every repository that signs with the secret. Limiting them to repositories connected to a team, and linking pull requests to tasks, is tracked in [#21](https://github.com/Priyadharshan0903/Foglio/issues/21).
+
+## Team tasks and changes
+
+These routes use the same development credential. Every route checks that the caller belongs to the team. The [contract](../contracts/openapi.yaml) lists the fields and limits.
+
+| Method and path | Result |
+| --- | --- |
+| `GET /v1/teams/{team}/statuses` | The board columns in order. |
+| `GET /v1/teams/{team}/changes?after=<cursor>` | Up to 100 items changed since the cursor, each with its current content. |
+| `POST /v1/teams/{team}/tasks` | Create a task with an ID chosen by the client. The server assigns the ticket number. |
+| `PATCH /v1/teams/{team}/tasks/{task}` | Change the fields that are sent. |
+| `DELETE /v1/teams/{team}/tasks/{task}` | Delete a task permanently. |
+
+Each write needs an `Idempotency-Key` header with a new UUID. Reuse it when retrying. A repeated operation returns the current item and changes nothing.
+
+Edits to different fields are all kept. For the same field, the last write to reach the server wins. A description edit also sends `baseVersion`. If someone changed the description after that version, the server returns `412` and saves nothing from the request.
+
+To catch up, start at cursor 0, apply each page, save its `cursor` and continue while `hasMore` is true. An item without content was deleted. Changes are never pruned, so an old cursor always works.
