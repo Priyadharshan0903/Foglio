@@ -1,8 +1,8 @@
 # Foglio team database
 
-PostgreSQL 17 stores **who can access each team**. Foglio Dev still saves task boards, notes and attachments in separate libraries on each Mac. A team membership gives access to that workspace. Shared task and note storage is tracked in [#18](https://github.com/Priyadharshan0903/Foglio/issues/18) and [#20](https://github.com/Priyadharshan0903/Foglio/issues/20).
+PostgreSQL 17 stores **who can access each team** and the pull request changes GitHub reports. Foglio Dev still saves task boards, notes and attachments in separate libraries on each Mac. A team membership gives access to that workspace. Shared task and note storage is tracked in [#18](https://github.com/Priyadharshan0903/Foglio/issues/18) and [#20](https://github.com/Priyadharshan0903/Foglio/issues/20).
 
-Run `make dev-db` from the repository root, then [open the live schema in Adminer](http://127.0.0.1:8790/?pgsql=postgres&username=foglio&db=foglio&ns=public&schema=). See [local login and example queries](local-development.md#browse-postgresql). The diagram below follows the [Goose migrations](../server/internal/database/migrations) through `00003`. The extra `goose_db_version` table in Adminer tracks migrations.
+Run `make dev-db` from the repository root, then [open the live schema in Adminer](http://127.0.0.1:8790/?pgsql=postgres&username=foglio&db=foglio&ns=public&schema=). See [local login and example queries](local-development.md#browse-postgresql). The diagram below follows the [Goose migrations](../server/internal/database/migrations) through `00004`. The extra `goose_db_version` table in Adminer tracks migrations.
 
 ## Tables and relationships
 
@@ -21,6 +21,7 @@ erDiagram
     organizations ||--o{ org_member_events : records
     users |o--o{ org_member_events : actor
     users |o--o{ org_member_events : subject
+    github_pull_requests ||--o{ github_reviews : receives
 
     users {
         uuid id PK
@@ -71,6 +72,31 @@ erDiagram
         text new_role "nullable"
         timestamptz occurred_at
     }
+    github_deliveries {
+        uuid id PK
+        text event
+        timestamptz received_at
+    }
+    github_pull_requests {
+        bigint repository_id PK
+        bigint number PK
+        text repository
+        text title
+        text url
+        text head_ref
+        text state "open, closed"
+        boolean draft
+        timestamptz merged_at "nullable"
+        timestamptz updated_at
+    }
+    github_reviews {
+        bigint id PK
+        bigint repository_id FK
+        bigint number FK
+        bigint reviewer_id
+        text state "approved, changes_requested, dismissed"
+        timestamptz submitted_at
+    }
 ```
 
 ## Follow one invitation
@@ -102,3 +128,11 @@ The API writes the membership change and its event in one transaction. The event
 | Any removable role | Empty | Removed from the organization |
 
 Removing a membership keeps its history. Deleting a user account clears that user's references on events. Deleting an organization removes its events. Direct SQL edits bypass API validation and history recording.
+
+### GitHub pull requests
+
+The webhook saves the delivery ID and the change it caused in one transaction. A repeated ID changes nothing. IDs are cleared after 30 days as new deliveries arrive.
+
+- `github_pull_requests` keeps the newest snapshot of each pull request. Deliveries can arrive out of order, so a snapshot with an older `updated_at` is ignored. If two share the same second, closed wins over open.
+- `github_reviews` keeps each approval, change request and dismissal. A plain comment leaves the reviewer's earlier decision in place. A dismissed review stays dismissed.
+- `repository_id` and `reviewer_id` are GitHub's numeric IDs. They have no foreign key to Foglio users or teams. Connecting repositories to teams and pull requests to tasks is tracked in [#21](https://github.com/Priyadharshan0903/Foglio/issues/21).

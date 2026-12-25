@@ -161,6 +161,39 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/Memberships'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/webhooks/github:
+    post:
+      operationId: receiveGitHubDelivery
+      summary: Store pull request and review changes sent by GitHub
+      description: Registered only when GITHUB_WEBHOOK_SECRET is set. Other signed events are accepted and ignored. A repeated delivery ID changes nothing.
+      security: [{githubSignature: []}]
+      parameters:
+        - name: X-GitHub-Event
+          in: header
+          required: true
+          schema: {type: string, examples: [pull_request, pull_request_review]}
+        - name: X-GitHub-Delivery
+          in: header
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        description: The event payload from GitHub, up to 2 MiB.
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        '204':
+          description: Saved, already received or ignored.
+        default:
+          description: Invalid payload (400), missing or invalid signature (401), oversized payload (413), wrong content type (415) or a failed save that can be redelivered (500).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message: {type: string}
 components:
   parameters:
     Org:
@@ -169,6 +202,11 @@ components:
       required: true
       schema: {type: string, format: uuid}
   securitySchemes:
+    githubSignature:
+      type: apiKey
+      in: header
+      name: X-Hub-Signature-256
+      description: HMAC SHA-256 of the raw request body, keyed with GITHUB_WEBHOOK_SECRET and written as sha256=<hex>.
     localDevice:
       type: http
       scheme: bearer

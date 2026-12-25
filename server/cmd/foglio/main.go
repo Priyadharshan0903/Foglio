@@ -53,6 +53,10 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		return nil
 	}
 
+	webhookSecret := os.Getenv("GITHUB_WEBHOOK_SECRET")
+	if webhookSecret != "" && len(webhookSecret) < 32 {
+		return errors.New("GITHUB_WEBHOOK_SECRET must be at least 32 characters, or unset to disable GitHub webhooks")
+	}
 	addr := os.Getenv("HTTP_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:8788"
@@ -64,6 +68,9 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	handler := httpapi.New(db.New(pool).CheckSchema, logger)
 	if os.Getenv("FOGLIO_LOCAL_DEV") == "1" {
 		httpapi.RegisterLocalWorkspaces(handler, pool, logger)
+	}
+	if webhookSecret != "" {
+		httpapi.RegisterGitHubWebhook(handler, pool, webhookSecret, logger)
 	}
 	server := &http.Server{
 		Handler:           handler,

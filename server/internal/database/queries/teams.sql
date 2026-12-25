@@ -1,7 +1,8 @@
 -- name: CheckSchema :exec
 -- Check the serving role's access without reading personal or team records.
-SELECT u.id, o.id, om.role, t.ticket_key, tm.team_id, ev.id
-FROM users u, organizations o, org_members om, teams t, team_members tm, team_invites ti, org_member_events ev
+SELECT u.id, o.id, om.role, t.ticket_key, tm.team_id, ev.id, gd.id, pr.number, rv.id
+FROM users u, organizations o, org_members om, teams t, team_members tm, team_invites ti, org_member_events ev,
+    github_deliveries gd, github_pull_requests pr, github_reviews rv
 LIMIT 0;
 
 -- name: ListTeamsForUser :many
