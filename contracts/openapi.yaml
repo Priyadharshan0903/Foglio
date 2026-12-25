@@ -47,11 +47,11 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [organizationName, teamName, ticketKey]
+              required: [organizationName, teamName]
               properties:
                 organizationName: {$ref: '#/components/schemas/Name'}
                 teamName: {$ref: '#/components/schemas/Name'}
-                ticketKey: {$ref: '#/components/schemas/Key'}
+                ticketKey: {$ref: '#/components/schemas/NewKey'}
       responses:
         '200': {$ref: '#/components/responses/Memberships'}
         default: {$ref: '#/components/responses/Error'}
@@ -124,10 +124,10 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [teamName, ticketKey]
+              required: [teamName]
               properties:
                 teamName: {$ref: '#/components/schemas/Name'}
-                ticketKey: {$ref: '#/components/schemas/Key'}
+                ticketKey: {$ref: '#/components/schemas/NewKey'}
       responses:
         '200': {$ref: '#/components/responses/Memberships'}
         default: {$ref: '#/components/responses/Error'}
@@ -666,6 +666,12 @@ components:
     Key:
       type: string
       pattern: '^[A-Za-z][A-Za-z0-9]{0,11}$'
+    NewKey:
+      type: string
+      pattern: '^[A-Za-z][A-Za-z0-9]{0,11}$'
+      description: >-
+        Optional. Without it, the server uses the first four letters of the team name and adds a number if another team in the
+        organization already has that key, as in PLAT and PLAT2. A key you send that is already in use returns 409.
     Invite:
       type: object
       additionalProperties: false

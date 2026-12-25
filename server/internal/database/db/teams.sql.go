@@ -116,6 +116,30 @@ func (q *Queries) FindDevice(ctx context.Context, subject string) (pgtype.UUID, 
 	return id, err
 }
 
+const freeTicketKey = `-- name: FreeTicketKey :one
+SELECT ($1::text || CASE WHEN n = 1 THEN '' ELSE n::text END)::text AS ticket_key
+FROM generate_series(1, (SELECT count(*) + 1 FROM teams c WHERE c.org_id = $2)) AS n
+WHERE NOT EXISTS (
+    SELECT 1 FROM teams t WHERE t.org_id = $2
+      AND t.ticket_key = $1::text || CASE WHEN n = 1 THEN '' ELSE n::text END
+)
+ORDER BY n LIMIT 1
+`
+
+type FreeTicketKeyParams struct {
+	Base  string
+	OrgID pgtype.UUID
+}
+
+// PLAT, then PLAT2, PLAT3 and so on. One more candidate than there are teams always
+// leaves a free one.
+func (q *Queries) FreeTicketKey(ctx context.Context, arg FreeTicketKeyParams) (string, error) {
+	row := q.db.QueryRow(ctx, freeTicketKey, arg.Base, arg.OrgID)
+	var ticket_key string
+	err := row.Scan(&ticket_key)
+	return ticket_key, err
+}
+
 const joinOrganization = `-- name: JoinOrganization :exec
 WITH added AS (
     INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'member')
@@ -231,6 +255,17 @@ func (q *Queries) ListTeamsForUser(ctx context.Context, userID pgtype.UUID) ([]L
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockTicketKeys = `-- name: LockTicketKeys :exec
+SELECT pg_advisory_xact_lock(hashtextextended('ticket-keys:' || $1::uuid::text, 0))
+`
+
+// Teams in one organization are created one at a time, so a chosen key is still free
+// when the team is saved.
+func (q *Queries) LockTicketKeys(ctx context.Context, orgID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, lockTicketKeys, orgID)
+	return err
 }
 
 const redeemInvite = `-- name: RedeemInvite :one
