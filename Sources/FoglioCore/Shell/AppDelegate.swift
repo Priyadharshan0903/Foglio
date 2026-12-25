@@ -217,7 +217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         calendarTimer = Timer.scheduledTimer(withTimeInterval: 900, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                Task { await self.calendar.refresh() }
+                Task { await self.calendar.reload() }
             }
         }
     }

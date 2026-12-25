@@ -111,7 +111,7 @@ extension CalendarSource: AgentCalendarProviding {
                 text = decoded
             } catch { throw ConnectorError("calendar_source", "Could not read the selected calendar feed. Check Calendar in Foglio.") }
         }
-        // A connector query never changes the week currently shown in the app.
+        // A connector query never changes the dates currently shown in the app.
         return ICS.events(from: text, in: range).map { event in
             let day = DayEvent(event)
             return AgentEvent(id: day.id, title: day.title, start: day.start, end: day.end,
@@ -132,7 +132,7 @@ extension CalendarSource: AgentCalendarProviding {
         }
         let range = date.map(Self.week(containing:)) ?? self.range
         guard let event = try await connectorEvents(in: range).first(where: { $0.id == id }) else {
-            throw ConnectorError("not_found", "Event not found in this week. Supply date from calendar_events for another week.")
+            throw ConnectorError("not_found", "Event not found in the week or month open in Calendar. Supply date from calendar_events for other dates.")
         }
         return event
     }
@@ -227,13 +227,14 @@ final class CalendarSource {
 
     private(set) var access: Access = .unknown
     private(set) var events: [DayEvent] = []
+    /// Why events could not be loaded, or what is still missing.
     private(set) var status: String?
     private(set) var isLoading = false
 
     var backend: CalendarBackend = .eventKit {
         didSet {
             defaults.set(backend.rawValue, forKey: "calendarBackend")
-            Task { await refresh() }
+            Task { await reload() }
         }
     }
 
@@ -283,7 +284,7 @@ final class CalendarSource {
         if watcher == nil {
             watcher = FolderWatcher { [weak self] in
                 guard let self, self.backend == .file else { return }
-                Task { await self.refresh() }
+                Task { await self.reload() }
             }
         }
         watcher?.watch(url)
@@ -310,20 +311,27 @@ final class CalendarSource {
     /// everything works in ranges; a single day is just a one-day range.
     private(set) var range: DateInterval = CalendarSource.week(containing: Date())
 
-    static func week(containing date: Date) -> DateInterval {
+    nonisolated static func week(containing date: Date) -> DateInterval {
         var calendar = Calendar.current
         calendar.firstWeekday = 2 // Monday, as work weeks are read
         let start = calendar.dateInterval(of: .weekOfYear, for: date)?.start
             ?? calendar.startOfDay(for: date)
-        return DateInterval(start: start, duration: 7 * 24 * 3600)
+        // Not a fixed number of hours, because of daylight saving time.
+        return DateInterval(start: start, end: calendar.date(byAdding: .day, value: 7, to: start)!)
     }
 
     func refresh(for day: Date = Date()) async {
         await refresh(range: CalendarSource.week(containing: day))
     }
 
+    /// Reads the source again and keeps the dates that are shown.
+    func reload() async { await refresh(range: range) }
+
     func refresh(range: DateInterval) async {
         self.range = range
+        // Also abandons a download when another source is chosen.
+        loads += 1
+        isLoading = false
         switch backend {
         case .eventKit:
             refreshAccess()
@@ -366,7 +374,8 @@ final class CalendarSource {
             .sorted { $0.startDate < $1.startDate }
             .map { event in
                 DayEvent(
-                    id: event.eventIdentifier ?? UUID().uuidString,
+                    // Every occurrence of a repeating event has the same identifier.
+                    id: "\(event.eventIdentifier ?? UUID().uuidString)-\(event.startDate.timeIntervalSince1970)",
                     title: event.title ?? "Untitled",
                     start: event.startDate,
                     end: event.endDate,
@@ -376,7 +385,7 @@ final class CalendarSource {
                     calendar: event.calendar?.title ?? "Calendar"
                 )
             }
-        status = events.isEmpty ? "Nothing scheduled this week." : nil
+        status = nil
     }
 
     // MARK: - Subscription URL
@@ -396,8 +405,14 @@ final class CalendarSource {
         return text
     }
 
+    /// The last download, in memory only.
+    @ObservationIgnored private var feed: (url: String, text: String)?
+    /// Counts requests, so a slow answer cannot replace a newer one.
+    @ObservationIgnored private var loads = 0
+
     private func reloadFromURL(_ range: DateInterval) async {
         let normalized = Self.normalize(subscriptionURL)
+        let load = loads
         guard !normalized.isEmpty else {
             events = []
             status = "Paste your calendar's secret iCal address to get started."
@@ -409,8 +424,11 @@ final class CalendarSource {
             return
         }
 
+        // The last download fills the page while a new one is on its way, and
+        // stays when there is no connection.
+        if let feed, feed.url == normalized { apply(feed.text, in: range) } else { events = [] }
         isLoading = true
-        defer { isLoading = false }
+        defer { if load == loads { isLoading = false } }
 
         var request = URLRequest(url: url)
         // Some CDNs reject an empty User-Agent outright.
@@ -419,6 +437,7 @@ final class CalendarSource {
 
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
+            guard load == loads, backend == .subscription else { return }
 
             if let http = response as? HTTPURLResponse, http.statusCode != 200 {
                 events = []
@@ -438,9 +457,10 @@ final class CalendarSource {
                 return
             }
             cache(text)
+            feed = (normalized, text)
             apply(text, in: range)
         } catch {
-            events = []
+            guard load == loads, backend == .subscription else { return }
             status = "Couldn't reach the calendar: \(error.localizedDescription)"
         }
     }
@@ -508,7 +528,7 @@ final class CalendarSource {
 
     private func apply(_ text: String, in range: DateInterval) {
         events = ICS.events(from: text, in: range).map(DayEvent.init)
-        status = events.isEmpty ? "Nothing scheduled this week." : nil
+        status = nil
     }
 
     // MARK: - Derived
