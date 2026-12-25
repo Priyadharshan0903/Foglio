@@ -17,20 +17,29 @@ var migrations embed.FS
 
 // Migrate is called by a separate job. The HTTP process needs no DDL rights.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
-	files, err := fs.Sub(migrations, "migrations")
+	provider, closeConn, err := newProvider(pool)
 	if err != nil {
 		return err
 	}
-	conn := stdlib.OpenDBFromPool(pool)
-	defer conn.Close()
-	locker, err := lock.NewPostgresSessionLocker()
-	if err != nil {
-		return err
-	}
-	provider, err := goose.NewProvider(goose.DialectPostgres, conn, files, goose.WithSessionLocker(locker))
-	if err != nil {
-		return err
-	}
+	defer closeConn()
 	_, err = provider.Up(ctx)
 	return err
+}
+
+func newProvider(pool *pgxpool.Pool) (*goose.Provider, func() error, error) {
+	files, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		return nil, nil, err
+	}
+	locker, err := lock.NewPostgresSessionLocker()
+	if err != nil {
+		return nil, nil, err
+	}
+	conn := stdlib.OpenDBFromPool(pool)
+	provider, err := goose.NewProvider(goose.DialectPostgres, conn, files, goose.WithSessionLocker(locker))
+	if err != nil {
+		conn.Close()
+		return nil, nil, err
+	}
+	return provider, conn.Close, nil
 }

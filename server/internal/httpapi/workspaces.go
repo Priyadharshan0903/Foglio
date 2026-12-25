@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -59,8 +60,9 @@ type operation func(*http.Request, *db.Queries, pgtype.UUID) (any, error)
 
 // RegisterLocalWorkspaces is only for the loopback development stack. A random
 // installation secret stands in for sign-in. Never accept a client-supplied user ID.
+// Each body is read before the transaction starts, so a slow upload holds no locks.
 func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, logger *slog.Logger) {
-	handle := func(route string, op operation) {
+	handleUpTo := func(maxBody int64, route string, op operation) {
 		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("Content-Type", "application/json")
@@ -72,9 +74,14 @@ func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, logger *slo
 			}
 			hash := sha256.Sum256(secret)
 			subject := hex.EncodeToString(hash[:])
+			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+			if err != nil {
+				writeError(w, badInput, logger)
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(body))
 			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 			defer cancel()
-			r.Body = http.MaxBytesReader(w, r.Body, 4096)
 			var response any
 			err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 				q := db.New(tx)
@@ -106,6 +113,7 @@ func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, logger *slo
 			json.NewEncoder(w).Encode(response)
 		})
 	}
+	handle := func(route string, op operation) { handleUpTo(4096, route, op) }
 	handle("GET /v1/orgs", func(r *http.Request, q *db.Queries, user pgtype.UUID) (any, error) {
 		return list(r.Context(), q, user, nil)
 	})
@@ -116,6 +124,11 @@ func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, logger *slo
 	handle("DELETE /v1/orgs/{org}/members/{user}", editMember)
 	handle("POST /v1/teams/{team}/invites", invite)
 	handle("POST /v1/invites/accept", accept)
+	handle("GET /v1/teams/{team}/statuses", listStatuses)
+	handle("GET /v1/teams/{team}/changes", listChanges)
+	handleUpTo(maxContentBody, "POST /v1/teams/{team}/tasks", createTask)
+	handleUpTo(maxContentBody, "PATCH /v1/teams/{team}/tasks/{task}", updateTask)
+	handle("DELETE /v1/teams/{team}/tasks/{task}", deleteTask)
 }
 
 func writeError(w http.ResponseWriter, err error, logger *slog.Logger) {
