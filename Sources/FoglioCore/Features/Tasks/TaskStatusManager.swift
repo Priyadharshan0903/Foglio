@@ -8,6 +8,7 @@ struct TaskStatusManager: View {
     @State private var name = ""
     @State private var category: TaskWorkflow = .todo
     @State private var error: String?
+    @State private var deleting: TaskBoardStatus?
 
     init(store: Store, theme: Theme, renaming status: TaskBoardStatus? = nil) {
         self.store = store; self.theme = theme
@@ -41,6 +42,10 @@ struct TaskStatusManager: View {
                                 .disabled(index == store.statuses.count - 1).help("Move status right")
                                 .accessibilityLabel("Move \(status.name) right")
                             Button("Rename") { editingID = status.id; name = status.name; error = nil }
+                            Button { deleting = status } label: { GlyphIcon(.trash) }
+                                .disabled(status.isBuiltIn).opacity(status.isBuiltIn ? 0.3 : 1)
+                                .help(status.isBuiltIn ? "Built-in statuses can’t be deleted" : "Delete status")
+                                .accessibilityLabel("Delete \(status.name)")
                         }
                         .buttonStyle(.flat).font(Theme.font(.label)).padding(13)
                         .background(editingID == status.id ? theme.accentSoft : theme.surface)
@@ -68,12 +73,13 @@ struct TaskStatusManager: View {
                         Button("Cancel") { editingID = nil; name = ""; error = nil }.buttonStyle(.flat)
                     }
                 }.font(Theme.font(.label))
-                Text("Statuses in the Done category complete tasks. Renaming keeps every task in its current column.")
+                Text("Statuses in the Done category complete tasks. The four built-in statuses can be renamed, but not deleted.")
                     .font(Theme.font(.caption)).foregroundStyle(theme.muted)
                 if let error { Text(error).font(Theme.font(.label)).foregroundStyle(theme.clay) }
             }
         }
         .padding(24).frame(width: 600, height: 620).foregroundStyle(theme.text)
+        .sheet(item: $deleting, onDismiss: stopRenamingDeleted) { TaskStatusDeletion(status: $0, store: store, theme: theme) }
         .background(theme.bg).tint(theme.accentDeep).preferredColorScheme(theme.isDark ? .dark : .light)
     }
     private func save() {
@@ -82,6 +88,9 @@ struct TaskStatusManager: View {
             else { _ = try store.addStatus(name: name, category: category) }
         }
         if error == nil { editingID = nil; name = "" }
+    }
+    private func stopRenamingDeleted() {
+        if let editingID, !store.statuses.contains(where: { $0.id == editingID }) { self.editingID = nil; name = ""; error = nil }
     }
     private func move(_ status: TaskBoardStatus, to index: Int) {
         error = store.failure { try store.updateStatus(id: status.id, position: index) }
