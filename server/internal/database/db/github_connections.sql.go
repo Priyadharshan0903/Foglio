@@ -97,19 +97,21 @@ func (q *Queries) FindConfirmation(ctx context.Context, confirmHash []byte) (int
 }
 
 const findConnection = `-- name: FindConnection :one
-SELECT verifier, installation_id::bigint AS installation_id FROM github_connection_attempts
-WHERE state_hash = $1 AND installation_id IS NOT NULL AND confirm_hash IS NULL AND expires_at > now()
+SELECT org_id, verifier, coalesce(installation_id, 0)::bigint AS installation_id FROM github_connection_attempts
+WHERE state_hash = $1 AND confirm_hash IS NULL AND expires_at > now()
 `
 
 type FindConnectionRow struct {
+	OrgID          pgtype.UUID
 	Verifier       string
 	InstallationID int64
 }
 
+// The installation is 0 until the person has chosen one.
 func (q *Queries) FindConnection(ctx context.Context, stateHash []byte) (FindConnectionRow, error) {
 	row := q.db.QueryRow(ctx, findConnection, stateHash)
 	var i FindConnectionRow
-	err := row.Scan(&i.Verifier, &i.InstallationID)
+	err := row.Scan(&i.OrgID, &i.Verifier, &i.InstallationID)
 	return i, err
 }
 

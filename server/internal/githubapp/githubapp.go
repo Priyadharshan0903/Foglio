@@ -134,6 +134,25 @@ func (c *Client) UserToken(ctx context.Context, code, verifier string) (string, 
 	return out.Token, err
 }
 
+// Installations lists up to 100 accounts this person can use the app with. Being listed
+// does not mean they may share its repositories.
+func (c *Client) Installations(ctx context.Context, userToken string) ([]Installation, error) {
+	var out struct {
+		Installations []struct {
+			ID      int64 `json:"id"`
+			Account struct {
+				Login string `json:"login"`
+			} `json:"account"`
+		} `json:"installations"`
+	}
+	err := c.send(ctx, "GET", fmt.Sprintf("%s/user/installations?per_page=%d", c.config.APIURL, pageSize), userToken, nil, &out)
+	var list []Installation
+	for _, i := range out.Installations {
+		list = append(list, Installation{ID: i.ID, Account: i.Account.Login})
+	}
+	return list, err
+}
+
 // ControlsAll reports whether this person administers every repository the installation
 // shares. Being able to read one is not enough to show it to a Foglio team.
 func (c *Client) ControlsAll(ctx context.Context, userToken string, i Installation) (bool, error) {

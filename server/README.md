@@ -100,7 +100,7 @@ For a hosted server, register the app by hand with the callback URL `<public URL
 | `POST /v1/orgs/{org}/github/refresh` | Owners and admins | Asks GitHub what is shared now. |
 | `DELETE /v1/orgs/{org}/github/{installation}` | Owners | Disconnects an account and removes its pull requests from every team. |
 
-The browser goes to GitHub to pick repositories, signs in, and comes back to a page that names the Foglio organization. Nothing is saved until the person chooses **Connect** there. They must be an admin of every shared repository. Otherwise anyone who can read a repository could show it to a Foglio team. GitHub sign-in tokens are used for that check and never stored.
+The browser signs in to GitHub first. If the app is already installed, the person chooses one of those accounts. Otherwise GitHub asks which repositories to share. Both end on a page that names the Foglio organization. Nothing is saved until the person chooses **Connect** there. They must be an admin of every shared repository. Otherwise anyone who can read a repository could show it to a Foglio team. GitHub sign-in tokens are used for that check and never stored.
 
 ### Link pull requests to tasks
 

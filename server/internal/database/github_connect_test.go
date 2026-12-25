@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"html"
 	"io"
 	"log/slog"
 	"net/http"
@@ -38,6 +39,7 @@ type fakeGitHub struct {
 	gone      bool
 	down      bool
 	dropped   int
+	installed []int
 }
 
 func newFakeGitHub(t *testing.T) *fakeGitHub {
@@ -121,6 +123,12 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		reply(object{"token": "installation-token"})
 	case path == "/installation/repositories" && auth == "Bearer installation-token":
 		list(f.repos)
+	case path == "/user/installations" && auth == "Bearer user-token":
+		out := []object{}
+		for _, id := range f.installed {
+			out = append(out, object{"id": id, "account": object{"login": fmt.Sprintf("account%d", id)}})
+		}
+		reply(object{"total_count": len(out), "installations": out})
 	case path == "/user/installations/70/repositories" && auth == "Bearer user-token":
 		var visible []int
 		for _, id := range f.repos {
@@ -170,9 +178,10 @@ func (g *githubTeam) begin(t *testing.T, device, org string) (state string) {
 	t.Helper()
 	link := g.send(t, device, "POST", org+"/connect", "", 200)["url"].(string)
 	u, _ := url.Parse(link)
-	if u.Path != "/apps/foglio-test/installations/new" || len(u.Query().Get("state")) < 40 {
-		t.Fatalf("unexpected install link %s", link)
+	if u.Path != "/login/oauth/authorize" || len(u.Query().Get("state")) < 40 {
+		t.Fatalf("unexpected sign-in link %s", link)
 	}
+	g.github.set(func(f *fakeGitHub) { f.challenge = u.Query().Get("code_challenge") })
 	return u.Query().Get("state")
 }
 
@@ -250,7 +259,12 @@ func TestConnectGitHub(t *testing.T) {
 	}
 	refused("unknown state", g.pick("made-up", 70), 400)
 	refused("no installation", g.pick(g.begin(t, "a", g.org), 0), 400)
-	refused("callback before setup", callback(g.begin(t, "a", g.org), "good"), 400)
+	first := g.begin(t, "a", g.org)
+	install := callback(first, "good")
+	refused("nothing installed yet", install, 303)
+	if link := install.Header().Get("Location"); !strings.Contains(link, "/apps/foglio-test/installations/new?state="+first) {
+		t.Fatalf("a first connection went to %s", link)
+	}
 	refused("unknown confirmation", g.browse("POST", "/v1/github/confirm", url.Values{"token": {"x"}}), 400)
 	try := func(what string, installation int, code string, status int, change, undo func(*fakeGitHub)) {
 		t.Helper()
@@ -470,5 +484,39 @@ func TestGitHubConnectionDrops(t *testing.T) {
 	drop(1)
 	if rec := g.browse("POST", "/v1/github/confirm", form); rec.Code != 200 {
 		t.Fatalf("one dropped connection gave %d: %s", rec.Code, rec.Body)
+	}
+}
+
+func TestConnectInstalledApp(t *testing.T) {
+	g := newGitHubTeam(t)
+	g.github.set(func(f *fakeGitHub) { f.installed = []int{70, 71} })
+	choices := func(state string) string {
+		t.Helper()
+		rec := g.browse("GET", "/v1/github/callback?code=good&state="+state, nil)
+		if rec.Code != 200 || confirmToken.MatchString(rec.Body.String()) || g.shared(t, "a") != "" {
+			t.Fatalf("choosing an account returned %d: %s", rec.Code, rec.Body)
+		}
+		return html.UnescapeString(rec.Body.String())
+	}
+	state := g.begin(t, "a", g.org)
+	page := choices(state)
+	for _, want := range []string{"/v1/github/setup?installation_id=70&state=" + state, "/v1/github/setup?installation_id=71&state=" + state, "/apps/foglio-test/installations/new?state=" + state} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("missing %s in %s", want, page)
+		}
+	}
+	if rec := g.browse("POST", "/v1/github/confirm", g.approve(t, state)); rec.Code != 200 {
+		t.Fatalf("confirm returned %d: %s", rec.Code, rec.Body)
+	}
+	// An account that is already connected is not offered again.
+	state = g.begin(t, "a", g.org)
+	rec := g.browse("GET", "/v1/github/callback?code=good&state="+state, nil)
+	if body := rec.Body.String(); rec.Code != 200 || strings.Contains(body, "account70") || !strings.Contains(body, "account71") {
+		t.Fatalf("adding an account returned %d: %s", rec.Code, body)
+	}
+	g.github.set(func(f *fakeGitHub) { f.installed = []int{70} })
+	rec = g.browse("GET", "/v1/github/callback?code=good&state="+g.begin(t, "a", g.org), nil)
+	if rec.Code != 303 || !strings.Contains(rec.Header().Get("Location"), "/installations/new?") {
+		t.Fatalf("no account left returned %d", rec.Code)
 	}
 }

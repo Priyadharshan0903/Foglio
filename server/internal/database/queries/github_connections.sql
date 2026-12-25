@@ -14,8 +14,9 @@ UPDATE github_connection_attempts SET installation_id = $2
 WHERE state_hash = $1 AND confirm_hash IS NULL AND expires_at > now() RETURNING verifier;
 
 -- name: FindConnection :one
-SELECT verifier, installation_id::bigint AS installation_id FROM github_connection_attempts
-WHERE state_hash = $1 AND installation_id IS NOT NULL AND confirm_hash IS NULL AND expires_at > now();
+-- The installation is 0 until the person has chosen one.
+SELECT org_id, verifier, coalesce(installation_id, 0)::bigint AS installation_id FROM github_connection_attempts
+WHERE state_hash = $1 AND confirm_hash IS NULL AND expires_at > now();
 
 -- name: AwaitConfirmation :one
 -- Matches the installation that was checked, in case the first step was opened again.

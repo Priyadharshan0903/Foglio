@@ -128,8 +128,8 @@ paths:
       operationId: startGitHubConnection
       summary: Get a link where an owner connects GitHub in a browser
       description: >-
-        The link works once and expires after 15 minutes. Nothing is connected until the person picks repositories on GitHub,
-        signs in there and confirms the organization on a Foglio page.
+        The link works once and expires after 15 minutes. Nothing is connected until the person signs in to GitHub,
+        chooses an account that has the app or installs it, and confirms the organization on a Foglio page.
       security: [{localDevice: []}]
       responses:
         '200':

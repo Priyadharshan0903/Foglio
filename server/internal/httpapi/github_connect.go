@@ -9,6 +9,7 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"time"
@@ -75,6 +76,8 @@ func orgRole(r *http.Request, q *db.Queries, user pgtype.UUID) (org pgtype.UUID,
 	return org, role, orNotFound(err, forbidden)
 }
 
+// start signs the person in before anything else. GitHub's install page never returns to
+// Foglio when the app is already installed, so callback has to look for that first.
 func (g *GitHub) start(r *http.Request, q *db.Queries, user pgtype.UUID) (any, error) {
 	org, role, err := orgRole(r, q, user)
 	if err != nil {
@@ -91,7 +94,7 @@ func (g *GitHub) start(r *http.Request, q *db.Queries, user pgtype.UUID) (any, e
 	if err := q.StartGitHubConnection(r.Context(), db.StartGitHubConnectionParams{StateHash: hash, OrgID: org, UserID: user, Verifier: verifier}); err != nil {
 		return nil, err
 	}
-	return map[string]string{"url": g.app.InstallURL(state)}, nil
+	return map[string]string{"url": g.app.AuthorizeURL(state, verifier)}, nil
 }
 
 // show lists accounts for every member. Repository names can be private, so only
@@ -294,9 +297,14 @@ var githubPage = template.Must(template.New("page").Parse(`<!doctype html>
 h1{font-size:1.6rem;line-height:1.2}button{font:inherit;font-weight:600;padding:.6rem 1.2rem;border:0;border-radius:.6rem;background:#3f64a8;color:#fff}</style>
 <h1>{{.Title}}</h1><p>{{.Text}}</p>
 {{if .Token}}<form method="post" action="/v1/github/confirm"><input type="hidden" name="token" value="{{.Token}}"><button>{{or .Button "Connect"}}</button></form>
-<p>If you didn’t start this in Foglio, close this page.</p>{{end}}</html>`))
+<p>If you didn’t start this in Foglio, close this page.</p>{{end}}{{range .Links}}<p><a href="{{.URL}}">{{.Name}}</a></p>{{end}}</html>`))
 
-type browserPage struct{ Title, Text, Token, Button string }
+type browserPage struct {
+	Title, Text, Token, Button string
+	Links                      []pageLink
+}
+
+type pageLink struct{ Name, URL string }
 
 func showPage(w http.ResponseWriter, status int, page browserPage) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -374,6 +382,9 @@ func (g *GitHub) callback(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return g.unreachable(err)
 	}
+	if attempt.InstallationID == 0 {
+		return g.choose(w, r, token, attempt.OrgID)
+	}
 	found, err := g.app.Installation(ctx, attempt.InstallationID)
 	if err != nil && !errors.Is(err, githubapp.ErrNotFound) {
 		return g.unreachable(err)
@@ -399,6 +410,34 @@ func (g *GitHub) callback(w http.ResponseWriter, r *http.Request) error {
 	}
 	showPage(w, 200, browserPage{Title: "Connect GitHub to " + name + "?", Token: confirm,
 		Text: found.Account + " is sharing " + repositories + ". Owners and admins of " + name + " choose which ones each team sees. Foglio can’t change anything on GitHub."})
+	return nil
+}
+
+// choose offers accounts that already have the app, or goes to GitHub to install it.
+// Each choice goes through setup, which checks the person again.
+func (g *GitHub) choose(w http.ResponseWriter, r *http.Request, token string, org pgtype.UUID) error {
+	list, err := g.app.Installations(r.Context(), token)
+	if err != nil {
+		return g.unreachable(err)
+	}
+	connected, err := db.New(g.pool).ListInstallations(r.Context(), org)
+	if err != nil {
+		return err
+	}
+	state := r.URL.Query().Get("state")
+	var links []pageLink
+	for _, i := range list {
+		if !slices.ContainsFunc(connected, func(c db.ListInstallationsRow) bool { return c.ID == i.ID }) {
+			query := url.Values{"installation_id": {strconv.FormatInt(i.ID, 10)}, "state": {state}}
+			links = append(links, pageLink{i.Account, "/v1/github/setup?" + query.Encode()})
+		}
+	}
+	if len(links) == 0 {
+		http.Redirect(w, r, g.app.InstallURL(state), http.StatusSeeOther)
+		return nil
+	}
+	showPage(w, 200, browserPage{Title: "Choose a GitHub account", Text: "Foglio is already installed on these accounts.",
+		Links: append(links, pageLink{"Use another account", g.app.InstallURL(state)})})
 	return nil
 }
 
