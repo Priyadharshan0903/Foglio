@@ -22,6 +22,7 @@ services:
       dockerfile_inline: |
         FROM scratch
         COPY foglio /foglio
+        COPY ca.pem /etc/ssl/certs/ca-certificates.crt
         USER 65532:65532
         ENV HTTP_ADDR=:8788
         ENTRYPOINT ["/foglio"]
@@ -31,3 +32,7 @@ services:
     environment:
       FOGLIO_LOCAL_DEV: "1"
       GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
+      GITHUB_APP_SLUG: ${GITHUB_APP_SLUG:-}
+      GITHUB_APP_CLIENT_ID: ${GITHUB_APP_CLIENT_ID:-}
+      GITHUB_APP_CLIENT_SECRET: ${GITHUB_APP_CLIENT_SECRET:-}
+      GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY:-}

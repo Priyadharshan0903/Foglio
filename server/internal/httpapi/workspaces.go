@@ -58,9 +58,13 @@ var (
 
 type operation func(*http.Request, *db.Queries, pgtype.UUID) (any, error)
 
+// afterCommit is an operation's answer when it still has to call GitHub, which must
+// not happen while the transaction holds locks.
+type afterCommit func(context.Context) (any, error)
+
 // RegisterLocalWorkspaces is only for the loopback development stack. A random
 // installation secret stands in for sign-in. Never accept a client-supplied user ID.
-func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, logger *slog.Logger) {
+func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, github *GitHub, logger *slog.Logger) {
 	handleUpTo := func(maxBody int64, route string, op operation) {
 		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "no-store")
@@ -96,6 +100,11 @@ func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, logger *slo
 				response, err = op(r.WithContext(ctx), q, user)
 				return err
 			})
+			if next, ok := response.(afterCommit); ok && err == nil {
+				ctx, cancel := context.WithTimeout(r.Context(), githubTimeout)
+				defer cancel()
+				response, err = next(ctx)
+			}
 			if err != nil {
 				writeError(w, err, logger)
 				return
@@ -116,6 +125,10 @@ func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, logger *slo
 	handle("GET /v1/orgs/{org}/members", listMembers)
 	handle("PATCH /v1/orgs/{org}/members/{user}", editMember)
 	handle("DELETE /v1/orgs/{org}/members/{user}", editMember)
+	handle("GET /v1/orgs/{org}/github", github.show)
+	handle("POST /v1/orgs/{org}/github/connect", github.start)
+	handle("POST /v1/orgs/{org}/github/refresh", github.refresh)
+	handle("DELETE /v1/orgs/{org}/github/{installation}", github.disconnect)
 	handle("POST /v1/teams/{team}/invites", invite)
 	handle("POST /v1/invites/accept", accept)
 	handle("GET /v1/teams/{team}/statuses", listStatuses)
@@ -126,7 +139,7 @@ func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, logger *slo
 	handle("POST /v1/teams/{team}/tasks/{task}/pull-requests", linkPullRequest)
 	handle("DELETE /v1/teams/{team}/tasks/{task}/pull-requests/{repository}/{number}", unlinkPullRequest)
 	handle("GET /v1/teams/{team}/repositories", listRepositories)
-	handle("POST /v1/teams/{team}/repositories", connectRepository)
+	handle("PUT /v1/teams/{team}/repositories/{repository}", connectRepository)
 	handle("DELETE /v1/teams/{team}/repositories/{repository}", disconnectRepository)
 	handleUpTo(maxContentBody, "POST /v1/teams/{team}/notes", createNote)
 	handleUpTo(maxContentBody, "PATCH /v1/teams/{team}/notes/{note}", updateNote)

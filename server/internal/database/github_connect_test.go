@@ -1,0 +1,454 @@
+package database_test
+
+import (
+	"crypto"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
+	"github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
+)
+
+// fakeGitHub shares repositories 1...count of account "studio" as installation 70.
+type fakeGitHub struct {
+	*httptest.Server
+	lock      sync.Mutex
+	key       *rsa.PrivateKey
+	challenge string
+	repos     []int
+	notAdmin  int
+	hidden    int
+	suspended bool
+	gone      bool
+	down      bool
+}
+
+func newFakeGitHub(t *testing.T) *fakeGitHub {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeGitHub{key: key, repos: []int{7, 8}}
+	f.Server = httptest.NewServer(http.HandlerFunc(f.serve))
+	t.Cleanup(f.Close)
+	return f
+}
+
+func (f *fakeGitHub) client(t *testing.T) *githubapp.Client {
+	raw := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(f.key)})
+	app, err := githubapp.New(githubapp.Config{Slug: "foglio-test", ClientID: "client", ClientSecret: "client-secret",
+		PrivateKey: base64.StdEncoding.EncodeToString(raw), PublicURL: "http://127.0.0.1:8788", WebURL: f.URL, APIURL: f.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return app
+}
+
+func (f *fakeGitHub) set(change func(*fakeGitHub)) {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	change(f)
+}
+
+func (f *fakeGitHub) signedByApp(header string) bool {
+	parts := strings.Split(strings.TrimPrefix(header, "Bearer "), ".")
+	if len(parts) != 3 {
+		return false
+	}
+	signature, _ := base64.RawURLEncoding.DecodeString(parts[2])
+	digest := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
+	claims, _ := base64.RawURLEncoding.DecodeString(parts[1])
+	return rsa.VerifyPKCS1v15(&f.key.PublicKey, crypto.SHA256, digest[:], signature) == nil && strings.Contains(string(claims), `"iss":"client"`)
+}
+
+func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
+	f.lock.Lock()
+	defer f.lock.Unlock()
+	auth := r.Header.Get("Authorization")
+	reply := func(v any) { json.NewEncoder(w).Encode(v) }
+	list := func(repos []int) {
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		out := []object{}
+		for i := (page - 1) * 100; i < min(page*100, len(repos)); i++ {
+			out = append(out, object{"id": repos[i], "full_name": fmt.Sprintf("studio/repo%d", repos[i]), "private": repos[i] == 8,
+				"permissions": object{"admin": repos[i] != f.notAdmin}})
+		}
+		reply(object{"total_count": len(repos), "repositories": out})
+	}
+	switch path := r.URL.Path; {
+	case f.down:
+		w.WriteHeader(503)
+	case path == "/login/oauth/access_token":
+		var in map[string]string
+		json.NewDecoder(r.Body).Decode(&in)
+		proof := sha256.Sum256([]byte(in["code_verifier"]))
+		if in["client_secret"] != "client-secret" || in["code"] != "good" || base64.RawURLEncoding.EncodeToString(proof[:]) != f.challenge {
+			reply(object{"error": "bad_verification_code"})
+			return
+		}
+		reply(object{"access_token": "user-token"})
+	case f.gone, strings.HasPrefix(path, "/app/") && !strings.HasPrefix(path, "/app/installations/70"):
+		w.WriteHeader(404)
+	case path == "/app/installations/70" && f.signedByApp(auth):
+		details := object{"account": object{"login": "studio", "type": "Organization"}}
+		if f.suspended {
+			details["suspended_at"] = "2026-01-01T10:00:00Z"
+		}
+		reply(details)
+	case path == "/app/installations/70/access_tokens" && f.signedByApp(auth) && r.Method == "POST":
+		w.WriteHeader(201)
+		reply(object{"token": "installation-token"})
+	case path == "/installation/repositories" && auth == "Bearer installation-token":
+		list(f.repos)
+	case path == "/user/installations/70/repositories" && auth == "Bearer user-token":
+		var visible []int
+		for _, id := range f.repos {
+			if id != f.hidden {
+				visible = append(visible, id)
+			}
+		}
+		list(visible)
+	default:
+		w.WriteHeader(401)
+	}
+}
+
+type githubTeam struct {
+	*githubSender
+	github *fakeGitHub
+	org    string
+}
+
+func newGitHubTeam(t *testing.T) *githubTeam {
+	f := newFakeGitHub(t)
+	s := newSyncTeamWith(t, f.client(t))
+	httpapi.RegisterGitHubConnect(s.mux.(*http.ServeMux), s.github)
+	httpapi.RegisterGitHubWebhook(s.mux.(*http.ServeMux), s.pool, webhookSecret, s.github, slog.Default())
+	return &githubTeam{&githubSender{syncTeam: s}, f, orgOf(t, s, s.path)}
+}
+
+func orgOf(t *testing.T, s *syncTeam, path string) string {
+	t.Helper()
+	var org string
+	if err := s.pool.QueryRow(s.ctx, "SELECT org_id::text FROM teams WHERE id = $1", strings.TrimPrefix(path, "/v1/teams/")).Scan(&org); err != nil {
+		t.Fatal(err)
+	}
+	return "/v1/orgs/" + org + "/github"
+}
+
+// browse follows no redirects and sends no credential, like the browser.
+func (g *githubTeam) browse(method, target string, form url.Values) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, target, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	g.mux.ServeHTTP(rec, req)
+	return rec
+}
+
+func (g *githubTeam) begin(t *testing.T, device, org string) (state string) {
+	t.Helper()
+	link := g.send(t, device, "POST", org+"/connect", "", 200)["url"].(string)
+	u, _ := url.Parse(link)
+	if u.Path != "/apps/foglio-test/installations/new" || len(u.Query().Get("state")) < 40 {
+		t.Fatalf("unexpected install link %s", link)
+	}
+	return u.Query().Get("state")
+}
+
+func (g *githubTeam) pick(state string, installation int) *httptest.ResponseRecorder {
+	rec := g.browse("GET", fmt.Sprintf("/v1/github/setup?setup_action=install&installation_id=%d&state=%s", installation, state), nil)
+	if u, err := url.Parse(rec.Header().Get("Location")); err == nil && rec.Code == 303 {
+		g.github.set(func(f *fakeGitHub) { f.challenge = u.Query().Get("code_challenge") })
+	}
+	return rec
+}
+
+var confirmToken = regexp.MustCompile(`name="token" value="([^"]+)"`)
+
+func (g *githubTeam) approve(t *testing.T, state string) url.Values {
+	t.Helper()
+	if rec := g.pick(state, 70); rec.Code != 303 {
+		t.Fatalf("setup returned %d: %s", rec.Code, rec.Body)
+	}
+	rec := g.browse("GET", "/v1/github/callback?code=good&state="+state, nil)
+	match := confirmToken.FindStringSubmatch(rec.Body.String())
+	if rec.Code != 200 || match == nil {
+		t.Fatalf("callback returned %d: %s", rec.Code, rec.Body)
+	}
+	return url.Values{"token": {match[1]}}
+}
+
+func (g *githubTeam) connect(t *testing.T, device, org string) {
+	t.Helper()
+	if rec := g.browse("POST", "/v1/github/confirm", g.approve(t, g.begin(t, device, org))); rec.Code != 200 {
+		t.Fatalf("confirm returned %d: %s", rec.Code, rec.Body)
+	}
+}
+
+func (g *githubTeam) access(t *testing.T, event string) int {
+	t.Helper()
+	return g.signed(event, `{"action":"any","installation":{"id":70}}`)
+}
+
+func names(list any) string {
+	var out []string
+	for _, raw := range list.([]any) {
+		out = append(out, raw.(object)["name"].(string))
+	}
+	return strings.Join(out, " ")
+}
+
+func (g *githubTeam) shared(t *testing.T, device string) string {
+	t.Helper()
+	var out []string
+	for _, raw := range g.send(t, device, "GET", g.org, "", 200)["accounts"].([]any) {
+		account := raw.(object)
+		out = append(out, fmt.Sprintf("%s[%s]", account["name"], names(account["repositories"])))
+	}
+	return strings.Join(out, " ")
+}
+
+func TestConnectGitHub(t *testing.T) {
+	g := newGitHubTeam(t)
+	expect(t, g.send(t, "b", "GET", g.org, "", 200), object{"available": true, "accounts": []any{}})
+	for _, device := range []string{"b", "c"} {
+		g.send(t, device, "POST", g.org+"/connect", "", 403)
+		g.send(t, device, "POST", g.org+"/refresh", "", 403)
+		g.send(t, device, "DELETE", g.org+"/70", "", 403)
+	}
+	g.send(t, "c", "GET", g.org, "", 403)
+
+	refused := func(what string, rec *httptest.ResponseRecorder, status int) {
+		t.Helper()
+		if rec.Code != status || confirmToken.MatchString(rec.Body.String()) || g.shared(t, "a") != "" {
+			t.Fatalf("%s returned %d: %s", what, rec.Code, rec.Body)
+		}
+	}
+	callback := func(state, code string) *httptest.ResponseRecorder {
+		return g.browse("GET", "/v1/github/callback?code="+code+"&state="+state, nil)
+	}
+	refused("unknown state", g.pick("made-up", 70), 400)
+	refused("no installation", g.pick(g.begin(t, "a", g.org), 0), 400)
+	refused("callback before setup", callback(g.begin(t, "a", g.org), "good"), 400)
+	refused("unknown confirmation", g.browse("POST", "/v1/github/confirm", url.Values{"token": {"x"}}), 400)
+	try := func(what string, installation int, code string, status int, change, undo func(*fakeGitHub)) {
+		t.Helper()
+		state := g.begin(t, "a", g.org)
+		g.pick(state, installation)
+		g.github.set(change)
+		refused(what, callback(state, code), status)
+		g.github.set(undo)
+	}
+	same := func(*fakeGitHub) {}
+	try("cancelled", 70, "", 400, same, same)
+	try("wrong code", 70, "bad", 502, same, same)
+	try("someone else's installation", 71, "good", 400, same, same)
+	try("wrong proof", 70, "good", 502, func(f *fakeGitHub) { f.challenge = "other" }, same)
+	try("not an admin", 70, "good", 403, func(f *fakeGitHub) { f.notAdmin = 8 }, func(f *fakeGitHub) { f.notAdmin = 0 })
+	try("a repository this person cannot see", 70, "good", 403, func(f *fakeGitHub) { f.hidden = 8 }, func(f *fakeGitHub) { f.hidden = 0 })
+	try("nothing shared", 70, "good", 400, func(f *fakeGitHub) { f.repos = nil }, func(f *fakeGitHub) { f.repos = []int{7, 8} })
+	try("suspended", 70, "good", 400, func(f *fakeGitHub) { f.suspended = true }, func(f *fakeGitHub) { f.suspended = false })
+	try("GitHub down", 70, "good", 502, func(f *fakeGitHub) { f.down = true }, func(f *fakeGitHub) { f.down = false })
+
+	old := g.begin(t, "a", g.org)
+	if _, err := g.pool.Exec(g.ctx, "UPDATE github_connection_attempts SET expires_at = now() - interval '1 second'"); err != nil {
+		t.Fatal(err)
+	}
+	refused("expired", g.pick(old, 70), 400)
+
+	// Approving is not enough: the page names the organization and asks.
+	state := g.begin(t, "a", g.org)
+	rec := g.pick(state, 70)
+	if link := rec.Header().Get("Location"); !strings.Contains(link, "code_challenge_method=S256") || !strings.Contains(link, url.QueryEscape("http://127.0.0.1:8788/v1/github/callback")) {
+		t.Fatalf("unexpected sign-in link %s", link)
+	}
+	rec = callback(state, "good")
+	if body := rec.Body.String(); !strings.Contains(body, "Connect GitHub to Studio?") || !strings.Contains(body, "studio is sharing 2 repositories") || g.shared(t, "a") != "" {
+		t.Fatalf("unexpected confirmation: %s", body)
+	}
+	if rec.Header().Get("X-Frame-Options") != "DENY" || rec.Header().Get("Referrer-Policy") != "no-referrer" {
+		t.Fatal("the confirmation page can be framed or leaks its address")
+	}
+	form := url.Values{"token": {confirmToken.FindStringSubmatch(rec.Body.String())[1]}}
+	refused("repeated callback", callback(state, "good"), 400)
+	refused("setup after the check", g.pick(state, 71), 400)
+	results := make(chan int, 8)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() { results <- g.browse("POST", "/v1/github/confirm", form).Code })
+	}
+	wg.Wait()
+	close(results)
+	saved := 0
+	for code := range results {
+		if code == 200 {
+			saved++
+		} else if code != 400 {
+			t.Fatalf("confirm returned %d", code)
+		}
+	}
+	if saved != 1 || g.shared(t, "a") != "studio[studio/repo7 studio/repo8]" || g.shared(t, "b") != "studio[]" {
+		t.Fatalf("%d saved, owner sees %q, member sees %q", saved, g.shared(t, "a"), g.shared(t, "b"))
+	}
+	var stored string
+	if err := g.pool.QueryRow(g.ctx, "SELECT coalesce(string_agg(a::text, ''), '') FROM github_connection_attempts a").Scan(&stored); err != nil || strings.Contains(stored, state) {
+		t.Fatalf("a link's secret is stored: %v", err)
+	}
+
+	// Someone who stopped being an owner while GitHub was open cannot finish.
+	form = g.approve(t, g.begin(t, "a", g.org))
+	if _, err := g.pool.Exec(g.ctx, "UPDATE org_members SET role = 'admin' WHERE role = 'owner'"); err != nil {
+		t.Fatal(err)
+	}
+	if rec := g.browse("POST", "/v1/github/confirm", form); rec.Code != 403 {
+		t.Fatalf("a former owner got %d", rec.Code)
+	}
+	g.send(t, "a", "DELETE", g.org+"/70", "", 403)
+}
+
+func TestSharedRepositories(t *testing.T) {
+	g := newGitHubTeam(t)
+	otherOrg := orgOf(t, g.syncTeam, g.otherPath)
+	g.send(t, "a", "POST", g.path+"/tasks", newTask(1, ""), 200)
+	g.send(t, "c", "POST", g.otherPath+"/tasks", newTask(1, ""), 200)
+	g.deliver(githubEvent{repository: 7, number: 5, second: 1, title: "PLAT-1"})
+	repo := func(path string, id int) string { return fmt.Sprintf("%s/repositories/%d", path, id) }
+	g.send(t, "a", "PUT", repo(g.path, 7), "", 404)
+
+	g.connect(t, "a", g.org)
+	g.send(t, "b", "PUT", repo(g.path, 7), "", 403)
+	g.send(t, "a", "PUT", repo(g.path, 9), "", 404)
+	g.send(t, "a", "PUT", g.path+"/repositories/x", "", 400)
+	g.send(t, "c", "PUT", repo(g.otherPath, 7), "", 404)
+	for range 2 {
+		if got := names(g.send(t, "a", "PUT", repo(g.path, 7), "", 200)["repositories"]); got != "studio/repo7" {
+			t.Fatalf("connected %q", got)
+		}
+	}
+	g.send(t, "a", "PUT", repo(g.path, 8), "", 200)
+	g.connect(t, "c", otherOrg)
+	g.send(t, "c", "PUT", repo(g.otherPath, 7), "", 200)
+	links := func(path, device string) int {
+		t.Helper()
+		changes := g.send(t, device, "GET", path+"/changes", "", 200)["changes"].([]any)
+		return len(changes[0].(object)["task"].(object)["pullRequests"].([]any))
+	}
+	if links(g.path, "b") != 1 || links(g.otherPath, "c") != 1 {
+		t.Fatal("the pull request is not linked in both teams")
+	}
+
+	// GitHub is asked for the current list, so what an event says does not matter.
+	g.github.set(func(f *fakeGitHub) { f.repos = []int{7, 9} })
+	if code := g.access(t, "installation_repositories"); code != 204 {
+		t.Fatalf("event returned %d", code)
+	}
+	if got := g.shared(t, "a"); got != "studio[studio/repo7 studio/repo9]" {
+		t.Fatalf("shared %q", got)
+	}
+	if got := names(g.send(t, "a", "GET", g.path+"/repositories", "", 200)["repositories"]); got != "studio/repo7" {
+		t.Fatalf("the team still has %q", got)
+	}
+	g.github.set(func(f *fakeGitHub) { f.down = true })
+	g.send(t, "a", "POST", g.org+"/refresh", "", 502)
+	if g.access(t, "installation") != 502 || g.shared(t, "a") != "studio[studio/repo7 studio/repo9]" {
+		t.Fatal("an outage must not remove access")
+	}
+	g.github.set(func(f *fakeGitHub) { f.down, f.repos = false, []int{7} })
+	g.send(t, "a", "POST", g.org+"/refresh", "", 200)
+
+	// Disconnecting one organization leaves the other alone.
+	g.send(t, "a", "DELETE", g.org+"/70", "", 204)
+	g.send(t, "a", "DELETE", g.org+"/70", "", 204)
+	if links(g.path, "b") != 0 || links(g.otherPath, "c") != 1 || g.shared(t, "a") != "" {
+		t.Fatal("disconnecting removed the wrong pull requests")
+	}
+	g.github.set(func(f *fakeGitHub) { f.gone = true })
+	if code := g.access(t, "installation"); code != 204 || links(g.otherPath, "c") != 0 {
+		t.Fatalf("uninstalling returned %d and kept pull requests", code)
+	}
+	var left int
+	if err := g.pool.QueryRow(g.ctx, "SELECT (SELECT count(*) FROM github_installations) + (SELECT count(*) FROM team_repositories)").Scan(&left); err != nil || left != 0 {
+		t.Fatalf("%d rows left: %v", left, err)
+	}
+	g.access(t, "installation")
+}
+
+// Sharing, removing and delivering at once must not deadlock, and a team must never
+// keep a repository that GitHub no longer shares.
+func TestConcurrentRepositoryAccess(t *testing.T) {
+	g := newGitHubTeam(t)
+	otherOrg := orgOf(t, g.syncTeam, g.otherPath)
+	g.connect(t, "a", g.org)
+	g.connect(t, "c", otherOrg)
+	g.send(t, "a", "POST", g.path+"/tasks", newTask(1, ""), 200)
+	for round := range 12 {
+		g.github.set(func(f *fakeGitHub) { f.repos = []int{7, 8} })
+		g.access(t, "installation")
+		g.github.set(func(f *fakeGitHub) { f.repos = []int{9} })
+		var wg sync.WaitGroup
+		run := func(device, method, path string) {
+			wg.Go(func() {
+				if rec := g.do(device, method, path, "", ""); rec.Code >= 500 {
+					body, _ := io.ReadAll(rec.Body)
+					t.Errorf("%s %s returned %d: %s", method, path, rec.Code, body)
+				}
+			})
+		}
+		for _, id := range []string{"8", "7"} {
+			run("a", "PUT", g.path+"/repositories/"+id)
+			run("c", "PUT", g.otherPath+"/repositories/"+id)
+		}
+		run("a", "POST", g.org+"/refresh")
+		run("c", "POST", otherOrg+"/refresh")
+		wg.Go(func() {
+			if code := g.deliver(githubEvent{repository: 7, number: 5, second: round + 1, title: "PLAT-1"}); code != 204 {
+				t.Errorf("delivery returned %d", code)
+			}
+		})
+		wg.Wait()
+		var kept int
+		if err := g.pool.QueryRow(g.ctx, "SELECT count(*) FROM team_repositories").Scan(&kept); err != nil || kept != 0 {
+			t.Fatalf("round %d kept %d repositories: %v", round, kept, err)
+		}
+	}
+}
+
+func TestManyRepositories(t *testing.T) {
+	g := newGitHubTeam(t)
+	g.github.set(func(f *fakeGitHub) {
+		f.repos = nil
+		for i := range 250 {
+			f.repos = append(f.repos, i+1)
+		}
+	})
+	g.connect(t, "a", g.org)
+	if n := len(strings.Fields(g.shared(t, "a"))); n != 250 {
+		t.Fatalf("%d repositories, want 250", n)
+	}
+	g.github.set(func(f *fakeGitHub) {
+		for i := range 1000 {
+			f.repos = append(f.repos, i+1000)
+		}
+	})
+	state := g.begin(t, "a", g.org)
+	g.pick(state, 70)
+	if rec := g.browse("GET", "/v1/github/callback?code=good&state="+state, nil); rec.Code != 400 || !strings.Contains(rec.Body.String(), "1,000") {
+		t.Fatalf("too many repositories returned %d: %s", rec.Code, rec.Body)
+	}
+}

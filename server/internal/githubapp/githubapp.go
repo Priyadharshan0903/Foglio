@@ -1,0 +1,261 @@
+// Package githubapp talks to GitHub as the Foglio GitHub App. It only reads.
+package githubapp
+
+import (
+	"bytes"
+	"context"
+	"crypto"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+const (
+	pageSize        = 100
+	maxRepositories = 1000
+	maxResponse     = 8 << 20
+)
+
+var (
+	// ErrNotFound means the installation is gone, or this person cannot see it.
+	ErrNotFound = errors.New("not found on GitHub")
+	ErrTooMany  = errors.New("too many repositories")
+)
+
+type Config struct {
+	Slug, ClientID, ClientSecret, PrivateKey string
+	// PublicURL is where a browser reaches this server.
+	PublicURL string
+	// WebURL and APIURL are github.com unless a test replaces them.
+	WebURL, APIURL string
+}
+
+type Client struct {
+	config Config
+	key    *rsa.PrivateKey
+	http   *http.Client
+}
+
+type Repository struct {
+	ID      int64  `json:"id"`
+	Name    string `json:"full_name"`
+	Private bool   `json:"private"`
+	// Admin is known only when a person asks.
+	Permissions struct {
+		Admin bool `json:"admin"`
+	} `json:"permissions"`
+}
+
+type Installation struct {
+	ID           int64
+	Account      string
+	Organization bool
+	Suspended    bool
+	Repositories []Repository
+	// CheckedAt is from before the first request, so an older answer never wins.
+	CheckedAt time.Time
+}
+
+// New accepts the private key as PEM, or as base64 of the PEM so it fits on one line.
+func New(config Config) (*Client, error) {
+	if config.Slug == "" || config.ClientID == "" || config.ClientSecret == "" {
+		return nil, errors.New("the slug, client ID and client secret are required")
+	}
+	base, err := url.Parse(config.PublicURL)
+	if err != nil || base.Host == "" || (base.Scheme != "https" && base.Hostname() != "127.0.0.1") {
+		return nil, errors.New("the public URL must use https, or http on 127.0.0.1")
+	}
+	config.PublicURL = strings.TrimRight(config.PublicURL, "/")
+	raw := []byte(strings.TrimSpace(config.PrivateKey))
+	if decoded, err := base64.StdEncoding.DecodeString(string(raw)); err == nil {
+		raw = decoded
+	}
+	block, _ := pem.Decode(raw)
+	if block == nil {
+		return nil, errors.New("the private key is not valid PEM")
+	}
+	key, err := x509.ParsePKCS1PrivateKey(block.Bytes)
+	if err != nil {
+		return nil, errors.New("the private key is not a valid RSA key")
+	}
+	config.PrivateKey = ""
+	if config.WebURL == "" {
+		config.WebURL, config.APIURL = "https://github.com", "https://api.github.com"
+	}
+	return &Client{config: config, key: key, http: &http.Client{Timeout: 5 * time.Second}}, nil
+}
+
+// InstallURL is where someone picks the account and repositories.
+func (c *Client) InstallURL(state string) string {
+	return c.config.WebURL + "/apps/" + url.PathEscape(c.config.Slug) + "/installations/new?" + url.Values{"state": {state}}.Encode()
+}
+
+func (c *Client) callback() string { return c.config.PublicURL + "/v1/github/callback" }
+
+// AuthorizeURL asks who is at the browser. The verifier stays on this server.
+func (c *Client) AuthorizeURL(state, verifier string) string {
+	challenge := sha256.Sum256([]byte(verifier))
+	return c.config.WebURL + "/login/oauth/authorize?" + url.Values{
+		"client_id": {c.config.ClientID}, "redirect_uri": {c.callback()}, "state": {state},
+		"code_challenge": {base64.RawURLEncoding.EncodeToString(challenge[:])}, "code_challenge_method": {"S256"},
+	}.Encode()
+}
+
+// SettingsURL is where the account's owner changes or removes access.
+func (c *Client) SettingsURL(i Installation) string {
+	if i.Organization {
+		return fmt.Sprintf("%s/organizations/%s/settings/installations/%d", c.config.WebURL, url.PathEscape(i.Account), i.ID)
+	}
+	return fmt.Sprintf("%s/settings/installations/%d", c.config.WebURL, i.ID)
+}
+
+// UserToken returns a token for one check. Foglio never stores it.
+func (c *Client) UserToken(ctx context.Context, code, verifier string) (string, error) {
+	var out struct {
+		Token string `json:"access_token"`
+	}
+	err := c.send(ctx, "POST", c.config.WebURL+"/login/oauth/access_token", "", map[string]string{
+		"client_id": c.config.ClientID, "client_secret": c.config.ClientSecret, "code": code,
+		"redirect_uri": c.callback(), "code_verifier": verifier}, &out)
+	if err == nil && out.Token == "" {
+		err = errors.New("GitHub did not accept the code")
+	}
+	return out.Token, err
+}
+
+// ControlsAll reports whether this person administers every repository the installation
+// shares. Being able to read one is not enough to show it to a Foglio team.
+func (c *Client) ControlsAll(ctx context.Context, userToken string, i Installation) (bool, error) {
+	list, err := c.repositories(ctx, fmt.Sprintf("/user/installations/%d/repositories", i.ID), userToken)
+	if err != nil {
+		return false, err
+	}
+	admin := map[int64]bool{}
+	for _, r := range list {
+		admin[r.ID] = r.Permissions.Admin
+	}
+	for _, r := range i.Repositories {
+		if !admin[r.ID] {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// Installation reads the account and every repository it shares now. A suspended
+// installation shares none.
+func (c *Client) Installation(ctx context.Context, id int64) (Installation, error) {
+	found := Installation{ID: id, CheckedAt: time.Now()}
+	jwt, err := c.appToken(found.CheckedAt)
+	if err != nil {
+		return found, err
+	}
+	path := fmt.Sprintf("%s/app/installations/%d", c.config.APIURL, id)
+	var details struct {
+		Account struct {
+			Login string `json:"login"`
+			Type  string `json:"type"`
+		} `json:"account"`
+		SuspendedAt *time.Time `json:"suspended_at"`
+	}
+	if err := c.send(ctx, "GET", path, jwt, nil, &details); err != nil {
+		return found, err
+	}
+	found.Account, found.Organization = details.Account.Login, details.Account.Type == "Organization"
+	if found.Suspended = details.SuspendedAt != nil; found.Suspended {
+		return found, nil
+	}
+	var access struct {
+		Token string `json:"token"`
+	}
+	if err := c.send(ctx, "POST", path+"/access_tokens", jwt, nil, &access); err != nil {
+		return found, err
+	}
+	found.Repositories, err = c.repositories(ctx, "/installation/repositories", access.Token)
+	return found, err
+}
+
+func (c *Client) repositories(ctx context.Context, path, token string) ([]Repository, error) {
+	var all []Repository
+	for page := 1; ; page++ {
+		var out struct {
+			Total        int          `json:"total_count"`
+			Repositories []Repository `json:"repositories"`
+		}
+		if err := c.send(ctx, "GET", fmt.Sprintf("%s%s?per_page=%d&page=%d", c.config.APIURL, path, pageSize, page), token, nil, &out); err != nil {
+			return nil, err
+		}
+		if out.Total > maxRepositories {
+			return nil, ErrTooMany
+		}
+		all = append(all, out.Repositories...)
+		if len(out.Repositories) < pageSize {
+			return all, nil
+		}
+		if page*pageSize >= maxRepositories {
+			return nil, ErrTooMany
+		}
+	}
+}
+
+// appToken proves this server is the GitHub App. It starts a minute early because
+// clocks differ.
+func (c *Client) appToken(now time.Time) (string, error) {
+	claims, err := json.Marshal(map[string]any{"iat": now.Add(-time.Minute).Unix(), "exp": now.Add(5 * time.Minute).Unix(), "iss": c.config.ClientID})
+	if err != nil {
+		return "", err
+	}
+	encode := base64.RawURLEncoding.EncodeToString
+	unsigned := encode([]byte(`{"alg":"RS256","typ":"JWT"}`)) + "." + encode(claims)
+	digest := sha256.Sum256([]byte(unsigned))
+	signature, err := rsa.SignPKCS1v15(rand.Reader, c.key, crypto.SHA256, digest[:])
+	return unsigned + "." + encode(signature), err
+}
+
+// Errors carry only the status, because a response or URL can hold a secret.
+func (c *Client) send(ctx context.Context, method, address, token string, body, out any) error {
+	var payload io.Reader
+	if body != nil {
+		data, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		payload = bytes.NewReader(data)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, address, payload)
+	if err != nil {
+		return errors.New("invalid GitHub request")
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "Foglio")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return errors.New("could not reach GitHub")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return ErrNotFound
+	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return fmt.Errorf("GitHub returned status %d", resp.StatusCode)
+	}
+	if json.NewDecoder(io.LimitReader(resp.Body, maxResponse)).Decode(out) != nil {
+		return errors.New("GitHub returned an unexpected response")
+	}
+	return nil
+}
