@@ -205,7 +205,7 @@ struct TasksView: View {
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: gap) {
                     ForEach(store.statuses) { workflow in
-                        column(workflow, width: width, height: geometry.size.height - 16)
+                        column(workflow, width: width, height: geometry.size.height - 32)
                     }
                 }.padding(.top, 16).padding(.horizontal, Theme.Size.gutter)
                     .background(TaskDragAutoScroll(isDragging: draggedTaskID != nil, axis: .horizontal)
@@ -263,7 +263,13 @@ struct TasksView: View {
             }
             .anchorPreference(key: TaskColumnViewportKey.self, value: .bounds) { $0 }
         }
-        .frame(width: width, height: max(180, height), alignment: .topLeading)
+        .padding(8).frame(width: width, height: max(180, height), alignment: .topLeading)
+        // An outlined lane on its own wash, so neighbours stay apart even when empty.
+        .background {
+            let shape = RoundedRectangle(cornerRadius: Theme.Radius.card)
+            shape.fill(workflow.vivid(theme).opacity(state.appearance.laneTint * 0.45))
+                .overlay { shape.strokeBorder(theme.line) }
+        }
         .modifier(TaskColumnDropTarget(taskIDs: ids, draggedID: draggedTaskID, theme: theme, onDrop: { id, placement in
             if store.placeTask(taskId: id, statusID: workflow.id, relativeTo: placement?.anchorID,
                                after: placement?.after ?? false) { sort = .manual }
