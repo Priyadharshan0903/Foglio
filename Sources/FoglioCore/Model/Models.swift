@@ -252,6 +252,7 @@ struct TaskItem: Identifiable, Equatable, Codable {
     /// Read links with `TaskLinks`, which also finds those stored on other tasks.
     var relatedTo: [UUID]?
     var duplicateOf: [UUID]?
+    var attachments: [TaskAttachment]?
     /// Absent in older libraries and archives, which means a plain task.
     var type: TaskType?
     var ticketID: String { ticketNumber.map { "\(ticketKey ?? "FOG")-\($0)" } ?? "" }
