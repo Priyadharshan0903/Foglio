@@ -19,7 +19,9 @@ enum Lucide: String, CaseIterable {
     case chevronDown = "chevron-down"
     case chevronLeft = "chevron-left"
     case chevronRight = "chevron-right"
+    case chevronsUp = "chevrons-up"
     case chevronsUpDown = "chevrons-up-down"
+    case chevronUp = "chevron-up"
     case circle
     case circleAlert = "circle-alert"
     case circleCheck = "circle-check"
@@ -30,13 +32,13 @@ enum Lucide: String, CaseIterable {
     case code
     case columns = "columns-3"
     case command
-    case control = "chevron-up"
     case copy
     case cornerDownRight = "corner-down-right"
     case cornerUpLeft = "corner-up-left"
     case download
     case ellipsis
     case enter = "corner-down-left"
+    case equal
     case fileText = "file-text"
     case files
     case folder
@@ -67,11 +69,8 @@ enum Lucide: String, CaseIterable {
     case search
     case settings
     case shift = "arrow-big-up"
-    case signalHigh = "signal-high"
-    case signalLow = "signal-low"
-    case signalMedium = "signal-medium"
     case smile
-    case squareAlert = "square-exclamation-point"
+    case squareCheck = "square-check"
     case squarePen = "square-pen"
     case stickyNote = "sticky-note"
     case strikethrough
@@ -94,6 +93,9 @@ enum Lucide: String, CaseIterable {
 
     /// A template image at its final size, so native menus can use it too. The
     /// file is a vector, so it stays sharp at any size.
+    /// The Control key is drawn as a plain upward chevron.
+    static let control = Lucide.chevronUp
+
     @MainActor func image(_ size: Theme.IconSize = .regular) -> NSImage {
         let key = "\(rawValue) \(size.rawValue)"
         if let image = Self.cache[key] { return image }

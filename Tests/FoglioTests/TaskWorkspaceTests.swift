@@ -118,12 +118,15 @@ func taskWorkspaceTests() {
     Check.suite("Ticket allocation — persistence failure") {
         let (store, root) = fresh()
         defer { try? FileManager.default.removeItem(at: root) }
-        let path = root.appendingPathComponent("task-workspace.json")
+        let path = root.appendingPathComponent("task-workspace.json"), last = store.statuses.count - 1
+        Check.expect(store.failure { try store.updateStatus(id: "todo", position: last) } == nil, "a saved column move reports nothing")
+        Check.expect(store.failure { try store.updateStatus(id: "todo", position: 99) } != nil, "an invalid column move reports why")
         try! FileManager.default.removeItem(at: path)
         try! FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
         store.addTask(TaskItem(label: "Should not appear"))
         Check.equal(store.tasks.count, 0, "a failed reservation cannot create an unpersisted ticket")
         Check.expect(store.persistenceError != nil, "allocation failures are visible")
+        Check.expect(store.failure { try store.updateStatus(id: "todo", position: 0) } != nil, "a column move that cannot be saved reports why")
     }
     Check.suite("Task properties — search and ordering") {
         let older = TaskItem(label: "Older", createdAt: Date(timeIntervalSince1970: 1), priority: .urgent, project: "Studio", labels: ["Backend"], dueDate: Date(timeIntervalSince1970: 20))
