@@ -182,6 +182,24 @@ func renderPagePreviewsIfRequested() {
     page("calendar", .calendar) { state.calendarScope = .week }
     page("calendar-day", .calendar) { state.calendarScope = .day }
     page("calendar-month", .calendar) { state.calendarScope = .month }
+    // Event sizes from a narrow week with overlaps to a wide one, ahead and past.
+    let blocks: [(String, CGFloat, CGFloat)] = [("Photography", 34, 109), ("Photography", 60, 109), ("Printer visit", 60, 53), ("Stand-up", 60, 25),
+                                                ("Stand-up", 122, 25), ("Launch check", 122, 39), ("Client presentation", 122, 81), ("Catalogue review", 78, 53)]
+    render("calendar-blocks", width: 760, height: 520, VStack(spacing: 0) {
+        ForEach([ThemeMode.light, .dark]) { mode in
+            VStack(spacing: 10) {
+                ForEach([1.0, -30], id: \.self) { hours in
+                    HStack(alignment: .top, spacing: 8) {
+                        ForEach(blocks.indices, id: \.self) { index in
+                            let (title, width, height) = blocks[index], start = Date().addingTimeInterval(hours * 3600)
+                            EventBlock(event: DayEvent(id: "\(index)", title: title, start: start, end: start.addingTimeInterval(3600), location: "", organizer: "—", attendees: [], calendar: "Studio"),
+                                       mark: Mark.allCases[index % Mark.allCases.count], size: CGSize(width: width, height: height)).frame(width: width, height: height)
+                        }
+                    }
+                }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity).background(mode.theme.page).environment(\.theme, mode.theme)
+        }
+    })
     let guests = ["Mira Olsen", "Jonah Beck", "Priya Shah", "Tom Avery", "Lena Fox", "Sam Reed", "Ida Holm", "Noor Aziz"]
     for (name, start, place, people) in [("call", -20, "https://meet.google.com/abc-defg-hij", guests), ("room", -300, "Meeting room 2", [])] {
         let event = DayEvent(id: name, title: name == "call" ? "Design review of the spring collection" : "Stand-up", start: Date().addingTimeInterval(Double(start) * 60),
