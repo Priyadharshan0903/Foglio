@@ -52,11 +52,11 @@ extension NoteTextView {
     }
 
     override func insertTab(_ sender: Any?) {
-        if line(at: selectedRange().location).style.isList { nestSelection(by: 1) } else { super.insertTab(sender) }
+        if currentStyle == .table { moveCell(forward: true) } else if line(at: selectedRange().location).style.isList { nestSelection(by: 1) } else { super.insertTab(sender) }
     }
 
     override func insertBacktab(_ sender: Any?) {
-        if line(at: selectedRange().location).style.isList { nestSelection(by: -1) } else { super.insertBacktab(sender) }
+        if currentStyle == .table { moveCell(forward: false) } else if line(at: selectedRange().location).style.isList { nestSelection(by: -1) } else { super.insertBacktab(sender) }
     }
 
     /// Moves the selected items, and everything nested under them, one level.

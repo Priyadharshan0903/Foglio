@@ -56,6 +56,8 @@ struct ContinuousNoteEditor: NSViewRepresentable {
         view.isSelectable = true
         view.isAutomaticLinkDetectionEnabled = true
         view.allowsUndo = true
+        view.usesFindBar = true
+        view.isIncrementalSearchingEnabled = true
         view.drawsBackground = false
         view.isVerticallyResizable = true
         view.isHorizontallyResizable = false
@@ -483,12 +485,49 @@ final class NoteTextView: NSTextView {
     }
 
     override func paste(_ sender: Any?) {
-        if ![.codeBlock, .literal].contains(currentStyle), let text = NSPasteboard.general.string(forType: .string),
-           text.range(of: #"(?m)^(#{1,6} |[-*+] |[0-9]+[.)] |> |\x60{3}|\|)|\*\*.+\*\*|\[[^\]]+\]\("#, options: .regularExpression) != nil {
-            insertMarkdown(text)
-        } else { pasteAsPlainText(sender) }
+        if !paste(from: .general) { pasteAsPlainText(sender) }
         renumberLists()
     }
+
+    override var writablePasteboardTypes: [NSPasteboard.PasteboardType] { super.writablePasteboardTypes + (selectedMarkdown == nil ? [] : [.foglioMarkdown]) }
+    override func writeSelection(to pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+        guard type == .foglioMarkdown else { return super.writeSelection(to: pboard, type: type) }
+        return selectedMarkdown.map { pboard.setString($0, forType: type) } ?? false
+    }
+
+    // MARK: Dropped files
+
+    override var acceptableDragTypes: [NSPasteboard.PasteboardType] { super.acceptableDragTypes + [.fileURL] }
+    private func dropsFiles(_ sender: any NSDraggingInfo) -> Bool { !Self.files(on: sender.draggingPasteboard).isEmpty }
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation { dropsFiles(sender) ? .copy : super.draggingEntered(sender) }
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation { dropsFiles(sender) ? .copy : super.draggingUpdated(sender) }
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let files = Self.files(on: sender.draggingPasteboard)
+        guard !files.isEmpty else { return super.performDragOperation(sender) }
+        window?.makeFirstResponder(self)
+        setSelectedRange(NSRange(location: characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil)), length: 0))
+        guard ![.table, .codeBlock, .literal].contains(currentStyle) else {
+            onEditorError?("Drop the file outside the table or code block.")
+            return false
+        }
+        // The file goes below the line it is dropped on, so no sentence is split.
+        let line = (string as NSString).paragraphRange(for: selectedRange())
+        if line.length > 1 { setSelectedRange(NSRange(location: line.upperBound, length: 0)) }
+        return attach(files)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event)
+        guard currentLink != nil, let menu else { return menu }
+        for (title, action) in [("Remove Link", #selector(removeCurrentLink)), ("Edit Link…", #selector(editCurrentLink))] {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            menu.insertItem(item, at: 0)
+        }
+        return menu
+    }
+    @objc private func editCurrentLink() { onLinkRequest?() }
+    @objc private func removeCurrentLink() { removeLink() }
 
     override func insertText(_ insertString: Any, replacementRange: NSRange) {
         let value = (insertString as? String) ?? (insertString as? NSAttributedString)?.string ?? ""

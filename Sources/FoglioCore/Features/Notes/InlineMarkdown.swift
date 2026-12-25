@@ -44,6 +44,7 @@ extension NSAttributedString.Key {
 
 enum InlineMarkdown {
     private static let linkPattern = try! NSRegularExpression(pattern: #"^(!?)\[([^\]]*)\]\(([^\n)]+)\)"#)
+    private static let address = try! NSRegularExpression(pattern: #"^https?://[^\s<>\[\]()*\x60|]+[^\s<>\[\]()*\x60|.,;:!?'\"]"#)
     static func decode(_ text: String, attributes: [NSAttributedString.Key: Any], baseURL: URL? = nil) -> NSAttributedString {
         let result = NSMutableAttributedString(string: "")
         var cursor = text.startIndex
@@ -62,6 +63,19 @@ enum InlineMarkdown {
                     cursor = next
                     plain.append(text[cursor])
                     cursor = text.index(after: cursor)
+                    continue
+                }
+            }
+            // A plain address is kept as written, so its underscores are not italics.
+            if rest.hasPrefix("http"), plain.last.map({ $0.isLetter || $0.isNumber }) != true, attributes[.noteLink] == nil,
+               let match = address.firstMatch(in: String(rest), range: NSRange(location: 0, length: rest.utf16.count)) {
+                let source = (String(rest) as NSString).substring(with: match.range)
+                if let url = safeURL(source) {
+                    flush()
+                    var attrs = attributes
+                    attrs[.link] = url
+                    append(source, attrs)
+                    cursor = text.index(cursor, offsetBy: source.count)
                     continue
                 }
             }
@@ -144,7 +158,8 @@ enum InlineMarkdown {
                 output += source
             } else {
                 let value = (text.string as NSString).substring(with: range)
-                output += attrs[InlineFormat.code.key] != nil ? value : escape(value)
+                let address = attrs[.link] != nil && attrs[.noteLink] == nil
+                output += attrs[InlineFormat.code.key] != nil || address ? value : escape(value)
             }
         }
         for token in stack.reversed() { output += token.close }
@@ -212,7 +227,7 @@ enum InlineMarkdown {
         let url = baseURL.appendingPathComponent(target).standardizedFileURL
         return url.path.hasPrefix(root.path + "/") ? url : nil
     }
-    private static func escape(_ text: String) -> String {
+    static func escape(_ text: String) -> String {
         var output = ""
         for character in text {
             if "\\*_\u{0060}~[]".contains(character) { output += "\\" }

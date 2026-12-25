@@ -83,7 +83,7 @@ struct RichEditorToolbar: View {
         }
         .dropdown(isPresented: $controller.linkRequested) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Insert link").font(Theme.font(.heading, .semibold))
+                Text(controller.textView?.currentLink == nil ? "Insert link" : "Edit link").font(Theme.font(.heading, .semibold))
                 TextField("Link text", text: $linkLabel).textFieldStyle(.plain)
                     .padding(8).background(theme.field).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control))
                 TextField("https://…", text: $linkURL).textFieldStyle(.plain).focused($linkFocused)
@@ -91,14 +91,17 @@ struct RichEditorToolbar: View {
                     .onSubmit(applyLink)
                 HStack {
                     Button("Remove link") { controller.textView?.removeLink(); controller.linkRequested = false }
-                        .buttonStyle(.flat).foregroundStyle(theme.muted).disabled(!controller.hasSelection)
+                        .buttonStyle(.flat).foregroundStyle(theme.muted).disabled(!controller.hasSelection && controller.textView?.currentLink == nil)
                     Spacer()
-                    Button("Insert", action: applyLink).buttonStyle(.primaryAction).disabled(InlineMarkdown.safeURL(linkURL) == nil)
+                    Button(controller.textView?.currentLink == nil ? "Insert" : "Save", action: applyLink).buttonStyle(.primaryAction).disabled(InlineMarkdown.safeURL(linkURL) == nil)
                 }
             }
             .font(Theme.font(.label)).foregroundStyle(theme.text).padding(16).frame(width: 320)
             .preferredColorScheme(theme.isDark ? .dark : .light)
-            .onAppear { linkLabel = controller.selectedText; linkURL = ""; linkFocused = true }
+            .onAppear {
+                let link = controller.textView?.currentLink
+                linkLabel = link?.label ?? controller.selectedText; linkURL = link?.target ?? ""; linkFocused = true
+            }
         }
         .padding(.horizontal, 24).padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -193,6 +196,7 @@ struct RichEditorToolbar: View {
     }
     private func applyLink() {
         guard InlineMarkdown.safeURL(linkURL) != nil else { return }
+        if let link = controller.textView?.currentLink { controller.textView?.setSelectedRange(link.range) }
         controller.link(label: linkLabel, url: linkURL)
         controller.linkRequested = false
     }
