@@ -106,6 +106,15 @@ func themeTests() {
         Check.equal(Shade.hex(TaskWorkflow.inProgress.color(state.theme)), 0x8800AA, "status marks use the chosen color")
         Check.expect(state.theme.contrastWarning == nil && Shade.contrast(Shade.hex(state.theme.muted), 0xFFF4E0) > 4.5, "secondary text follows new text and stays readable")
         Check.expect(state.theme(for: .dark) == ThemeMode.dark.theme(accent: .teal), "other themes keep their colors")
+        for mode in ThemeMode.allCases {
+            Check.expect(mode.theme(accent: .teal).contrastWarning == nil, "\(mode.label) is readable as designed")
+            for role in [ColorRole.inProgress, .done, .attention] {
+                var faint = Appearance()
+                faint.setColor(Shade.mix(Shade.hex(mode.theme(accent: .teal).card), 0x808080, 0.1), for: role, in: mode)
+                Check.expect(faint.applied(to: mode, accent: .teal).contrastWarning?.contains("cards") == true,
+                             "a faint \(role.label.lowercased()) color is pointed out in \(mode.label)")
+            }
+        }
         for accent: UInt32 in [0xFFE600, 0x101010, 0xFF5A36, 0x00C2A8, 0xFFFFFF] {
             state.appearance.customAccent = accent
             for mode in ThemeMode.allCases {

@@ -353,14 +353,14 @@ struct SettingsView: View {
     private func copyAgentSetup(_ title: String, _ value: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(value, forType: .string)
-        withAnimation(.easeOut(duration: 0.15)) { copiedSetup = title }
+        Motion.perform(Motion.fade) { copiedSetup = title }
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
                              userInfo: [.announcement: "Copied to clipboard", .priority: NSAccessibilityPriorityLevel.high.rawValue])
         copiedReset?.cancel()
         copiedReset = Task { @MainActor in
             try? await Task.sleep(for: .seconds(1.6))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.25)) { copiedSetup = nil }
+            Motion.perform(Motion.fade) { copiedSetup = nil }
         }
     }
 

@@ -137,9 +137,13 @@ extension Theme {
     }
 
     /// The places where text is hard to read, or nil when all of it is fine.
+    /// State colors count too, because due dates and column headings use them.
     var contrastWarning: String? {
         func low(_ text: Color, _ ground: Color, _ limit: Double) -> Bool { Shade.contrast(Shade.hex(text), Shade.hex(ground)) < limit }
-        let places = [(page, "the background"), (card, "cards")].filter { low(text, $0.0, 4.5) || low(muted, $0.0, 3) }.map(\.1)
+        let secondary = [muted, progress, done, attention]
+        let places = [(page, "the background"), (card, "cards")].filter { ground, _ in
+            low(text, ground, 4.5) || secondary.contains { low($0, ground, 3) }
+        }.map(\.1)
         return places.isEmpty ? nil : "Text may be hard to read on \(places.formatted(.list(type: .and).locale(Locale(identifier: "en")))). Choose colors that are further apart."
     }
 }

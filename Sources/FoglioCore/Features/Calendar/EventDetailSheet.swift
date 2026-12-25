@@ -121,7 +121,7 @@ struct EventDetailSheet: View {
                 }
                 if event.attendees.count > guestPreviewCount {
                     Button {
-                        withAnimation(.easeInOut(duration: 0.15)) { showAllGuests.toggle() }
+                        Motion.perform(Motion.fade) { showAllGuests.toggle() }
                     } label: {
                         Text(showAllGuests ? "Show fewer" : "+\(event.attendees.count - guestPreviewCount) more")
                             .font(Theme.font(.caption, .medium))
