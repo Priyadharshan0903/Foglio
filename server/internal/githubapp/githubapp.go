@@ -66,6 +66,9 @@ type PullRequest struct {
 	Head      struct {
 		Ref string `json:"ref"`
 	} `json:"head"`
+	Base struct {
+		Repo Repository `json:"repo"`
+	} `json:"base"`
 }
 
 type Review struct {

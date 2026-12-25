@@ -478,7 +478,8 @@ func TestImportPullRequests(t *testing.T) {
 	}
 	pull := func(number int, title, state, at string, merged any) object {
 		return object{"number": number, "title": title, "body": nil, "html_url": fmt.Sprintf("https://github.com/studio/repo7/pull/%d", number),
-			"state": state, "draft": false, "merged_at": merged, "updated_at": "2026-01-01T09:00:" + at + "Z", "head": object{"ref": "work"}}
+			"state": state, "draft": false, "merged_at": merged, "updated_at": "2026-01-01T09:00:" + at + "Z", "head": object{"ref": "work"},
+			"base": object{"repo": object{"id": 7, "full_name": "studio/renamed"}}}
 	}
 	review := func(id, user int, state, at string) object {
 		return object{"id": id, "state": state, "submitted_at": "2026-01-01T08:00:" + at + "Z", "user": object{"id": user}}
@@ -523,6 +524,19 @@ func TestImportPullRequests(t *testing.T) {
 	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
 	if got := links(); got != "1:1:open:approved 2:4:open:none 3:2:open:none" {
 		t.Fatalf("after connecting again: %q", got)
+	}
+	// GitHub's answer has the current name, even when the saved one is old.
+	var name string
+	if err := g.pool.QueryRow(g.ctx, "SELECT repository FROM github_pull_requests WHERE repository_id = 7 AND number = 4").Scan(&name); err != nil || name != "studio/renamed" {
+		t.Fatalf("the pull request belongs to %q: %v", name, err)
+	}
+	// After a rename, another repository can take the old name. Its pull requests must not be saved as this one's.
+	other := pull(9, "PLAT-3 elsewhere", "open", "09", nil)
+	other["base"] = object{"repo": object{"id": 9, "full_name": "studio/repo7"}}
+	g.github.set(func(f *fakeGitHub) { f.pulls, f.reviews[reviews(9)] = []object{other}, []object{} })
+	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
+	if got := links(); got != "1:1:open:approved 2:4:open:none 3:2:open:none" {
+		t.Fatalf("another repository's pull requests were imported: %q", got)
 	}
 }
 
