@@ -81,17 +81,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             onFind: { [weak self] in
                 guard let self else { return }
                 self.showMainWindow()
-                if [.notes, .tasks].contains(self.state.section) { self.state.searchFocusRequests += 1 }
-                else { self.openSearch() }
+                guard [.notes, .tasks].contains(self.state.section) else { self.openSearch(); return }
+                self.state.searching = false
+                self.state.searchFocusRequests += 1
             },
             onSearch: { [weak self] in self?.openSearch() },
             onSection: { [weak self] index in
                 guard let self, self.canCapture else { return }
-                let section = Section.primaryItems[index]
-                // Teams have no calendar.
-                if section == .calendar && self.store !== self.personal { return }
+                let sections = Section.primaryItems(teamActive: self.store !== self.personal)
+                guard sections.indices.contains(index) else { return }
                 self.state.taskProject = nil
-                self.go(section)
+                self.go(sections[index])
             },
             onSettings: { [weak self] in self?.go(.settings) },
             onToggleSource: { [weak self] in

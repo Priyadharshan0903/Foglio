@@ -27,6 +27,11 @@ enum Section: String, CaseIterable, Identifiable {
     }
 
     static let primaryItems: [Section] = [.today, .tasks, .notes, .calendar]
+
+    /// Teams have no calendar.
+    static func primaryItems(teamActive: Bool) -> [Section] {
+        primaryItems.filter { $0 != .calendar || !teamActive }
+    }
 }
 
 struct TaskPresentation: Identifiable {
@@ -37,8 +42,10 @@ struct TaskPresentation: Identifiable {
 
 @Observable
 final class AppState {
+    /// Going to a page closes search, however the page was opened.
     var section: Section = .today {
         didSet {
+            if searching { searching = false }
             if showingDeletedNotes {
                 showingDeletedNotes = false
             }

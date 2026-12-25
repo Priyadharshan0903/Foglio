@@ -213,12 +213,16 @@ struct Note: Identifiable, Equatable, Codable {
         return result
     }
 
-    /// Case-insensitive without lowercasing (and so reallocating) the whole body
-    /// for every note on every keystroke.
     func matches(_ query: String) -> Bool {
-        guard !query.isEmpty else { return true }
-        return title.range(of: query, options: .caseInsensitive) != nil
-            || body.range(of: query, options: .caseInsensitive) != nil
+        query.isEmpty || title.matchRange(of: query) != nil || body.matchRange(of: query) != nil
+    }
+}
+
+extension String {
+    /// Ignores case and accents, so "cafe" finds "Café", without copying the
+    /// text for every note on every keystroke.
+    func matchRange(of query: String) -> Range<String.Index>? {
+        range(of: query, options: [.caseInsensitive, .diacriticInsensitive])
     }
 }
 
@@ -248,9 +252,8 @@ struct TaskItem: Identifiable, Equatable, Codable {
     var taskPriority: TaskPriority { priority ?? .none }
     var summary: String { Note(body: meta).snippet }
     func matches(_ query: String) -> Bool {
-        query.isEmpty || [label, meta, ticketID, project ?? "", assignee ?? ""]
-            .contains { $0.localizedCaseInsensitiveContains(query) }
-            || (labels ?? []).contains { $0.localizedCaseInsensitiveContains(query) }
+        query.isEmpty || ([label, meta, ticketID, project ?? "", assignee ?? ""] + (labels ?? []))
+            .contains { $0.matchRange(of: query) != nil }
     }
 }
 

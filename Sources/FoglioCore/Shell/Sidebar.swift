@@ -46,12 +46,10 @@ struct Sidebar: View {
                 .hoverHighlight(theme, cornerRadius: 6)
             }
             .buttonStyle(.flat).padding(.bottom, 10).help("Search tasks, notes and commands")
-            ForEach(Section.primaryItems) { item in
-                if item != .calendar || !teamActive {
-                    row(item.label, count: item == .tasks ? openTasks.count : 0,
-                        active: state.section == item && (item != .tasks || state.taskProject == nil),
-                        action: { open(item) }) { IconView(icon: item.icon, size: 15) }
-                }
+            ForEach(Section.primaryItems(teamActive: teamActive)) { item in
+                row(item.label, count: item == .tasks ? openTasks.count : 0,
+                    active: state.section == item && (item != .tasks || state.taskProject == nil),
+                    action: { open(item) }) { IconView(icon: item.icon, size: 15) }
             }
             if projects.isEmpty { Spacer(minLength: 0) } else {
                 Text("Projects").font(Typo.sans(11, .medium)).foregroundStyle(theme.muted)

@@ -74,6 +74,8 @@ Open a task to search for an assignee, project, parent or blocker. You can enter
 
 **⌘M** minimizes Foglio to the Dock. Click Foglio in the Dock to restore a minimized or closed window. **⇧⌘Space** opens Quick notes in the main window and **⇧⌘T** opens Tasks.
 
+**⌘K** searches tasks, notes, pages and commands, ignoring case and accents. Type something new to draft a task; a date or priority at the end, such as "Send the proofs by Friday, urgent", is filled in for you to review. **⌘1** to **⌘4** open Today, Tasks, Notes and Calendar, and **⌘F** filters the current page. While you are writing a note, **⌘K** inserts a link and **⇧⌘F** opens search.
+
 Choose **Settings → Appearance** for seven light and seven dark palettes. Meadow and Porcelain add bright green and cobalt choices; Aubergine and Deep Sea add plum and sea-glass dark choices. White Monochrome and Dark Monochrome use only black, white, and grey, including accents and status colors. Existing theme selections are preserved.
 
 In **Settings → Shortcuts**, click the New Note shortcut and press a new combination. Letters, numbers, punctuation, function keys, and navigation keys work with Command, Control, or Option, optionally adding Shift. The recorder uses your keyboard's actual key codes and labels. Escape cancels; **Reset to ⇧⌘N** restores the default. Changes apply immediately and survive restarts. Foglio reports unavailable combinations and keeps the previous shortcut if registration fails. macOS may reserve some keys for system actions. The in-app **⌘N** menu command remains available.

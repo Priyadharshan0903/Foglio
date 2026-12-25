@@ -21,13 +21,19 @@ struct QuickTask: Equatable {
             }
             if dueDate == nil, let day = Self.day(last, from: today, calendar: calendar) {
                 dueDate = day; words.removeLast()
-                if words.count > 1, ["on", "by"].contains(bare(words[words.count - 1])) { words.removeLast() }
+                for linking in Self.linkingWords where words.count > 1 && linking.contains(bare(words[words.count - 1])) {
+                    words.removeLast()
+                }
                 continue
             }
             break
         }
         title = words.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: ", "))
     }
+
+    /// Words that lead to a date and mean nothing without it, nearest first,
+    /// as in "due by Friday".
+    private static let linkingWords: [Set<String>] = [["on", "by", "for", "until", "till", "before"], ["due"]]
 
     private static func day(_ word: String, from today: Date, calendar: Calendar) -> Date? {
         if word == "today" { return today }

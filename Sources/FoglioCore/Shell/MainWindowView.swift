@@ -67,12 +67,13 @@ struct MainWindowView: View {
         guard let workspaces, !workspaces.busy else { return [] }
         let personal = workspaces.activeTeam == nil ? [] : [
             SearchResult(id: "workspace-personal", group: "Switch workspace", title: "Personal", detail: "On this Mac",
-                         mark: .symbol("person")) { workspaces.usePersonal() }
+                         mark: .symbol("person"), action: .switchWorkspace { workspaces.usePersonal() })
         ]
         return personal + workspaces.organizations.flatMap { organization in
             organization.teams.filter { $0 != workspaces.activeTeam }.map { team in
                 SearchResult(id: "workspace-\(team.id)", group: "Switch workspace", title: team.name, detail: organization.name,
-                             mark: .symbol("person.2")) { Task { await workspaces.perform(.list, selecting: team.id) } }
+                             mark: .symbol("person.2"),
+                             action: .switchWorkspace { Task { await workspaces.perform(.list, selecting: team.id) } })
             }
         }
         #else
