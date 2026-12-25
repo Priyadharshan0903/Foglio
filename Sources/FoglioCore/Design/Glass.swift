@@ -12,15 +12,30 @@ enum Glass {
     }
 }
 
+/// Draws the glass panels inside it together, so they share one light and blend
+/// where they come closer than `spacing`.
+struct GlassGroup<Content: View>: View {
+    var spacing: CGFloat = 0
+    @ViewBuilder let content: Content
+    var body: some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *), Glass.available { GlassEffectContainer(spacing: spacing) { content } } else { content }
+        #else
+        content
+        #endif
+    }
+}
+
 extension View {
-    /// A floating panel. The tint keeps text readable over busy content.
-    @ViewBuilder func glassPanel(_ theme: Theme, cornerRadius: CGFloat) -> some View {
+    /// A floating panel. The tint keeps text readable over busy content; panels
+    /// with little text can let more of the glass through.
+    @ViewBuilder func glassPanel(_ theme: Theme, cornerRadius: CGFloat, tint: Double = 0.74) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         #if compiler(>=6.2)
         if #available(macOS 26.0, *), Glass.available {
             // The palette sits above the glass, because the system greys a
             // glass tint when the window is inactive.
-            background(theme.raised.opacity(0.74)).clipShape(shape).glassEffect(.regular, in: shape)
+            background(theme.raised.opacity(tint)).clipShape(shape).glassEffect(.regular, in: shape)
         } else {
             solidPanel(theme, shape)
         }
