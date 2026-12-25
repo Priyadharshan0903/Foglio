@@ -37,12 +37,14 @@ func renderSettingsPreviewsIfRequested() {
         render("welcome-" + mode.rawValue, width: 900, height: 700,
                content: WorkspaceWelcome(session: session).environment(\.theme, state.theme))
         for action in [OrganizationForm.Mode.create, .join] {
-            let preview = SettingsCard(action.title, hint: action.hint) {
-                SettingsBlock { OrganizationForm(session: session, mode: action, cancel: {}) }
-            }.frame(width: 460).padding(36).background(state.theme.bg).environment(\.theme, state.theme)
-                .preferredColorScheme(state.theme.isDark ? .dark : .light)
-            render(action.title + "-" + mode.rawValue, width: 532, height: 500, content: preview)
+            render(action.title + "-" + mode.rawValue, width: 900, height: 700,
+                   content: WorkspaceWelcome(session: session, form: action).environment(\.theme, state.theme)
+                    .preferredColorScheme(state.theme.isDark ? .dark : .light))
         }
+        session.message = "The team server is not running."
+        render("welcome-offline-" + mode.rawValue, width: 900, height: 700,
+               content: WorkspaceWelcome(session: session).environment(\.theme, state.theme))
+        session.message = nil
     }
     Task { await session.perform(.list, selecting: api.first.id) }
     let deadline = Date().addingTimeInterval(2)
