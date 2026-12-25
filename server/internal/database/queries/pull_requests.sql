@@ -51,7 +51,8 @@ WHERE team_id = sqlc.arg(team_id) AND repository_id = sqlc.arg(repository_id) AN
 
 -- name: AddAutomaticLinks :many
 -- Existing rows win, which keeps manual links and explicit unlinks as they are. Joining on
--- the ticket number uses its index, so connecting a busy repository stays fast.
+-- the ticket number uses its index, so connecting a busy repository stays fast. A new task
+-- passes only its own ID, to find pull requests that named the ticket before it existed.
 INSERT INTO task_pull_requests (team_id, task_id, repository_id, number, source)
 SELECT k.team_id, k.id, p.repository_id, p.number, 'automatic'
 FROM teams t
@@ -59,8 +60,10 @@ JOIN team_repositories tr ON tr.team_id = t.id
 JOIN github_pull_requests p ON p.repository_id = tr.repository_id
 CROSS JOIN LATERAL unnest(p.ticket_refs) AS ref
 JOIN tasks k ON k.team_id = t.id AND k.ticket_number = split_part(ref, '-', 2)::bigint
-WHERE t.id = sqlc.arg(team_id) AND p.repository_id = sqlc.arg(repository_id)
+WHERE t.id = sqlc.arg(team_id)
+  AND (sqlc.narg(repository_id)::bigint IS NULL OR p.repository_id = sqlc.narg(repository_id))
   AND (sqlc.narg(number)::bigint IS NULL OR p.number = sqlc.narg(number))
+  AND (sqlc.narg(task_id)::uuid IS NULL OR k.id = sqlc.narg(task_id))
   AND split_part(ref, '-', 1) = t.ticket_key
 ON CONFLICT DO NOTHING
 RETURNING task_id;

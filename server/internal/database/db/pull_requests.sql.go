@@ -19,8 +19,10 @@ JOIN team_repositories tr ON tr.team_id = t.id
 JOIN github_pull_requests p ON p.repository_id = tr.repository_id
 CROSS JOIN LATERAL unnest(p.ticket_refs) AS ref
 JOIN tasks k ON k.team_id = t.id AND k.ticket_number = split_part(ref, '-', 2)::bigint
-WHERE t.id = $1 AND p.repository_id = $2
+WHERE t.id = $1
+  AND ($2::bigint IS NULL OR p.repository_id = $2)
   AND ($3::bigint IS NULL OR p.number = $3)
+  AND ($4::uuid IS NULL OR k.id = $4)
   AND split_part(ref, '-', 1) = t.ticket_key
 ON CONFLICT DO NOTHING
 RETURNING task_id
@@ -28,14 +30,21 @@ RETURNING task_id
 
 type AddAutomaticLinksParams struct {
 	TeamID       pgtype.UUID
-	RepositoryID int64
+	RepositoryID pgtype.Int8
 	Number       pgtype.Int8
+	TaskID       pgtype.UUID
 }
 
 // Existing rows win, which keeps manual links and explicit unlinks as they are. Joining on
-// the ticket number uses its index, so connecting a busy repository stays fast.
+// the ticket number uses its index, so connecting a busy repository stays fast. A new task
+// passes only its own ID, to find pull requests that named the ticket before it existed.
 func (q *Queries) AddAutomaticLinks(ctx context.Context, arg AddAutomaticLinksParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, addAutomaticLinks, arg.TeamID, arg.RepositoryID, arg.Number)
+	rows, err := q.db.Query(ctx, addAutomaticLinks,
+		arg.TeamID,
+		arg.RepositoryID,
+		arg.Number,
+		arg.TaskID,
+	)
 	if err != nil {
 		return nil, err
 	}

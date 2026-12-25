@@ -257,6 +257,53 @@ func TestConcurrentPullRequests(t *testing.T) {
 	}
 }
 
+func TestPullRequestBeforeItsTask(t *testing.T) {
+	g := newGitHubTeam(t)
+	g.connect(t, "a", g.org)
+	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
+	g.deliver(githubEvent{repository: 7, number: 1, second: 1, title: "PLAT-1 and PLAT-2"})
+	g.deliver(githubEvent{repository: 7, number: 2, second: 2, title: "PLAT-12"})
+	g.deliver(githubEvent{repository: 8, number: 3, second: 3, title: "PLAT-1 in a repository this team does not see"})
+	numbers := func(item object) string {
+		var out []string
+		for _, raw := range item["pullRequests"].([]any) {
+			out = append(out, fmt.Sprint(raw.(object)["number"]))
+		}
+		return strings.Join(out, " ")
+	}
+	for i := 1; i <= 2; i++ {
+		if got := numbers(g.send(t, "a", "POST", g.path+"/tasks", newTask(i, ""), 200)); got != "1" {
+			t.Fatalf("new task %d has pull requests %q, want 1", i, got)
+		}
+	}
+	for _, raw := range g.send(t, "b", "GET", g.path+"/changes", "", 200)["changes"].([]any) {
+		if got := numbers(raw.(object)["task"].(object)); got != "1" {
+			t.Fatalf("a teammate sees %q, want 1", got)
+		}
+	}
+	// The pull request can stop naming a task it was linked to this way.
+	g.deliver(githubEvent{repository: 7, number: 1, second: 4, title: "PLAT-2 only"})
+	if got := numbers(g.send(t, "a", "PATCH", g.path+"/tasks/"+testID(1), `{"title":"Renamed"}`, 200)); got != "" {
+		t.Fatalf("a stale link stayed: %q", got)
+	}
+}
+
+func TestTaskAndPullRequestTogether(t *testing.T) {
+	g := newGitHubTeam(t)
+	g.connect(t, "a", g.org)
+	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
+	var wg sync.WaitGroup
+	for i := 1; i <= 12; i++ {
+		wg.Go(func() { g.send(t, "a", "POST", g.path+"/tasks", newTask(i, ""), 200) })
+		wg.Go(func() { g.deliver(githubEvent{repository: 7, number: i, second: i, title: fmt.Sprintf("PLAT-%d", i)}) })
+	}
+	wg.Wait()
+	var linked int
+	if err := g.pool.QueryRow(g.ctx, `SELECT count(*) FROM task_pull_requests l JOIN tasks k ON k.id = l.task_id WHERE k.ticket_number = l.number`).Scan(&linked); err != nil || linked != 12 {
+		t.Fatalf("%d of 12 linked, %v", linked, err)
+	}
+}
+
 // Comparing every task with every pull request took longer than a request may.
 func TestConnectBusyRepository(t *testing.T) {
 	g := newGitHubTeam(t)
