@@ -670,6 +670,7 @@ final class Store {
         taskWorkspace.taskOrder = [task.id] + manuallyOrderedTasks.map(\.id)
         guard write(taskWorkspace, to: workspaceURL) else { return }
         if !lanes.contains(task.lane) { task.lane = defaultLane }
+        if let id = task.statusID, !statuses.contains(where: { $0.id == id }) { task.place(in: status(for: task)) }
         tasks.append(task)
         saveTasks()
     }
@@ -820,7 +821,10 @@ final class Store {
               let destination = statuses.first(where: { $0.id == destinationID }) else { throw TaskWorkspaceError.missingStatus }
         guard !status.isBuiltIn else { throw TaskWorkspaceError.builtInStatus }
         var moved = tasks
-        for i in moved.indices where self.status(for: moved[i]).id == id { moved[i].place(in: destination) }
+        for i in moved.indices {
+            let shown = self.status(for: moved[i])
+            if shown.id == id { moved[i].place(in: destination) } else if moved[i].statusID == id { moved[i].place(in: shown) }
+        }
         if moved != tasks {
             guard write(moved, to: tasksURL) else { return }
             tasks = moved

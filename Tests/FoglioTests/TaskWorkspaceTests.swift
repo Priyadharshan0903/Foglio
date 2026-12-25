@@ -145,6 +145,16 @@ func taskWorkspaceTests() {
         Check.equal(reloaded.statuses, store.statuses, "the deletion survives relaunch")
         Check.equal(reloaded.status(for: task(open, in: reloaded)).id, "backlog", "moved tasks survive relaunch")
 
+        let brief = try! store.addStatus(name: "Brief", category: .inProgress)
+        store.setStatus(taskId: other.id, statusID: brief.id)
+        let removed = task(other, in: store)
+        store.deleteTask(id: other.id)
+        try! store.deleteStatus(id: brief.id, movingTasksTo: "todo")
+        store.addTask(removed)
+        Check.equal(task(other, in: store).statusID, "in_progress", "undo after deleting its status keeps the category")
+        let undone = Store(root: root); undone.load()
+        Check.equal(undone.statuses, store.statuses, "undo does not bring back a recovered column")
+
         let late = try! store.addStatus(name: "Late", category: .todo)
         store.setStatus(taskId: open.id, statusID: late.id)
         let path = root.appendingPathComponent("tasks.json")
