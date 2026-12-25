@@ -106,6 +106,19 @@ func selectionTests() {
         (0..<n).map { Note(title: "Note \($0)") }
     }
 
+    Check.suite("Note folders on the page") {
+        let suite = "FoglioFolders-\(UUID())", defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let state = AppState(defaults: defaults)
+        Check.expect(state.noteFoldersVisible, "folders are shown until they are hidden")
+        state.noteFoldersVisible = false
+        Check.expect(!AppState(defaults: defaults).noteFoldersVisible, "hiding them is remembered")
+        state.selectingNotes = true; state.noteSelection = [UUID()]
+        state.showFolder(.scratch)
+        Check.expect(state.folderFilter == .scratch && !state.selectingNotes && state.noteSelection.isEmpty,
+                     "another folder ends a selection that could be out of view")
+    }
+
     Check.suite("What the editor shows after a delete") {
         let list = notes(4)
 
