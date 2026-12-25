@@ -81,7 +81,6 @@ struct OrganizationsPage: View {
                             .accessibilityLabel("Switch to \(team.name)")
                     }
                 }
-                if session.activeTeam == team { TeamRepositories(session: session, canManage: org.canManage) }
                 if let invite, invite.team.id == team.id {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Share this single-use code with someone on this local server. It expires in seven days.")

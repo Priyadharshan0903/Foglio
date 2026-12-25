@@ -32,8 +32,35 @@ protocol WorkspaceAPI: TeamTaskAPI {
     func memberships(_ action: WorkspaceAction) async throws -> Memberships
     func invite(team: UUID) async throws -> String
     func repositories(team: UUID) async throws -> [TeamRepository]
-    func connect(team: UUID, repository: String) async throws -> [TeamRepository]
+    func connect(team: UUID, repository: Int) async throws -> [TeamRepository]
     func disconnect(team: UUID, repository: Int) async throws
+    func gitHub(organization: UUID) async throws -> GitHubConnection
+    func refreshGitHub(organization: UUID) async throws -> GitHubConnection
+    func startGitHub(organization: UUID) async throws -> URL
+    func disconnectGitHub(organization: UUID, account: Int) async throws
+}
+
+struct GitHubConnection: Decodable, Equatable {
+    /// False when the server has no GitHub App.
+    let available: Bool
+    let accounts: [GitHubAccount]
+}
+
+struct GitHubAccount: Decodable, Identifiable, Equatable {
+    let id: Int
+    let name: String
+    let suspended: Bool
+    let settingsUrl: String
+    /// Empty for people who cannot choose repositories.
+    let repositories: [SharedRepository]
+    var settingsPage: URL? { URL(string: settingsUrl).flatMap { $0.isGitHubPage ? $0 : nil } }
+}
+
+struct SharedRepository: Decodable, Identifiable, Equatable {
+    enum CodingKeys: String, CodingKey { case id, name, isPrivate = "private" }
+    let id: Int
+    let name: String
+    let isPrivate: Bool
 }
 
 struct TeamRepository: Decodable, Identifiable, Equatable {
@@ -160,9 +187,25 @@ final class LocalWorkspaceAPI: NSObject, WorkspaceAPI, URLSessionTaskDelegate {
         return list.repositories
     }
 
-    func connect(team: UUID, repository: String) async throws -> [TeamRepository] {
-        let list: Repositories = try await request("teams/\(team)/repositories", ["repository": repository])
-        return list.repositories
+    // The server also loads recent pull requests from GitHub before it answers.
+    func connect(team: UUID, repository: Int) async throws -> [TeamRepository] {
+        let data = try await send("PUT", "teams/\(team)/repositories/\(repository)", timeout: 20)
+        return try JSONDecoder().decode(Repositories.self, from: data).repositories
+    }
+
+    func gitHub(organization: UUID) async throws -> GitHubConnection { try await request("orgs/\(organization)/github") }
+
+    func refreshGitHub(organization: UUID) async throws -> GitHubConnection {
+        try JSONDecoder().decode(GitHubConnection.self, from: await send("POST", "orgs/\(organization)/github/refresh", timeout: 20))
+    }
+
+    func startGitHub(organization: UUID) async throws -> URL {
+        struct Link: Decodable { let url: URL }
+        return try JSONDecoder().decode(Link.self, from: await send("POST", "orgs/\(organization)/github/connect")).url
+    }
+
+    func disconnectGitHub(organization: UUID, account: Int) async throws {
+        _ = try await send("DELETE", "orgs/\(organization)/github/\(account)")
     }
 
     func disconnect(team: UUID, repository: Int) async throws {
@@ -179,10 +222,10 @@ final class LocalWorkspaceAPI: NSObject, WorkspaceAPI, URLSessionTaskDelegate {
     }
 
     private func send(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil,
-                      headers: [String: String] = [:]) async throws -> Data {
+                      headers: [String: String] = [:], timeout: TimeInterval = 7) async throws -> Data {
         var url = URL(string: "http://127.0.0.1:\(port)/v1/")!.appendingPathComponent(path)
         if !query.isEmpty { url.append(queryItems: query) }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 7)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.httpMethod = method
         request.setValue("Bearer " + (try credential()), forHTTPHeaderField: "Authorization")
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }

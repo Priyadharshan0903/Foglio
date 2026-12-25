@@ -64,8 +64,11 @@ func renderSettingsPreviewsIfRequested() {
         let item = TaskItem(label: label, meta: "Find a teammate by name when assigning a task.", type: .story)
         team.addTask(item); team.setWorkflow(taskId: item.id, status: status)
     }
+    api.accounts = [GitHubAccount(id: 70, name: "north-studio", suspended: false, settingsUrl: "https://github.com/settings/installations/70", repositories: [
+        SharedRepository(id: 7, name: "north-studio/journal", isPrivate: true), SharedRepository(id: 8, name: "north-studio/website", isPrivate: false),
+        SharedRepository(id: 9, name: "north-studio/hosting", isPrivate: true)])]
     var ready = false
-    Task { await session.syncTasks(); _ = await session.connect("north-studio/journal"); ready = true }
+    Task { await session.syncTasks(); _ = await session.loadGitHub(); _ = await session.show(true, repository: 7); ready = true }
     while !ready && Date() < deadline.addingTimeInterval(5) { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
     func pull(_ number: Int, _ title: String, _ status: String, _ review: String) -> TaskPullRequest {
         TaskPullRequest(repositoryId: 7, repository: "north-studio/journal", number: number, title: title,
@@ -89,9 +92,18 @@ func renderSettingsPreviewsIfRequested() {
                    content: TaskDetailEditor(task: item, isNew: false, store: team, theme: state.theme, onClose: {}, onDelete: {})
                        .environment(\.theme, state.theme).environment(session))
         }
-        session.manageOrganizations()
-        render("repositories-" + mode.rawValue, width: 900, height: 860,
-               content: MainWindowView(state: state, store: team, calendar: calendar).environment(session))
+        for width in [CGFloat(900), 640] {
+            render("integrations-\(Int(width))-" + mode.rawValue, width: width, height: 620,
+                   content: SettingsView(state: state, store: team, initialPane: .integrations).environment(\.theme, state.theme).environment(session))
+        }
+    }
+    api.accounts = []
+    for (name, wait) in [("empty", false), ("waiting", true)] {
+        ready = false
+        Task { _ = await session.loadGitHub(); session.waitingForGitHub = wait; ready = true }
+        while !ready { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        render("integrations-\(name)", width: 900, height: 420,
+               content: SettingsView(state: state, store: team, initialPane: .integrations).environment(\.theme, state.theme).environment(session))
     }
     session.usePersonal()
     state.section = .settings
@@ -102,7 +114,7 @@ func renderSettingsPreviewsIfRequested() {
     }
     var panes = SettingsPane.allCases
     #if FOGLIO_DEV
-    panes.removeAll { $0 == .organizations }
+    panes.removeAll { $0 == .organizations || $0 == .integrations }
     #endif
     for mode in [ThemeMode.dark, .light] {
         state.themeMode = mode

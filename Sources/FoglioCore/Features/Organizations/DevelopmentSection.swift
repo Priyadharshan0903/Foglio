@@ -28,7 +28,7 @@ struct DevelopmentSection: View {
                 hint("Put \(task.ticketID) in a branch name, or in a pull request’s title or description, to link it here.")
                 if !pullRequests.isEmpty { list }
                 if session.repositories?.isEmpty == true {
-                    hint("Connect a GitHub repository in Settings → Organizations to see pull requests here.")
+                    hint("Choose this team’s GitHub repositories in Settings → Integrations to see pull requests here.")
                 } else {
                     if pullRequests.isEmpty { hint("No pull requests yet.") }
                     linkField
@@ -108,74 +108,6 @@ struct DevelopmentSection: View {
         run {
             let problem = await session.linkPullRequest(link, to: taskID)
             if problem == nil { url = "" }
-            return problem
-        }
-    }
-
-    private func run(_ change: @escaping () async -> String?) {
-        guard !working else { return }
-        working = true
-        Task {
-            error = await change()
-            working = false
-        }
-    }
-}
-
-/// The GitHub repositories whose pull requests a team can see.
-struct TeamRepositories: View {
-    let session: WorkspaceSession
-    let canManage: Bool
-    @State private var name = ""
-    @State private var error: String?
-    @State private var working = false
-    @State private var removing: TeamRepository?
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("GitHub repositories").font(Theme.font(.label, .medium)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
-            Text("Everyone on this team can see the titles and reviews of linked pull requests.")
-                .font(Theme.font(.label)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)
-            ForEach(session.repositories ?? []) { repository in
-                HStack(spacing: 8) {
-                    GlyphIcon(.pullRequest, .small).foregroundStyle(theme.muted).accessibilityHidden(true)
-                    Text(repository.name).font(Theme.font(.body)).foregroundStyle(theme.text).lineLimit(1)
-                    Spacer(minLength: 0)
-                    if canManage {
-                        Button("Disconnect") { removing = repository }.buttonStyle(.flat).font(Theme.font(.label)).foregroundStyle(theme.muted)
-                            .modifier(SettingsFocus(theme: theme)).disabled(working).accessibilityLabel("Disconnect \(repository.name)")
-                    }
-                }.frame(height: Theme.Size.control)
-            }
-            if canManage {
-                HStack(spacing: 8) {
-                    TextField("GitHub repository", text: $name, prompt: Text("owner/repository").foregroundStyle(theme.muted)).textFieldStyle(.plain).font(Theme.font(.body)).foregroundStyle(theme.text)
-                        .padding(.horizontal, 10).frame(height: Theme.scaled(33))
-                        .background(theme.field, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
-                        .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).stroke(theme.line) }
-                        .accessibilityLabel("GitHub repository").onSubmit(connect)
-                    Button("Connect", action: connect).buttonStyle(OrganizationButton(theme: theme))
-                        .modifier(SettingsFocus(theme: theme)).disabled(working || name.isEmpty)
-                }
-            } else if session.repositories?.isEmpty == true {
-                Text("No repository is connected. Ask an owner or admin to connect one.").font(Theme.font(.label)).foregroundStyle(theme.muted)
-            }
-            if let error { WorkspaceNotice(message: error) }
-        }
-        .task(id: session.activeTeam?.id) { await session.loadRepositories() }
-        .alert("Disconnect \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { repository in
-            Button("Disconnect", role: .destructive) { run { await session.disconnect(repository) } }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in Text("Its pull requests disappear from this team’s tasks. The tasks stay.") }
-    }
-
-    private func connect() {
-        let repository = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !repository.isEmpty else { return }
-        run {
-            let problem = await session.connect(repository)
-            if problem == nil { name = "" }
             return problem
         }
     }

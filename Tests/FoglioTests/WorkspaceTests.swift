@@ -53,11 +53,26 @@ final class FixtureWorkspaceAPI: WorkspaceAPI {
     }
     private var connected: [UUID: [TeamRepository]] = [:]
     func repositories(team: UUID) async throws -> [TeamRepository] { _ = try server(team); return connected[team] ?? [] }
-    func connect(team: UUID, repository: String) async throws -> [TeamRepository] {
-        guard repository.contains("/") else { throw WorkspaceError(inputRejected: true, status: 400, message: "Check the fields and try again.") }
-        connected[team, default: []].append(TeamRepository(id: 7, name: repository))
+    func connect(team: UUID, repository: Int) async throws -> [TeamRepository] {
+        guard let found = accounts.flatMap(\.repositories).first(where: { $0.id == repository }) else {
+            throw WorkspaceError(status: 404, message: "This repository isn’t shared with Foglio on GitHub.")
+        }
+        connected[team, default: []].append(TeamRepository(id: found.id, name: found.name))
         return connected[team]!
     }
+    var accounts: [GitHubAccount] = []
+    var link = "https://github.com/apps/foglio/installations/new?state=x"
+    var gitHubDown = false, gitHubAvailable = true
+    func gitHub(organization: UUID) async throws -> GitHubConnection {
+        if offline { throw URLError(.cannotConnectToHost) }
+        return GitHubConnection(available: gitHubAvailable, accounts: accounts)
+    }
+    func refreshGitHub(organization: UUID) async throws -> GitHubConnection {
+        if gitHubDown { throw WorkspaceError(status: 502, message: "GitHub is down") }
+        return try await gitHub(organization: organization)
+    }
+    func startGitHub(organization: UUID) async throws -> URL { URL(string: link)! }
+    func disconnectGitHub(organization: UUID, account: Int) async throws { accounts.removeAll { $0.id == account } }
     func disconnect(team: UUID, repository: Int) async throws { connected[team]?.removeAll { $0.id == repository } }
 }
 
@@ -72,7 +87,8 @@ func workspaceTests() async {
     personal.load()
     let state = AppState(defaults: defaults)
     let api = FixtureWorkspaceAPI()
-    let session = WorkspaceSession(state: state, personal: personal, defaults: defaults, api: api)
+    var opened: [URL] = []
+    let session = WorkspaceSession(state: state, personal: personal, defaults: defaults, api: api, openPage: { opened.append($0) })
     await session.start()
     Check.expect(session.onboarding && !session.canCapture, "the first launch asks where to work before enabling capture")
     session.usePersonal()
@@ -102,8 +118,29 @@ func workspaceTests() async {
     Check.expect(session.store.tasks.first?.ticketID == "PLAT-1" && session.syncProblem == nil, "the server gives it one")
     await session.loadRepositories()
     Check.equal(session.repositories, [], "a new team has no repositories")
-    let refused = await session.connect("nope"), accepted = await session.connect("studio/app")
-    Check.expect(refused != nil && accepted == nil && session.repositories?.map(\.name) == ["studio/app"], "connecting reports a problem or lists the repository")
+    let account = GitHubAccount(id: 70, name: "studio", suspended: false, settingsUrl: "https://github.com/settings/installations/70",
+                                repositories: [SharedRepository(id: 7, name: "studio/app", isPrivate: true)])
+    api.link = "https://example.com/apps/foglio"
+    let untrusted = await session.connectGitHub()
+    Check.expect(untrusted != nil && opened.isEmpty && !session.waitingForGitHub, "only a GitHub page opens")
+    api.link = "https://github.com/apps/foglio/installations/new?state=x"
+    let started = await session.connectGitHub()
+    Check.expect(started == nil && opened.map(\.absoluteString) == [api.link] && session.waitingForGitHub, "connecting opens GitHub in the browser")
+    let waiting = Task { await session.waitForGitHub(every: .milliseconds(5)) }
+    try? await Task.sleep(for: .milliseconds(40))
+    Check.expect(session.waitingForGitHub, "Foglio waits while the person is in the browser")
+    api.accounts = [account]
+    await waiting.value
+    Check.expect(!session.waitingForGitHub && session.github?.accounts == [account], "the account appears without going back to refresh")
+    let refused = await session.show(true, repository: 9), accepted = await session.show(true, repository: 7)
+    Check.expect(refused != nil && accepted == nil && session.shows(7) && !session.shows(9), "turning on a repository reports a problem or shows it")
+    api.gitHubDown = true
+    let down = await session.loadGitHub()
+    Check.expect(down == "GitHub is down" && session.github?.accounts == [account] && session.shows(7), "an outage keeps the last known list")
+    api.gitHubDown = false
+    let off = await session.show(false, repository: 7)
+    Check.expect(off == nil && !session.shows(7), "a repository can be turned off")
+    _ = await session.show(true, repository: 7)
     let missing = await session.linkPullRequest("https://github.com/studio/app/pull/1", to: session.store.tasks[0].id)
     Check.expect(missing != nil, "a pull request that cannot be linked says why")
     session.store.pullRequests = [session.store.tasks[0].id: []]
@@ -111,7 +148,7 @@ func workspaceTests() async {
     await session.perform(.addTeam(organization: api.organizations[0].id, team: "Design", key: "DSN"))
     Check.expect(session.activeTeam == api.second && session.store.tasks.isEmpty && session.store.root != firstRoot,
                  "teams in the same organization have separate stores")
-    Check.expect(session.repositories == nil && session.store.pullRequests.isEmpty, "another team never shows this team's repositories or pull requests")
+    Check.expect(session.repositories == nil && session.github == nil && session.store.pullRequests.isEmpty, "another team never shows this team's repositories or pull requests")
     await session.perform(.join(code: "bad"))
     Check.expect(session.message == "Invalid invite" && session.activeTeam == api.second, "a rejected invite leaves the current workspace intact")
     await session.perform(.join(code: "fixture"))
@@ -121,6 +158,9 @@ func workspaceTests() async {
     await session.perform(.list, selecting: api.first.id)
     Check.equal(session.store.note(id: teamQuick)?.body, "Team draft", "a pending team draft survives a switch")
     Check.equal(state.quickNoteId, teamQuick, "switching back restores the right quick note")
+    let sample = #"{"available":true,"accounts":[{"id":70,"name":"studio","suspended":false,"settingsUrl":"https://github.com.evil.test/x","repositories":[{"id":7,"name":"studio/app","private":true}]}]}"#
+    let decoded = try? JSONDecoder().decode(GitHubConnection.self, from: Data(sample.utf8))
+    Check.expect(decoded?.accounts.first?.repositories.first?.isPrivate == true && decoded?.accounts.first?.settingsPage == nil, "the server's GitHub answer is read, and only GitHub pages open")
     Check.expect(personal.note(id: teamQuick) == nil && personal.tasks.isEmpty, "the personal connector store has no team items")
     let relaunched = WorkspaceSession(state: AppState(defaults: defaults), personal: personal, defaults: defaults, api: api)
     Check.expect(relaunched.restoring && !relaunched.canCapture, "relaunch checks access before opening the saved workspace")
@@ -191,7 +231,8 @@ private func checkDisposableAPIIfRequested() async {
     } catch { Check.expect(false, "native client integration failed — \(error.localizedDescription)") }
 }
 
-/// Signs events the way GitHub does. The test server must use this secret.
+/// Signs events the way GitHub does. The test server must use this secret, and its
+/// database needs `github-fixture.sql`, which stands in for the browser.
 private func checkPullRequests(port: UInt16, owner: LocalWorkspaceAPI, guest: LocalWorkspaceAPI, team: WorkspaceTeam) async {
     guard let secret = ProcessInfo.processInfo.environment["FOGLIO_TEST_WEBHOOK_SECRET"] else { return }
     var second = 0
@@ -214,12 +255,15 @@ private func checkPullRequests(port: UInt16, owner: LocalWorkspaceAPI, guest: Lo
         Check.expect(response?.statusCode == 204, "the server accepts a signed event")
     }
     do {
+        let organization = try await owner.memberships(.list).organizations[0].id
+        let gitHub = try await guest.gitHub(organization: organization)
+        Check.equal(gitHub, GitHubConnection(available: false, accounts: []), "the client reads a server without a GitHub App")
         await send(1, "Setup", "open", "none")
-        let connected = try await owner.connect(team: team.id, repository: "studio/app")
+        let connected = try await owner.connect(team: team.id, repository: 7)
         let seen = try await guest.repositories(team: team.id)
         Check.expect(connected == seen && seen.map(\.name) == ["studio/app"], "a member sees the repository an owner connected")
         do {
-            _ = try await guest.connect(team: team.id, repository: "studio/app")
+            _ = try await guest.connect(team: team.id, repository: 7)
             Check.expect(false, "a member cannot connect a repository")
         } catch let error as WorkspaceError { Check.equal(error.status, 403, "a member cannot connect a repository") }
     } catch { Check.expect(false, "connecting a repository failed — \(error.localizedDescription)") }

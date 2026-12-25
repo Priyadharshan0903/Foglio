@@ -47,6 +47,7 @@ enum Glyph: String, CaseIterable {
     case flag = "flag-solid"
     case folder = "folder-01"
     case gantt = "chart-gantt"
+    case github
     case hardDrive = "hard-drive"
     case heading
     case highlighter
@@ -70,6 +71,7 @@ enum Glyph: String, CaseIterable {
     case paperclip = "attachment-01"
     case pencil = "pencil-edit-01"
     case pin
+    case plug = "plug-socket"
     case plus = "plus-sign"
     case pullRequest = "git-pull-request"
     case quote = "quote-down"

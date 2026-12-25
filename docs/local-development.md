@@ -50,11 +50,14 @@ Sync state is in `team-sync.json` inside the team’s folder. Agent access still
 
 ## Pull requests on team tasks
 
-The API must be receiving [GitHub events](../server/README.md#github-webhooks) from the repository.
+1. Set up the server once. Run `make github-app` and choose **Create GitHub App** on the page it opens. This saves the keys in `.env`. Then run `make dev-backend`.
+2. As an organization owner, switch to a team and go to **Settings → Integrations**. Choose **Connect GitHub**, pick the repositories on GitHub, and confirm the organization on the last page.
+3. Go back to Foglio. As an owner or admin, turn on the repositories this team should see. Their recent pull requests load straight away.
+4. Put the task’s ID, such as `test-1`, in the branch name or in the pull request’s title or description. Capitals do not matter and the rest can be anything. The pull request is linked automatically.
 
-1. Open or update a pull request, so the server learns about the repository.
-2. As an owner or admin, go to **Settings → Organizations**. Under the active team, enter `owner/repository` and choose **Connect**.
-3. Put the task’s ID, such as `test-1`, in the branch name or in the pull request’s title or description. Capitals do not matter and the rest can be anything. The pull request is linked automatically.
+Later changes on GitHub arrive as [events](../server/README.md#github-webhooks). GitHub cannot reach a server on your Mac, so forward them while testing. Without that, turning a repository off and on loads its recent pull requests again.
+
+**Manage on GitHub** changes which repositories Foglio may read. **Disconnect** removes that account's pull requests from every team and leaves your tasks alone.
 
 Under **Development** in the task, **Copy branch name** suggests a name if you want one. You can also paste a pull request link there.
 

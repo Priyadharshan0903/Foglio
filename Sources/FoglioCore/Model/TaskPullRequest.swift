@@ -43,8 +43,7 @@ struct TaskPullRequest: Codable, Equatable, Identifiable {
 
     /// Only a GitHub page is opened, whatever the server sent.
     var page: URL? {
-        guard let page = URL(string: url), page.scheme == "https", page.host()?.lowercased() == "github.com" else { return nil }
-        return page
+        URL(string: url).flatMap { $0.isGitHubPage ? $0 : nil }
     }
 
     /// Such as `feature/plat-42-member-directory`. The ticket ID in it links the pull request.
@@ -58,4 +57,8 @@ struct TaskPullRequest: Codable, Equatable, Identifiable {
         }
         return "feature/" + ticketID.lowercased() + words
     }
+}
+
+extension URL {
+    var isGitHubPage: Bool { scheme == "https" && host()?.lowercased() == "github.com" }
 }

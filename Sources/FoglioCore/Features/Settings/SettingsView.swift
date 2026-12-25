@@ -84,6 +84,8 @@ struct SettingsView: View {
         #if FOGLIO_DEV
         case .organizations:
             if let workspaces { OrganizationsPage(session: workspaces) }
+        case .integrations:
+            if let workspaces { IntegrationsPage(session: workspaces) }
         #endif
         case .appearance: appearancePage
         case .text: TextSettings(state: state)
