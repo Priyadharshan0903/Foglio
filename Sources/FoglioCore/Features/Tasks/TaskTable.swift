@@ -1,8 +1,15 @@
 import SwiftUI
 
+protocol TableColumn: Hashable {
+    var label: String { get }
+    var symbol: Glyph { get }
+    /// One column has none and takes what is left.
+    var width: CGFloat? { get }
+}
+
 /// The columns of the task list. Narrow windows drop the ones that are also
 /// shown inside the task.
-enum TaskTableColumn: CaseIterable {
+enum TaskTableColumn: CaseIterable, TableColumn {
     case name, summary, project, assignee, due, priority
 
     static func fitting(_ width: CGFloat, inProject: Bool) -> [TaskTableColumn] {
@@ -36,7 +43,6 @@ enum TaskTableColumn: CaseIterable {
         case .priority: .chart
         }
     }
-    /// The name takes what is left.
     var width: CGFloat? {
         switch self {
         case .name: nil
@@ -51,9 +57,9 @@ enum TaskTableColumn: CaseIterable {
 
 /// One line of cells, with a hairline between columns. The stack around each
 /// cell keeps the column in place when the task has no value for it.
-private struct TaskTableLine<Cell: View>: View {
-    let columns: [TaskTableColumn]
-    @ViewBuilder let cell: (TaskTableColumn) -> Cell
+struct TableLine<Column: TableColumn, Cell: View>: View {
+    let columns: [Column]
+    @ViewBuilder let cell: (Column) -> Cell
     @Environment(\.theme) private var theme
     var body: some View {
         HStack(spacing: 0) {
@@ -68,11 +74,11 @@ private struct TaskTableLine<Cell: View>: View {
     }
 }
 
-struct TaskTableHeader: View {
-    let columns: [TaskTableColumn]
+struct TableHeader<Column: TableColumn>: View {
+    let columns: [Column]
     @Environment(\.theme) private var theme
     var body: some View {
-        TaskTableLine(columns: columns) { column in
+        TableLine(columns: columns) { column in
             Label(column.label, icon: column.symbol).font(Theme.font(.label)).foregroundStyle(theme.muted).lineLimit(1)
         }
         .frame(height: Theme.Size.row).background(theme.track)
@@ -90,7 +96,7 @@ struct TaskTableRow: View {
     let animateCompletion: Bool
     @Environment(\.theme) private var theme
     var body: some View {
-        TaskTableLine(columns: columns, cell: cell)
+        TableLine(columns: columns, cell: cell)
             .frame(height: Theme.Size.listRow).hoverHighlight(theme, cornerRadius: 0)
     }
 
@@ -101,12 +107,16 @@ struct TaskTableRow: View {
             let children = store.tasks.filter { $0.parentID == task.id }
             let blocked = store.tasks.contains { (task.blockedBy ?? []).contains($0.id) && !$0.done }
             HStack(spacing: 9) {
-                TypeMark(type: task.taskType)
+                TypeMark(kind: task.kind)
                 Text(task.ticketID).font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted).lineLimit(1)
                     .frame(minWidth: Theme.scaled(46), alignment: .leading).fixedSize()
                 TaskTitle(task: task, theme: theme, font: Theme.font(.body, .medium), lineLimit: 1, animateCompletion: animateCompletion)
                     .layoutPriority(1)
                 Spacer(minLength: 0)
+                if task.kind.isSubItem, let parent = store.parent(of: task) {
+                    TaskChip(text: parent.ticketID, symbol: .cornerUpLeft).fixedSize().help("Part of \(parent.ticketID) · \(parent.label)")
+                        .accessibilityElement(children: .ignore).accessibilityLabel("Part of \(parent.ticketID)")
+                }
                 if blocked {
                     GlyphIcon(.ban).foregroundStyle(theme.attention).help("Blocked")
                         .accessibilityElement(children: .ignore).accessibilityLabel("Blocked")
@@ -114,7 +124,7 @@ struct TaskTableRow: View {
                 if !children.isEmpty {
                     let done = children.filter(\.done).count
                     TaskChip(text: "\(done)/\(children.count)", symbol: .listChecks).fixedSize()
-                        .accessibilityElement(children: .ignore).accessibilityLabel("\(done) of \(children.count) subtasks done")
+                        .accessibilityElement(children: .ignore).accessibilityLabel("\(done) of \(children.count) sub-items done")
                 }
                 if showsProject, !project.isEmpty, !columns.contains(.project) {
                     ProjectMark(name: project, store: store).help(project)

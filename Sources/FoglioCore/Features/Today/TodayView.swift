@@ -103,7 +103,7 @@ struct TodayView: View {
             }.buttonStyle(.flat).help("Mark as done").accessibilityLabel("Mark \(task.label) as done")
             Button { state.openTask(task) } label: {
                 HStack(spacing: 10) {
-                    TypeMark(type: task.taskType)
+                    TypeMark(kind: task.kind)
                     Text(task.ticketID).font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted)
                         .frame(minWidth: Theme.scaled(48), alignment: .leading).fixedSize()
                     Text(task.label).font(Theme.font(.body, .medium)).foregroundStyle(theme.text).lineLimit(1).layoutPriority(1)

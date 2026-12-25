@@ -86,6 +86,9 @@ func renderPagePreviewsIfRequested() {
     page("editor", .tasks) {
         if let task = store.tasks.first(where: { !($0.blockedBy ?? []).isEmpty }) { state.openTask(task) }
     }
+    if let item = store.tasks.first(where: { $0.kind == .subBug }) { state.showRelatedTask(item) }
+    page("sub-item", .tasks)
+    if let task = store.tasks.first(where: { !($0.blockedBy ?? []).isEmpty }) { state.showRelatedTask(task) }
     state.taskPlacement = .drawer
     page("drawer", .tasks)
     state.taskPlacement = .dialog; state.closeTask()
@@ -255,7 +258,7 @@ enum PageFixture {
             let task = TaskItem(label: row.0, lane: list, createdAt: day(row.7), priority: row.2, project: row.3,
                                 assignee: row.4, labels: [row.5], dueDate: row.6.map(day), estimate: 2,
                                 parentID: row.3 == "Studio launch" ? launch.id : nil,
-                                type: row.0.hasPrefix("Fix") ? .bug : row.0.hasPrefix("Update") ? .story : nil)
+                                type: row.0.hasPrefix("Fix") || row.0.hasPrefix("Approve") ? .bug : row.0.hasPrefix("Update") ? .story : nil)
             store.addTask(task); store.setStatus(taskId: task.id, statusID: row.1)
         }
         var blocked = store.tasks.first { $0.id == launch.id }!

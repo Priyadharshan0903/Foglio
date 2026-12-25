@@ -19,7 +19,7 @@ struct TaskDetailEditor: View {
     @State private var statusID: String
     @State private var lane: Lane
     @State private var priority: TaskPriority
-    @State private var type: TaskType
+    @State private var kind: TaskKind
     @State private var project: String
     @State private var assignee: String
     @State private var labels: String
@@ -33,7 +33,9 @@ struct TaskDetailEditor: View {
     @State private var confirmingClose = false
     /// A related task to open once this one is saved or discarded.
     @State private var next: TaskItem?
-    @State private var newSubtask = ""
+    @State private var newItem = ""
+    @State private var newItemKind = TaskKind.subtask
+    @State private var titleEdit: SubItemEdit?
     @State private var datePickerPresented = false
     @FocusState private var nameFocused: Bool
     @FocusState private var cardFocused: Bool
@@ -49,7 +51,7 @@ struct TaskDetailEditor: View {
         _closeOnOutsideClick = closeOnOutsideClick; _placement = placement
         _name = State(initialValue: task.label); _details = State(initialValue: task.meta)
         _statusID = State(initialValue: store.status(for: task).id); _lane = State(initialValue: task.lane)
-        _priority = State(initialValue: task.taskPriority); _type = State(initialValue: task.taskType)
+        _priority = State(initialValue: task.taskPriority); _kind = State(initialValue: task.kind)
         _project = State(initialValue: task.project ?? ""); _assignee = State(initialValue: task.assignee ?? "")
         _labels = State(initialValue: (task.labels ?? []).joined(separator: ", "))
         _hasDueDate = State(initialValue: task.dueDate != nil)
@@ -66,25 +68,38 @@ struct TaskDetailEditor: View {
     private var valid: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && name.count <= 400
             && project.count <= 120 && assignee.count <= 120 && labelValues.count <= 20
-            && labelValues.allSatisfy { $0.utf8.count <= 80 } && subtaskTitle.count <= 400
+            && labelValues.allSatisfy { $0.utf8.count <= 80 } && newItemTitle.count <= 400
+            && (titleEdit?.title.count ?? 0) <= 400 && (!kind.isSubItem || parentID != nil)
     }
     private var validationHint: String {
         if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Enter a title to create the task." }
         if name.count > 400 { return "Keep the title within 400 characters." }
         if project.count > 120 || assignee.count > 120 { return "Project and assignee can each have 120 characters." }
-        if subtaskTitle.count > 400 { return "Keep the subtask within 400 characters." }
+        if newItemTitle.count > 400 || (titleEdit?.title.count ?? 0) > 400 { return "Keep each sub-item within 400 characters." }
+        if kind.isSubItem && parentID == nil { return "Choose the story this belongs to." }
         return "Use up to 20 labels of 80 bytes each."
     }
-    private var subtaskTitle: String { newSubtask.trimmingCharacters(in: .whitespacesAndNewlines) }
-    /// Stories and bugs can be split up. A half-typed subtask keeps its field,
-    /// so changing the type cannot hide it.
-    private var takesSubtasks: Bool { !isNew && (type != .task || !newSubtask.isEmpty) }
+    private var newItemTitle: String { newItem.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// A type changed to story has to be saved before it can be split up.
+    private var takesSubItems: Bool { !isNew && kind == .story && task.takesSubItems }
+    private var children: [TaskItem] { store.manuallyOrderedTasks.filter { $0.parentID == task.id } }
+    private var titleChanged: Bool {
+        titleEdit.map { edit in store.tasks.contains { $0.id == edit.id && $0.label != edit.title } } ?? false
+    }
+    /// From the outermost task to this one's parent.
+    private var ancestors: [TaskItem] {
+        var chain: [TaskItem] = [], next = kind.isSubItem ? parentID : nil
+        while let id = next, let parent = store.tasks.first(where: { $0.id == id }), !chain.contains(where: { $0.id == id }) {
+            chain.insert(parent, at: 0); next = parent.parentID
+        }
+        return chain
+    }
     private var hasChanges: Bool {
         name != task.label || details != task.meta || statusID != store.status(for: task).id || lane != task.lane
-            || type != task.taskType || priority != task.taskPriority || project != (task.project ?? "") || assignee != (task.assignee ?? "")
+            || kind != task.kind || priority != task.taskPriority || project != (task.project ?? "") || assignee != (task.assignee ?? "")
             || labelValues != (task.labels ?? []) || hasDueDate != (task.dueDate != nil)
             || (hasDueDate && dueDate != task.dueDate) || estimate != (task.estimate ?? 0) || parentID != task.parentID || blockedBy != Set(task.blockedBy ?? [])
-            || !subtaskTitle.isEmpty
+            || !newItemTitle.isEmpty || titleChanged
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -108,14 +123,14 @@ struct TaskDetailEditor: View {
         }
         .alert(isNew ? "Save this new task?" : "Save changes to this task?", isPresented: $confirmingClose) {
             Button(isNew ? "Create task" : "Save changes", action: save).disabled(!valid)
-            Button("Discard changes", role: .destructive, action: finish)
+            Button("Discard changes", role: .destructive) { titleEdit = nil; finish() }
             Button("Keep editing", role: .cancel) { next = nil }
         } message: { Text("You have unsaved changes. Save them or keep editing.") }
     }
     private var header: some View {
         HStack(spacing: 10) {
             if isNew {
-                Text("New \(type.rawValue)").font(Theme.font(.title, .medium)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
+                Text("New " + kind.label.lowercased()).font(Theme.font(.title, .medium)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
                 Spacer()
                 options
                 closeButton
@@ -124,7 +139,17 @@ struct TaskDetailEditor: View {
                 Rectangle().fill(theme.line).frame(width: 1, height: Theme.scaled(16))
                 if !project.isEmpty { ProjectMark(name: project, store: store); Text(project).lineLimit(1) } else { Text(lane.label).lineLimit(1) }
                 GlyphIcon(.chevronRight, .small).accessibilityHidden(true)
-                TypeMark(type: type)
+                ForEach(ancestors) { parent in
+                    Button { leave(for: parent) } label: {
+                        HStack(spacing: 6) {
+                            TypeMark(kind: parent.kind)
+                            Text(parent.ticketID).monospacedDigit().foregroundStyle(theme.accentDeep).fixedSize()
+                            Text(parent.label)
+                        }.lineLimit(1).padding(.horizontal, 6).frame(height: Theme.Size.control).hoverHighlight(theme, cornerRadius: Theme.Radius.small)
+                    }.buttonStyle(.flat).padding(.horizontal, -6).help("Open " + taskName(parent)).accessibilityLabel("Open parent " + taskName(parent)).layoutPriority(-1)
+                    GlyphIcon(.chevronRight, .small).accessibilityHidden(true)
+                }
+                TypeMark(kind: kind)
                 Button {
                     NSPasteboard.general.clearContents(); NSPasteboard.general.setString(task.ticketID, forType: .string)
                 } label: {
@@ -167,7 +192,7 @@ struct TaskDetailEditor: View {
                     RichTextEditor(id: task.id, markdown: $details, controller: controller, theme: theme, baseURL: store.root,
                                    placeholder: "Add a description…", accessibilityName: "Task description", inset: margin)
                         .frame(minHeight: Theme.scaled(260), maxHeight: .infinity)
-                    subtasks
+                    subItems(wide: geometry.size.width >= Theme.scaled(660))
                 }.frame(minHeight: geometry.size.height, alignment: .top)
             }
         }
@@ -181,11 +206,11 @@ struct TaskDetailEditor: View {
                 property("Assignee", .user) { assigneeField }
                 property("Due date", .calendar) { dueField }
                 property("Type", .shapes) { typeField }
+                if kind.isSubItem { property("Parent", .cornerUpLeft) { parentField } }
                 property("Project", .layers) { projectField }
                 property("Labels", .tag) { labelPicker }
                 property("List", .list) { listField }
                 property("Estimate", .chart) { estimateField }
-                property("Parent", .cornerUpLeft) { parentField }
                 property("Blocked by", .ban) { blockersField }
                 relatedTasks(store.tasks.filter { $0.id != task.id && blockedBy.contains($0.id) }).padding(.leading, -8)
                 if !isNew {
@@ -200,9 +225,12 @@ struct TaskDetailEditor: View {
         .overlay(alignment: .leading) { Rectangle().fill(theme.line).frame(width: 1) }
     }
 
+    /// Only a story can keep sub-items, saved or half-typed.
     private var typeField: some View {
-        ThemedDropdown(title: "Type", theme: theme, value: type.label, image: type.image, field: true, options: TaskType.allCases.map { value in
-            DropdownOption(value.label, image: value.image, selected: value == type) { type = value }
+        let split = !children.isEmpty || !newItemTitle.isEmpty
+        return ThemedDropdown(title: "Type", theme: theme, value: kind.label, image: kind.image, field: true, options: TaskKind.allCases.map { value in
+            let enabled = !split || value == .story || value == kind
+            return DropdownOption(value.label, image: value.image, selected: value == kind, enabled: enabled, hint: enabled ? nil : "Has sub-items") { kind = value }
         })
     }
     private var statusField: some View {
@@ -278,13 +306,12 @@ struct TaskDetailEditor: View {
     private var parentField: some View {
         let others = store.tasks.filter { $0.id != task.id }
         let parent = others.first { $0.id == parentID }
-        // Offers stories and bugs, and keeps any other parent that is already set.
-        let parents = others.filter { $0.taskType != .task || $0.id == parentID }
-        return ThemedDropdown(title: "Parent", theme: theme, value: parent.map(taskName) ?? "No parent",
-                              image: parent?.taskType.image, field: true, placeholder: parent == nil, search: "Find a story or bug", options: [
-            DropdownOption("No parent", .minus, selected: parentID == nil) { parentID = nil }
-        ] + parents.map { item in
-            DropdownOption(taskName(item), image: item.taskType.image, selected: parentID == item.id) { parentID = item.id }
+        // Keeps a parent from an older library, even if it could not be chosen now.
+        let parents = others.filter { $0.takesSubItems || $0.id == parentID }
+        return ThemedDropdown(title: "Parent", theme: theme, value: parent.map(taskName) ?? "Choose a parent",
+                              image: parent?.kind.image, field: true, placeholder: parent == nil, search: "Find a story",
+                              options: parents.map { item in
+            DropdownOption(taskName(item), image: item.kind.image, selected: parentID == item.id) { parentID = item.id }
         })
     }
     private var blockersField: some View {
@@ -298,13 +325,13 @@ struct TaskDetailEditor: View {
             }
         })
     }
-    /// Subtasks saved under a plain task stay visible.
-    @ViewBuilder private var subtasks: some View {
-        let children = store.manuallyOrderedTasks.filter { $0.parentID == task.id }
-        if !children.isEmpty || takesSubtasks {
-            VStack(alignment: .leading, spacing: 8) {
+    /// Sub-items saved under a plain task stay visible.
+    @ViewBuilder private func subItems(wide: Bool) -> some View {
+        let children = children
+        if !children.isEmpty || takesSubItems {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 7) {
-                    Text("Subtasks").font(Theme.font(.heading, .medium)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
+                    Text("Sub-items").font(Theme.font(.heading, .medium)).foregroundStyle(theme.text).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 0)
                     if !children.isEmpty {
                         let done = children.filter(\.done).count
@@ -313,37 +340,27 @@ struct TaskDetailEditor: View {
                             .accessibilityLabel("\(done) of \(children.count) done")
                     }
                 }
-                ForEach(children) { subtask($0) }
-                if takesSubtasks {
-                    HStack(spacing: 2) {
-                        GlyphIcon(.plus).foregroundStyle(theme.muted).iconButtonFrame()
-                        TextField("Add a subtask", text: $newSubtask).textFieldStyle(.plain).font(Theme.font(.body))
-                            .foregroundStyle(theme.text).onSubmit { addSubtask() }
-                    }.padding(.horizontal, 4).frame(height: Theme.Size.listRow)
+                if !children.isEmpty {
+                    SubItemTable(items: children, store: store, showsAssignee: wide, edit: $titleEdit, onCommit: { if !confirmingClose { commitTitle() } },
+                                 onOpen: { leave(for: $0) }, onError: { saveError = $0 })
+                }
+                if takesSubItems {
+                    HStack(spacing: 4) {
+                        ThemedDropdown(title: "Type of the new sub-item", theme: theme, value: newItemKind.label, image: newItemKind.image,
+                                       options: TaskKind.choices(subItems: true).map { value in
+                            DropdownOption(value.label, image: value.image, selected: value == newItemKind) { newItemKind = value }
+                        })
+                        Rectangle().fill(theme.line).frame(width: 1, height: Theme.scaled(16)).padding(.trailing, 6)
+                        TextField("Add a \(newItemKind.label.lowercased())", text: $newItem).textFieldStyle(.plain).font(Theme.font(.body))
+                            .foregroundStyle(theme.text).onSubmit { addSubItem() }
+                        if !newItemTitle.isEmpty { Button("Add") { addSubItem() }.buttonStyle(.secondaryAction) }
+                    }.padding(.horizontal, 5).frame(height: Theme.Size.listRow)
                         .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(theme.line) }
                 }
             }
             .padding(.horizontal, margin).padding(.vertical, 16)
             .overlay(alignment: .top) { Rectangle().fill(theme.line).frame(height: 1) }
         }
-    }
-    private func subtask(_ child: TaskItem) -> some View {
-        HStack(spacing: 2) {
-            Button { store.setDone(taskId: child.id, done: !child.done) } label: {
-                StatusMark(status: store.status(for: child)).iconButtonFrame()
-            }.buttonStyle(.flat).help(child.done ? "Mark as not done" : "Mark as done")
-                .accessibilityLabel("Mark \(child.label) as \(child.done ? "not done" : "done")")
-            Button { leave(for: child) } label: {
-                HStack(spacing: 10) {
-                    Text(child.ticketID).font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted)
-                    Text(child.label).font(Theme.font(.body)).strikethrough(child.done).lineLimit(1)
-                        .foregroundStyle(child.done ? theme.muted : theme.text)
-                    Spacer(minLength: 8)
-                    if let name = child.assignee, !name.isEmpty { AssigneeMark(name: name) }
-                }.frame(height: Theme.Size.listRow).padding(.trailing, 8)
-            }.buttonStyle(.flat).help("Open " + taskName(child))
-        }.padding(.leading, 4).background(theme.track, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
-            .hoverHighlight(theme, cornerRadius: Theme.Radius.control)
     }
     private func taskName(_ item: TaskItem) -> String { item.ticketID + " · " + item.label }
     private func related(_ item: TaskItem) -> some View {
@@ -390,15 +407,28 @@ struct TaskDetailEditor: View {
     private func finish() {
         if let next { onOpen(store.tasks.first { $0.id == next.id } ?? next) } else { onClose() }
     }
-    /// Returns false when a typed subtask could not be saved.
-    @discardableResult private func addSubtask() -> Bool {
-        guard !subtaskTitle.isEmpty else { return true }
-        guard subtaskTitle.count <= 400 else { return false }
+    /// Returns false when a typed sub-item could not be saved.
+    @discardableResult private func addSubItem() -> Bool {
+        guard !newItemTitle.isEmpty else { return true }
+        guard newItemTitle.count <= 400 else { return false }
         saveError = store.failure {
-            store.addTask(TaskItem(label: subtaskTitle, lane: task.lane, project: project.nilIfEmpty, parentID: task.id))
+            store.addTask(TaskItem(label: newItemTitle, lane: task.lane, project: project.nilIfEmpty, parentID: task.id, type: newItemKind.type))
         }
-        if saveError == nil { newSubtask = "" }
+        if saveError == nil { newItem = "" }
         return saveError == nil
+    }
+    /// Saves a sub-item's new title. An empty one keeps the old title.
+    @discardableResult private func commitTitle() -> Bool {
+        guard let edit = titleEdit else { return true }
+        let title = edit.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if titleChanged, !title.isEmpty, var item = store.tasks.first(where: { $0.id == edit.id }) {
+            guard title.count <= 400 else { return false }
+            item.label = title
+            saveError = store.failure { store.update(item) }
+            guard saveError == nil else { return false }
+        }
+        titleEdit = nil
+        return true
     }
     private func save() {
         guard valid else { nameFocused = true; return }
@@ -407,14 +437,17 @@ struct TaskDetailEditor: View {
         updated.meta = details.trimmingCharacters(in: .whitespacesAndNewlines)
         updated.lane = store.lanes.contains(lane) ? lane : store.defaultLane
         updated.priority = priority
-        updated.setType(type)
+        updated.setType(kind.type)
         updated.project = project.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         updated.assignee = assignee.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
         updated.labels = labelValues; updated.dueDate = hasDueDate ? dueDate : nil
         updated.estimate = estimate == 0 ? nil : estimate
-        updated.parentID = parentID
+        if kind.isSubItem || kind != task.kind { updated.parentID = kind.isSubItem ? parentID : nil }
         updated.blockedBy = blockedBy.sorted { $0.uuidString < $1.uuidString }
-        do { try TaskRelations.validate(updated, among: store.tasks) }
+        do {
+            if kind != task.kind || parentID != task.parentID { try TaskRelations.validateParent(of: updated, among: store.tasks) }
+            try TaskRelations.validate(updated, among: store.tasks)
+        }
         catch { saveError = error.localizedDescription; return }
         if isNew && !store.tasks.contains(where: { $0.id == task.id }) { updated.done = false; updated.completedAt = nil }
         store.clearPersistenceError()
@@ -422,7 +455,7 @@ struct TaskDetailEditor: View {
         else { store.update(updated) }
         store.setStatus(taskId: task.id, statusID: statusID)
         if let error = store.persistenceError { saveError = "Could not save: " + error; return }
-        guard addSubtask() else { return }
+        guard addSubItem(), commitTitle() else { return }
         finish()
     }
 }

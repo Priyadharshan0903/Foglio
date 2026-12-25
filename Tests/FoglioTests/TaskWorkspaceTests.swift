@@ -127,6 +127,28 @@ func taskWorkspaceTests() {
         store.addTask(parent)
         let child = TaskItem(label: "Review", parentID: parent.id)
         store.addTask(child)
+        Check.equal(child.kind, .subtask, "a task with a parent is a subtask")
+        Check.equal(TaskItem(parentID: parent.id, type: .bug).kind, .subBug, "a bug with a parent is a sub-bug")
+        Check.equal(TaskItem(type: .bug).kind, .bug, "a bug without one is a bug")
+        @MainActor func parentError(_ item: TaskItem) -> TaskRelationError? {
+            do { try TaskRelations.validateParent(of: item, among: store.tasks); return nil } catch { return error as? TaskRelationError }
+        }
+        let story = TaskItem(label: "Story", type: .story)
+        store.addTask(story)
+        Check.equal(parentError(TaskItem(parentID: story.id, type: .bug)), nil, "a story takes sub-bugs")
+        Check.equal(parentError(TaskItem(parentID: story.id, type: .story)), .storyParent, "a story has no parent")
+        Check.equal(parentError(TaskItem(parentID: child.id)), .notAParent, "a sub-item has no sub-items")
+        Check.equal(parentError(TaskItem(parentID: parent.id)), .notAParent, "a plain task has no sub-items")
+        let bug = TaskItem(label: "Bug", type: .bug)
+        store.addTask(bug)
+        Check.equal(parentError(TaskItem(parentID: bug.id)), .notAParent, "a bug has no sub-items")
+        let nested = TaskItem(label: "Older story", parentID: story.id, type: .story)
+        store.addTask(nested)
+        Check.equal(parentError(TaskItem(parentID: nested.id)), .notAParent, "a nested story from an older library has no sub-items")
+        var split = parent; split.setType(.bug)
+        Check.equal(parentError(split), .hasSubItems, "a task with sub-items cannot become a bug")
+        split.setType(.story)
+        Check.equal(parentError(split), nil, "a task with sub-items can become a story")
         let follow = TaskItem(label: "Publish", blockedBy: [child.id])
         store.addTask(follow)
         var invalid = store.tasks.first { $0.id == parent.id }!

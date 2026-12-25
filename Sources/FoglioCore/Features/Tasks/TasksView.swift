@@ -19,13 +19,13 @@ struct TasksView: View {
     @State private var renamingStatus: TaskBoardStatus?
     @State private var columnMoveError: String?
     @State private var selectedPriority: TaskPriority?
-    @State private var selectedType: TaskType?
+    @State private var selectedKind: TaskKind?
     @State private var sort: TaskSort = .manual
     private var projects: [String] { Array(Set(store.tasks.compactMap(\.project).filter { !$0.isEmpty })).sorted() }
     private var theme: Theme { state.theme }
     private var scopedTasks: [TaskItem] {
         store.manuallyOrderedTasks.filter { (state.taskProject == nil || $0.project == state.taskProject) && (selectedPriority == nil || $0.taskPriority == selectedPriority)
-            && (selectedType == nil || $0.taskType == selectedType) }
+            && (selectedKind == nil || $0.kind == selectedKind) }
     }
     private var visible: [TaskItem] {
         sort.ordered(TaskListQuery.filtered(scopedTasks, status: status, list: selectedList, search: state.search, preservingOrder: sort == .manual))
@@ -82,12 +82,12 @@ struct TasksView: View {
     }
     /// A project is a page of its own, so it is not counted or cleared here.
     private var hasFilters: Bool {
-        selectedList != nil || selectedPriority != nil || selectedType != nil || !state.search.isEmpty
+        selectedList != nil || selectedPriority != nil || selectedKind != nil || !state.search.isEmpty
     }
     private func clearFilters() {
         selectedList = nil
         selectedPriority = nil
-        selectedType = nil
+        selectedKind = nil
         state.search = ""
         status = .all
         sort = .manual
@@ -103,7 +103,7 @@ struct TasksView: View {
                         .help("Project logo").accessibilityLabel("Logo for \(project)")
                 }
             } actions: {
-                Button { state.createTask(in: store, lane: selectedList, priority: selectedPriority, type: selectedType) } label: {
+                Button { state.createTask(in: store, lane: selectedList, priority: selectedPriority, type: selectedKind?.type) } label: {
                     Label("New task", icon: .plus)
                 }.buttonStyle(.primaryAction)
             }
@@ -126,8 +126,8 @@ struct TasksView: View {
             .submenu("Project", [DropdownOption("All projects", selected: state.taskProject == nil) { state.taskProject = nil }] + projects.map { value in
                 DropdownOption(value, image: ProjectMark.image(value, store: store), selected: value == state.taskProject) { state.taskProject = value }
             }, symbol: .layers),
-            .submenu("Type", [DropdownOption("Any type", selected: selectedType == nil) { selectedType = nil }] + TaskType.allCases.map { type in
-                DropdownOption(type.label, image: type.image, selected: type == selectedType) { selectedType = type }
+            .submenu("Type", [DropdownOption("Any type", selected: selectedKind == nil) { selectedKind = nil }] + TaskKind.allCases.map { kind in
+                DropdownOption(kind.label, image: kind.image, selected: kind == selectedKind) { selectedKind = kind }
             }, symbol: .shapes),
             .submenu("Priority", [DropdownOption("Any priority", selected: selectedPriority == nil) { selectedPriority = nil }] + TaskPriority.allCases.map { priority in
                 DropdownOption(priority.label, image: priority.image(theme), selected: priority == selectedPriority) { selectedPriority = priority }
@@ -147,7 +147,7 @@ struct TasksView: View {
     private var activeFilters: [(label: String, clear: () -> Void)] {
         var filters: [(String, () -> Void)] = []
         if status != .all { filters.append((status.label, { status = .all })) }
-        if let selectedType { filters.append((selectedType.label, { self.selectedType = nil })) }
+        if let selectedKind { filters.append((selectedKind.label, { self.selectedKind = nil })) }
         if let selectedPriority { filters.append((selectedPriority.label, { self.selectedPriority = nil })) }
         if let selectedList { filters.append((selectedList.label, { self.selectedList = nil })) }
         if sort != .manual { filters.append(("Sorted by \(sort.label.lowercased())", { sort = .manual })) }
@@ -285,19 +285,20 @@ struct TasksView: View {
             let summary = task.summary, assignee = task.assignee ?? "", shape = RoundedRectangle(cornerRadius: Theme.Radius.card)
             VStack(alignment: .leading, spacing: Theme.spaced(10)) {
                 HStack(spacing: 7) {
-                    TypeMark(type: task.taskType)
+                    TypeMark(kind: task.kind)
                     Text(task.ticketID).font(Theme.font(.label, .medium)).monospacedDigit().foregroundStyle(theme.muted).lineLimit(1)
                     Spacer(minLength: 0)
                     DueLabel(task: task, chip: true).fixedSize()
                 }.frame(height: Theme.scaled(22))
                 VStack(alignment: .leading, spacing: 4) {
+                    if task.kind.isSubItem, let parent = store.parent(of: task) { ParentLabel(parent: parent) }
                     TaskTitle(task: task, theme: theme, font: Theme.font(.document, .medium), lineLimit: 2,
                               animateCompletion: completingTaskIDs.contains(task.id))
                     if !summary.isEmpty { Text(summary).font(Theme.font(.body)).foregroundStyle(theme.muted).lineLimit(1) }
                 }
                 // Inside a project, its name is already in the page title.
                 if let project = task.project, !project.isEmpty, state.taskProject == nil { ProjectLabel(name: project, store: store) }
-                if !children.isEmpty { SubtaskProgress(done: children.filter(\.done).count, total: children.count) }
+                if !children.isEmpty { SubItemProgress(done: children.filter(\.done).count, total: children.count) }
                 if task.taskPriority != .none || blocked || !assignee.isEmpty {
                     Rectangle().fill(theme.lineSoft).frame(height: 1)
                     HStack(spacing: 6) {
@@ -355,7 +356,7 @@ struct TasksView: View {
         // Keep row identities scoped to their status group so moving a UUID
         // refreshes its captured completion state.
         return LazyVStack(alignment: .leading, spacing: 0) {
-            TaskTableHeader(columns: columns)
+            TableHeader(columns: columns)
             ForEach(tasks) { task in listRow(task, columns: columns, last: task.id == tasks.last?.id) }
         }
         .background(theme.card, in: shape).clipShape(shape).overlay { shape.strokeBorder(theme.line).allowsHitTesting(false) }
@@ -421,8 +422,9 @@ struct TasksView: View {
             }
         }
         Menu("Set type") {
-            ForEach(TaskType.allCases) { type in
-                Button(type.label) { var updated = task; updated.type = type; store.update(updated) }.disabled(task.taskType == type)
+            ForEach(TaskKind.choices(subItems: task.kind.isSubItem)) { kind in
+                Button(kind.label) { var updated = task; updated.setType(kind.type); store.update(updated) }
+                    .disabled(task.kind == kind || (kind != .story && store.tasks.contains { $0.parentID == task.id }))
             }
         }
         Button("Copy ticket ID") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(task.ticketID, forType: .string) }
@@ -438,7 +440,7 @@ struct TasksView: View {
                            after: after) { sort = .manual }
     }
     private func create(in workflow: TaskBoardStatus) {
-        state.createTask(in: store, status: workflow, lane: selectedList, priority: selectedPriority, type: selectedType)
+        state.createTask(in: store, status: workflow, lane: selectedList, priority: selectedPriority, type: selectedKind?.type)
     }
     private func delete(_ task: TaskItem) { state.deleteTask(task, in: store) }
 

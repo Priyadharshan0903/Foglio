@@ -301,7 +301,10 @@ final class AgentService {
             var seen = Set<UUID>()
             task.blockedBy = try items.map { try self.task(["id": $0]).id }.filter { seen.insert($0).inserted }
         }
-        do { try TaskRelations.validate(task, among: store.tasks) }
+        do {
+            if a["parent_id"] != nil || a["type"] != nil { try TaskRelations.validateParent(of: task, among: store.tasks) }
+            try TaskRelations.validate(task, among: store.tasks)
+        }
         catch { throw ConnectorError("invalid_relation", error.localizedDescription) }
     }
     private func checkRevision(_ a: [String: JSON], _ revision: String) throws {
@@ -316,7 +319,7 @@ final class AgentService {
     private func taskJSON(_ task: TaskItem, orderRevision: String? = nil) -> JSON {
         ["id": .string(task.id.uuidString), "title": .string(task.label), "description": .string(task.meta),
          "ticket_id": .string(task.ticketID), "list": .string(task.lane.id), "status": .string(store.status(for: task).id),
-         "status_name": .string(store.status(for: task).name), "type": .string(task.taskType.rawValue),
+         "status_name": .string(store.status(for: task).name), "type": .string(task.taskType.rawValue), "kind": .string(task.kind.rawValue),
          "priority": .number(Double(task.taskPriority.rawValue)), "priority_name": .string(task.taskPriority.label),
          "project": task.project.map(JSON.string) ?? .null, "assignee": task.assignee.map(JSON.string) ?? .null,
          "labels": .array((task.labels ?? []).map(JSON.string)),
