@@ -1,6 +1,6 @@
 # Run Foglio locally
 
-Use **Foglio Dev** for organization and team work. It runs alongside the regular Mac app and keeps its own library, preferences and agent socket. The development API stores memberships and invitations. Notes and tasks stay on each Mac, even when a team is connected.
+Use **Foglio Dev** for organization and team work. It runs alongside the regular Mac app and keeps its own library, preferences and agent socket. The development API stores memberships, invitations and team tasks. Notes stay on each Mac.
 
 ## Set up a Mac
 
@@ -26,8 +26,8 @@ On first launch, choose Personal, create an organization or join with an invite 
 
 ![Foglio Dev welcome screen with Personal, Create an organization and Join an organization](images/dev-welcome.png)
 
-1. Choose **Create organization**. Enter an organization name, first team name and ticket key such as `PLAT`. Each key starts with a letter and contains up to 12 letters or digits. Keys are unique within an organization.
-2. Check the **top of the sidebar** for the team and organization. **Connected** means Foglio verified membership with the local API. Notes and tasks are local, so two members can have different content and local ticket numbers.
+1. Choose **Create organization**. Enter an organization name and first team name. **Team ID** is optional and becomes the prefix of ticket IDs, as in `PLAT-1`. Leave it blank and the server makes one from the team name that no other team in the organization uses. Your own ID must start with a letter and contain up to 12 letters or digits.
+2. Check the **top of the sidebar** for the team and organization. **Connected** means Foglio reached the local API. Team tasks are shared, and the server gives each one its ticket number. Notes are local, so two members can have different notes.
 3. Add a note and task. Use the sidebar switcher to return to Personal, then switch back. The team’s note and task should reappear. Calendar and agent access stay in Personal.
 4. Open **Settings → Organizations**. Owners and admins can create more teams and select **Invite** for a team they belong to. The single-use code grants member access to that organization and team for the person who redeems it. The code expires after seven days.
 5. To try joining on one Mac, run `make dev-invite` while the server is running. Paste the printed code into **Join organization**. You should see **Demo Studio → Design** as a member. Your other teams remain in the switcher.
@@ -35,6 +35,18 @@ On first launch, choose Personal, create an organization or join with an invite 
 ![Organizations settings with the current team and organization, membership roles and available actions](images/dev-organizations.png)
 
 Each `make dev-invite` run creates a new demo organization with a disposable owner in your local database. The helper discards the owner credential. Use **Create organization** in the app to try owner controls. Invite codes work only against the database that issued them. A colleague running their own Docker stack has an independent database.
+
+## How team tasks sync
+
+Foglio sends your changes about a second after you make them and checks for teammates’ changes every five seconds while it is the active app. The first time a team syncs, tasks that were only on this Mac are uploaded. Some may get a new ticket number if a teammate’s task already has theirs.
+
+- **Offline:** keep working. Changes are saved on this Mac and sent later. A new task shows `PLAT-?` until the server numbers it.
+- **Two people edit one task:** changes to different fields are both kept. For the same field, the last one to reach the server wins.
+- **Two people edit one description:** the task keeps the first one saved. The other person’s text goes into a note, with a link in the sidebar.
+- **An open task** does not change while you are editing it. Syncing continues when you close it.
+- **Only on this Mac for now:** the assignee, attachments, lanes, related and duplicate links, project logos, and columns you add. A task in an added column appears to teammates in the built-in column of the same kind. Uploaded tasks show teammates the upload date as the created or completed date.
+
+Sync state is in `team-sync.json` inside the team’s folder. Agent access still uses your Personal tasks only.
 
 ## Browse PostgreSQL
 

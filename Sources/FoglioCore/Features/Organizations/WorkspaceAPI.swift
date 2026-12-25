@@ -28,7 +28,7 @@ enum WorkspaceAction {
     case join(code: String)
 }
 
-protocol WorkspaceAPI {
+protocol WorkspaceAPI: TeamTaskAPI {
     func memberships(_ action: WorkspaceAction) async throws -> Memberships
     func invite(team: UUID) async throws -> String
 }
@@ -36,6 +36,7 @@ protocol WorkspaceAPI {
 struct WorkspaceError: LocalizedError, Decodable {
     enum CodingKeys: String, CodingKey { case message }
     var inputRejected = false
+    var status = 0
     let message: String
     var errorDescription: String? { message }
 }
@@ -91,12 +92,17 @@ final class LocalWorkspaceAPI: NSObject, WorkspaceAPI, URLSessionTaskDelegate {
         case .list:
             return try await request("orgs")
         case let .create(name, team, key):
-            return try await request("orgs", ["organizationName": name, "teamName": team, "ticketKey": key])
+            return try await request("orgs", ["organizationName": name].merging(teamFields(team, key)) { $1 })
         case let .addTeam(id, team, key):
-            return try await request("orgs/\(id)/teams", ["teamName": team, "ticketKey": key])
+            return try await request("orgs/\(id)/teams", teamFields(team, key))
         case let .join(code):
             return try await request("invites/accept", ["code": code])
         }
+    }
+
+    // Without a key, the server picks one that no other team in the organization uses.
+    private func teamFields(_ team: String, _ key: String) -> [String: String] {
+        key.isEmpty ? ["teamName": team] : ["teamName": team, "ticketKey": key]
     }
 
     func invite(team: UUID) async throws -> String {
@@ -111,24 +117,57 @@ final class LocalWorkspaceAPI: NSObject, WorkspaceAPI, URLSessionTaskDelegate {
         completionHandler(nil)
     }
 
+    func changes(team: UUID, after cursor: Int) async throws -> TeamChanges {
+        let data = try await send("GET", "teams/\(team)/changes", query: [URLQueryItem(name: "after", value: String(cursor))])
+        return try TeamChanges.decoder.decode(TeamChanges.self, from: data)
+    }
+
+    func createTask(team: UUID, id: UUID, fields: [String: Any]) async throws -> TeamTask {
+        let body = try JSONSerialization.data(withJSONObject: fields.merging(["id": id.uuidString]) { $1 })
+        return try TeamChanges.decoder.decode(TeamTask.self, from: await write("POST", "teams/\(team)/tasks", body))
+    }
+
+    func updateTask(team: UUID, id: UUID, fields: [String: Any]) async throws -> TeamTask {
+        let body = try JSONSerialization.data(withJSONObject: fields)
+        return try TeamChanges.decoder.decode(TeamTask.self, from: await write("PATCH", "teams/\(team)/tasks/\(id)", body))
+    }
+
+    func deleteTask(team: UUID, id: UUID) async throws {
+        _ = try await write("DELETE", "teams/\(team)/tasks/\(id)", nil)
+    }
+
+    private func write(_ method: String, _ path: String, _ body: Data?) async throws -> Data {
+        try await send(method, path, body: body, headers: ["Idempotency-Key": UUID().uuidString])
+    }
+
     private func request<T: Decodable>(_ path: String, _ fields: [String: String]? = nil) async throws -> T {
-        let url = URL(string: "http://127.0.0.1:\(port)/v1/")!.appendingPathComponent(path)
+        let data = try await send(fields == nil ? "GET" : "POST", path, body: fields.map { try JSONEncoder().encode($0) })
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    private func send(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil,
+                      headers: [String: String] = [:]) async throws -> Data {
+        var url = URL(string: "http://127.0.0.1:\(port)/v1/")!.appendingPathComponent(path)
+        if !query.isEmpty { url.append(queryItems: query) }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 7)
+        request.httpMethod = method
         request.setValue("Bearer " + (try credential()), forHTTPHeaderField: "Authorization")
-        if let fields {
-            request.httpMethod = "POST"
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONEncoder().encode(fields)
+            request.httpBody = body
         }
         let (data, response) = try await session.data(for: request, delegate: self)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 || status == 204 else {
             if var problem = try? JSONDecoder().decode(WorkspaceError.self, from: data) {
-                problem.inputRejected = [400, 409].contains((response as? HTTPURLResponse)?.statusCode ?? 0)
+                problem.inputRejected = [400, 409].contains(status)
+                problem.status = status
                 throw problem
             }
             throw URLError(.badServerResponse)
         }
-        return try JSONDecoder().decode(T.self, from: data)
+        return data
     }
 }
 #endif

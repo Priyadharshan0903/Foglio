@@ -57,6 +57,8 @@ final class Store {
     private let teamKey: String?
     @ObservationIgnored private(set) var persistenceError: String?
     @ObservationIgnored var editingTaskIds: Set<UUID> = []
+    /// Called after a task or its order changes, but not for changes that sync applies.
+    @ObservationIgnored var onTaskChange: (() -> Void)?
     func clearPersistenceError() { persistenceError = nil }
     private var loaded = false
 
@@ -658,7 +660,10 @@ final class Store {
         task.ticketKey = teamKey
         guard !tasks.contains(where: { $0.id == task.id }) else { return }
         do { try TaskRelations.validate(task, among: tasks) } catch { persistenceError = error.localizedDescription; return }
-        if (task.ticketNumber ?? 0) <= 0 || tasks.contains(where: { $0.ticketNumber == task.ticketNumber }) {
+        if teamKey != nil {
+            task.ticketNumber = nil
+            taskWorkspace.deletedTasks?.removeAll { $0 == task.id }
+        } else if (task.ticketNumber ?? 0) <= 0 || tasks.contains(where: { $0.ticketNumber == task.ticketNumber }) {
             guard taskWorkspace.lastTicketNumber < Int.max else { persistenceError = "Ticket numbers exhausted."; return }
             taskWorkspace.lastTicketNumber += 1
             task.ticketNumber = taskWorkspace.lastTicketNumber
@@ -702,11 +707,15 @@ final class Store {
     func parent(of task: TaskItem) -> TaskItem? { task.parentID.flatMap { id in tasks.first { $0.id == id } } }
 
     func deleteTask(id: UUID) {
-        tasks.removeAll { $0.id == id }
-        if taskWorkspace.taskOrder != nil {
-            taskWorkspace.taskOrder?.removeAll { $0 == id }
-            write(taskWorkspace, to: workspaceURL)
+        guard tasks.contains(where: { $0.id == id }) else { return }
+        if teamKey != nil || taskWorkspace.taskOrder != nil {
+            var workspace = taskWorkspace
+            workspace.taskOrder?.removeAll { $0 == id }
+            if teamKey != nil { workspace.deletedTasks = (workspace.deletedTasks ?? []) + [id] }
+            guard write(workspace, to: workspaceURL) else { return }
+            taskWorkspace = workspace
         }
+        tasks.removeAll { $0.id == id }
         for i in tasks.indices {
             if tasks[i].parentID == id { tasks[i].parentID = nil }
             tasks[i].blockedBy?.removeAll { $0 == id }
@@ -752,6 +761,7 @@ final class Store {
             workspace.taskOrder = order
             guard write(workspace, to: workspaceURL) else { return false }
             taskWorkspace = workspace
+            onTaskChange?()
         }
         if let task = tasks.first(where: { $0.id == taskId }), status(for: task).id != statusID {
             setStatus(taskId: taskId, statusID: statusID)
@@ -870,7 +880,8 @@ final class Store {
         let order = tasks.indices.sorted {
             tasks[$0].createdAt == tasks[$1].createdAt ? tasks[$0].id.uuidString < tasks[$1].id.uuidString : tasks[$0].createdAt < tasks[$1].createdAt
         }
-        for i in order {
+        // The server numbers team tasks.
+        for i in order where teamKey == nil {
             if let number = tasks[i].ticketNumber, number > 0, seen.insert(number).inserted { continue }
             guard taskWorkspace.lastTicketNumber < Int.max else { persistenceError = "Ticket numbers exhausted."; return }
             taskWorkspace.lastTicketNumber += 1
@@ -892,7 +903,51 @@ final class Store {
         tasks.contains { $0.label == label }
     }
 
-    private func saveTasks() { write(tasks, to: tasksURL) }
+    private func saveTasks() {
+        write(tasks, to: tasksURL)
+        onTaskChange?()
+    }
+
+    // MARK: - Team sync
+
+    /// Replaces the tasks and their order with the result of a sync. Saved before it
+    /// is shown, so a failed write leaves the library as it was.
+    func applyTeamTasks(_ updated: [TaskItem], order: [UUID]) -> Bool {
+        if updated != tasks {
+            guard write(updated, to: tasksURL) else { return false }
+            tasks = updated
+        }
+        if order != manuallyOrderedTasks.map(\.id) {
+            var workspace = taskWorkspace
+            workspace.taskOrder = order
+            guard write(workspace, to: workspaceURL) else { return false }
+            taskWorkspace = workspace
+        }
+        return true
+    }
+
+    func forgetDeletedTask(_ id: UUID) {
+        taskWorkspace.deletedTasks?.removeAll { $0 == id }
+        if taskWorkspace.deletedTasks?.isEmpty == true { taskWorkspace.deletedTasks = nil }
+        write(taskWorkspace, to: workspaceURL)
+    }
+
+    /// Gives a restored task a new ID, because the server never reuses a deleted one.
+    func replaceTaskID(_ old: UUID) {
+        guard let index = tasks.firstIndex(where: { $0.id == old }) else { return }
+        let new = UUID()
+        func renamed(_ ids: [UUID]?) -> [UUID]? { ids?.map { $0 == old ? new : $0 } }
+        tasks[index].id = new
+        for i in tasks.indices {
+            if tasks[i].parentID == old { tasks[i].parentID = new }
+            tasks[i].blockedBy = renamed(tasks[i].blockedBy)
+            tasks[i].relatedTo = renamed(tasks[i].relatedTo)
+            tasks[i].duplicateOf = renamed(tasks[i].duplicateOf)
+        }
+        taskWorkspace.taskOrder = renamed(taskWorkspace.taskOrder)
+        write(taskWorkspace, to: workspaceURL)
+        saveTasks()
+    }
 
     var pinTargets: [String] {
         tasks.filter { !$0.done }.map(\.label)

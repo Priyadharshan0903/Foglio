@@ -1,6 +1,6 @@
 # Team workspaces
 
-**Connected means membership is confirmed.** The development API stores organizations, teams, roles and invitations in PostgreSQL. Each team has a separate local library on each Mac. Two people can join the same team and still see different tasks and notes.
+**Connected means the server is reachable.** The development API stores organizations, teams, roles, invitations and team tasks in PostgreSQL. Two people on a team see the same tasks. Each Mac keeps its own notes.
 
 Start with the [local setup guide](local-development.md). For the next shared-board demo, two teammates should be able to open the same board, edit offline, reconnect and see the same cards, order and ticket IDs. That work belongs to [#18](https://github.com/Priyadharshan0903/Foglio/issues/18). Sign-in and membership controls are prerequisites for testing with real users.
 

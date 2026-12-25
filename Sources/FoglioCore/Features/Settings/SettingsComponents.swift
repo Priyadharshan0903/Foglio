@@ -22,7 +22,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         #if FOGLIO_DEV
-        case .organizations: "Each team has its own library. Notes and tasks stay on this Mac."
+        case .organizations: "Each team shares its tasks. Notes stay on this Mac."
         #endif
         case .appearance: "Choose the theme, colors, shape and effects of the app."
         case .text: "Choose the fonts and sizes for the app and your notes."

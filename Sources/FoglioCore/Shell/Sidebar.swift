@@ -61,7 +61,7 @@ struct Sidebar: View {
             if let workspaces, teamActive {
                 VStack(alignment: .leading, spacing: 4) {
                     WorkspaceConnection(session: workspaces)
-                    Text("Saved on this Mac only").font(Theme.font(.caption)).foregroundStyle(theme.muted)
+                    TeamSyncStatus(session: workspaces)
                 }.padding(.horizontal, 9).padding(.vertical, 10)
             }
             #endif

@@ -36,6 +36,13 @@ struct WorkspaceWindow: View {
                 }
             }
         }
+        .task(id: session.activeTeam?.id) {
+            guard session.activeTeam != nil else { return }
+            while !Task.isCancelled {
+                if NSApp.isActive { await session.syncTasks() }
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             guard !session.restoring, session.needsRefresh, session.state.taskEdit == nil && NSApp.keyWindow?.sheetParent == nil else { return }
             Task { await session.refresh() }
@@ -100,7 +107,7 @@ struct WorkspaceWelcome: View {
                             Button("Try again") { Task { await session.start() } }.disabled(session.busy)
                         }
                     } else {
-                        Text("Teams in Foglio Dev use your local server. Notes and tasks stay on this Mac.")
+                        Text("Teams and their tasks in Foglio Dev use your local server. Notes stay on this Mac.")
                             .font(Theme.font(.label)).foregroundStyle(theme.muted).multilineTextAlignment(.center)
                     }
                 }.transition(.opacity)
@@ -199,7 +206,26 @@ struct WorkspaceConnection: View {
                 .frame(width: 7, height: 7).accessibilityHidden(true)
             Text(session.refreshing ? "Checking…" : session.connection.rawValue)
                 .font(Theme.font(.label, .medium)).foregroundStyle(theme.text)
-        }.accessibilityElement(children: .combine).help("Team membership on the local Foglio server")
+        }.accessibilityElement(children: .combine).help("Connection to the local Foglio server")
+    }
+}
+
+/// What the team shares, or what needs attention.
+struct TeamSyncStatus: View {
+    let session: WorkspaceSession
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if let conflict = session.syncConflict {
+            Button(action: session.openConflict) {
+                Text("\(conflict.ticketID) was also edited by a teammate. Open your version.")
+                    .font(Theme.font(.caption)).foregroundStyle(theme.accentDeep).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }.buttonStyle(.flat).modifier(SettingsFocus())
+        } else {
+            Text(session.syncProblem ?? "Team tasks are shared. Notes stay on this Mac.")
+                .font(Theme.font(.caption)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 #endif

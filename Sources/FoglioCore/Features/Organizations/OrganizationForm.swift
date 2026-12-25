@@ -36,9 +36,13 @@ struct OrganizationForm: View {
     private var validKey: Bool {
         normalizedKey.range(of: "^[A-Z][A-Z0-9]{0,11}$", options: .regularExpression) != nil
     }
+    private var keyHint: String {
+        if normalizedKey.isEmpty { return "Leave this blank and Foglio will make one from the team name." }
+        return validKey ? "Tasks will have IDs like \(normalizedKey)-1." : "Use 1–12 letters or digits, starting with a letter."
+    }
     private var valid: Bool {
         if mode == .join { return !clean(code).isEmpty }
-        return validKey && (1...120).contains(clean(team).unicodeScalars.count)
+        return (normalizedKey.isEmpty || validKey) && (1...120).contains(clean(team).unicodeScalars.count)
             && (mode != .create || (1...120).contains(clean(organization).unicodeScalars.count))
     }
 
@@ -50,9 +54,9 @@ struct OrganizationForm: View {
                 if mode == .create { field("Organization name", "Acme Studio", $organization, .organization) }
                 field(mode == .create ? "First team" : "Team name", "Platform", $team, .team)
                 VStack(alignment: .leading, spacing: 6) {
-                    field("Ticket key", "PLAT", $key, .key)
-                    Text(validKey ? "Tasks will have IDs like \(normalizedKey)-1." : "Use 1–12 letters or digits, starting with a letter.")
-                        .font(Theme.font(.label)).foregroundStyle(!key.isEmpty && !validKey ? theme.attention : theme.muted)
+                    field("Team ID (optional)", "Example: PLAT", $key, .key)
+                    Text(keyHint)
+                        .font(Theme.font(.label)).foregroundStyle(!normalizedKey.isEmpty && !validKey ? theme.attention : theme.muted)
                 }
             }
             if let message = session.message { NoticeBar(message) }
