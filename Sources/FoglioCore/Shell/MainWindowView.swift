@@ -104,8 +104,8 @@ struct MainWindowView: View {
     private func undoBar(_ task: TaskItem) -> some View {
         HStack(spacing: 14) {
             Text("Deleted “\(task.label)”").foregroundStyle(theme.text).lineLimit(1).frame(maxWidth: 320, alignment: .leading)
-            Button("Undo") { store.addTask(task); state.deletedTask = nil }.foregroundStyle(theme.accentDeep)
-            Button { state.deletedTask = nil } label: { GlyphIcon(.x, .small) }
+            Button("Undo") { store.addTask(task); state.forgetDeletedTask(in: store) }.foregroundStyle(theme.accentDeep)
+            Button { state.forgetDeletedTask(in: store) } label: { GlyphIcon(.x, .small) }
                 .foregroundStyle(theme.muted).help("Dismiss").accessibilityLabel("Dismiss")
         }
         .buttonStyle(.flat).font(Theme.font(.body, .medium)).padding(.horizontal, 16).frame(height: 40)

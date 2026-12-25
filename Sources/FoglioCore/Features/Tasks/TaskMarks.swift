@@ -55,7 +55,7 @@ struct StatusHeading<Leading: View, Actions: View>: View {
     @Environment(\.theme) private var theme
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.control), wash = status.vivid(theme)
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             leading
             StatusMark(status: status)
             Text(status.label).font(Theme.font(.document, .medium)).foregroundStyle(theme.text).lineLimit(1).help(status.name)
@@ -66,7 +66,7 @@ struct StatusHeading<Leading: View, Actions: View>: View {
             Spacer(minLength: 0)
             actions
         }
-        .padding(.leading, 12).padding(.trailing, 5).frame(height: Theme.Size.listRow)
+        .padding(.leading, 10).padding(.trailing, 3).frame(height: Theme.Size.listRow)
         // Opaque beneath the wash, because rows scroll under a pinned heading.
         .background(wash.opacity(tint), in: shape).background(theme.page, in: shape)
         .accessibilityElement(children: .contain)
@@ -83,20 +83,31 @@ extension TaskPriority {
     func color(_ theme: Theme) -> Color {
         switch self {
         case .urgent: theme.attention
-        case .high: Mark.amber.color(theme)
-        case .normal: Mark.blue.color(theme)
-        case .low, .none: theme.muted
+        case .high: Mark.coral.color(theme)
+        case .normal: Mark.amber.color(theme)
+        case .low: Mark.blue.color(theme)
+        case .none: theme.muted
         }
     }
-    @MainActor func image(_ theme: Theme) -> NSImage { (self == .none ? Glyph.minus : .flag).image(tint: color(theme)) }
+    /// Points up for more pressing work, so it does not depend on color.
+    var symbol: Glyph {
+        switch self {
+        case .urgent: .chevronsUp
+        case .high: .chevronUp
+        case .normal: .equal
+        case .low: .chevronDown
+        case .none: .minus
+        }
+    }
+    @MainActor func image(_ theme: Theme) -> NSImage { symbol.image(tint: color(theme)) }
 }
 
-/// A priority flag, for rows with little room.
+/// A priority arrow, for rows with little room.
 struct PriorityMark: View {
     let priority: TaskPriority
     @Environment(\.theme) private var theme
     var body: some View {
-        Group { if priority == .none { Color.clear } else { GlyphIcon(.flag).foregroundStyle(priority.color(theme)) } }
+        Group { if priority == .none { Color.clear } else { GlyphIcon(priority.symbol).foregroundStyle(priority.color(theme)) } }
         .frame(width: Theme.scaled(16), height: Theme.scaled(16)).help(priority.label)
         .accessibilityElement(children: .ignore).accessibilityLabel(priority.label)
     }
@@ -122,7 +133,7 @@ struct PriorityChip: View {
     let priority: TaskPriority
     @Environment(\.theme) private var theme
     var body: some View {
-        TaskChip(text: priority.label, symbol: .flag, color: priority.color(theme))
+        TaskChip(text: priority.label, symbol: priority.symbol, color: priority.color(theme))
             .accessibilityElement(children: .ignore).accessibilityLabel("\(priority.label) priority")
     }
 }
@@ -152,33 +163,18 @@ struct DueLabel: View {
     }
 }
 
-/// How many subtasks are done, as a count above one segment for each.
-struct SubtaskProgress: View {
-    let done: Int
-    let total: Int
+/// A small circle that fills as work is finished.
+struct ProgressRing: View {
+    let value: Double
     @Environment(\.theme) private var theme
     var body: some View {
-        VStack(spacing: 7) {
-            HStack(spacing: 6) {
-                GlyphIcon(.listChecks, .small)
-                Text("Subtasks")
-                Spacer(minLength: 0)
-                Text("\(done)/\(total)").monospacedDigit()
-            }.font(Theme.font(.label)).foregroundStyle(theme.muted)
-            // Segments become too thin to count, so a long list is one bar.
-            HStack(spacing: 3) {
-                if total <= 10 {
-                    ForEach(0..<total, id: \.self) { Capsule().fill($0 < done ? fill : theme.selected) }
-                } else {
-                    Capsule().fill(theme.selected).overlay {
-                        GeometryReader { Capsule().fill(fill).frame(width: $0.size.width * CGFloat(done) / CGFloat(total)) }
-                    }
-                }
-            }.frame(height: 4)
-        }
-        .accessibilityElement(children: .ignore).accessibilityLabel("\(done) of \(total) subtasks done")
+        Circle().stroke(theme.selected, lineWidth: 2.5)
+            .overlay {
+                Circle().trim(from: 0, to: value).stroke(theme.ownDone ?? Mark.green.vivid(theme), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+            .frame(width: Theme.scaled(14), height: Theme.scaled(14)).motion(value: value).accessibilityHidden(true)
     }
-    private var fill: Color { theme.ownDone ?? Mark.green.vivid(theme) }
 }
 
 struct AssigneeMark: View {
@@ -186,48 +182,42 @@ struct AssigneeMark: View {
     var size: CGFloat = 20
     @Environment(\.theme) private var theme
     var body: some View {
-        let ink = Mark.named(name).color(theme)
+        let mark = Mark.named(name)
         Text(name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased())
-            .font(Theme.font(.micro, .semibold)).foregroundStyle(ink)
-            .frame(width: size, height: size).background(ink.opacity(0.16), in: Circle())
+            .font(Theme.font(.micro, .semibold)).foregroundStyle(mark.color(theme))
+            .frame(width: size, height: size).background(mark.soft(theme), in: Circle())
             .help(name).accessibilityElement(children: .ignore).accessibilityLabel("Assigned to \(name)")
     }
 }
 
-/// The colored square for a story, task or bug.
+/// The colored square for a story, task or bug. Sub-items have an outlined one.
 struct TypeMark: View {
-    let type: TaskType
+    let kind: TaskKind
     var body: some View {
-        Image(nsImage: type.image).help(type.label)
-            .accessibilityElement(children: .ignore).accessibilityLabel(type.label)
+        Image(nsImage: kind.image).help(kind.label)
+            .accessibilityElement(children: .ignore).accessibilityLabel(kind.label)
     }
 }
 
-extension TaskType {
-    /// White on a color that is strong enough for both light and dark pages.
-    private var fill: NSColor {
-        switch self {
-        case .story: NSColor(Color(hex: 0x2B8A57))
-        case .task: NSColor(Color(hex: 0x2F7CD3))
-        case .bug: NSColor(Color(hex: 0xD6452A))
-        }
-    }
+extension TaskKind {
+    private var mark: Mark { switch type { case .story: .green; case .task: .blue; case .bug: .coral } }
     /// One image for rows, cards and native menus.
     @MainActor var image: NSImage {
         if let image = Self.images[self] { return image }
-        let glyph: Glyph? = switch self { case .story: .bookmark; case .task: .check; case .bug: nil }
-        let mark = glyph?.image(.small), fill = fill
+        let glyph: Glyph? = switch type { case .story: .bookmark; case .task: .check; case .bug: nil }
+        let mark = glyph?.image(.small), tile = self.mark.tile, outlined = isSubItem, ink = outlined ? tile.line : tile.ink
         let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
-            fill.setFill()
-            NSBezierPath(roundedRect: rect, xRadius: 3.5, yRadius: 3.5).fill()
+            let square = NSBezierPath(roundedRect: outlined ? rect.insetBy(dx: 0.75, dy: 0.75) : rect, xRadius: 3.5, yRadius: 3.5)
+            tile.fill.withAlphaComponent(outlined ? 0.14 : 1).setFill(); square.fill()
+            if outlined { tile.line.setStroke(); square.lineWidth = 1.5; square.stroke() }
             guard let mark else {
-                NSColor.white.setFill()
+                ink.setFill()
                 NSBezierPath(ovalIn: rect.insetBy(dx: 4.5, dy: 4.5)).fill()
                 return true
             }
             let tinted = NSImage(size: mark.size, flipped: false) { bounds in
                 mark.draw(in: bounds)
-                NSColor.white.setFill(); bounds.fill(using: .sourceAtop)
+                ink.setFill(); bounds.fill(using: .sourceAtop)
                 return true
             }
             // Drawn twice, because the thin outline fades at this size.
@@ -237,5 +227,5 @@ extension TaskType {
         Self.images[self] = image
         return image
     }
-    @MainActor private static var images: [TaskType: NSImage] = [:]
+    @MainActor private static var images: [TaskKind: NSImage] = [:]
 }

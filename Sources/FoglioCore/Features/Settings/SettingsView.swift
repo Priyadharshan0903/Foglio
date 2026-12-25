@@ -172,6 +172,12 @@ struct SettingsView: View {
     private var workflowPage: some View {
         VStack(spacing: 20) {
             SettingsCard("Tasks", theme: theme) {
+                SettingsRow("Open tasks in", hint: "New tasks always open in a dialog.", theme: theme) {
+                    ThemedDropdown(title: "Open tasks in", theme: theme, value: state.taskPlacement.label, outlined: true,
+                                   options: TaskPlacement.allCases.map { place in
+                        DropdownOption(place.label, selected: state.taskPlacement == place) { state.taskPlacement = place }
+                    })
+                }
                 SettingsRow("Close on outside click", hint: "Close the task editor when clicking outside. Unsaved changes always ask for confirmation.", theme: theme) {
                     Toggle("Close task on outside click", isOn: $state.closeTaskOnOutsideClick).labelsHidden().toggleStyle(SettingsSwitch(theme: theme))
                 }

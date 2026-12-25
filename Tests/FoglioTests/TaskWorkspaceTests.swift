@@ -120,6 +120,126 @@ func taskWorkspaceTests() {
             catch { Check.equal(store.statuses, before, "invalid update leaves statuses intact") }
         } catch { Check.expect(false, "workflow check failed: \(error)") }
     }
+    Check.suite("Task links — both sides, replacing, conflicts") {
+        let (store, root) = fresh()
+        defer { try? FileManager.default.removeItem(at: root) }
+        for name in ["A", "B", "C"] { store.addTask(TaskItem(label: name)) }
+        @MainActor func item(_ name: String) -> TaskItem { store.tasks.first { $0.label == name }! }
+        @MainActor func links(_ name: String) -> TaskLinks { TaskLinks(of: item(name), among: store.tasks) }
+        @MainActor func save(_ links: TaskLinks, on name: String) throws {
+            var task = item(name)
+            let others = try links.apply(to: &task, among: store.tasks)
+            store.update(task); others.forEach(store.update)
+        }
+        let (a, b, c) = (item("A").id, item("B").id, item("C").id)
+        var draft = TaskLinks()
+        draft.set(.blocks, b); draft.set(.relatesTo, c)
+        try! save(draft, on: "A")
+        Check.equal(links("A"), draft, "links read back as they were saved")
+        let exported = Exporter.tasksMarkdown(store.tasks)
+        Check.expect(exported.contains("Blocks: \(item("B").ticketID)") && exported.contains("Relates to: \(item("C").ticketID)"),
+                     "readable export includes blocked and related tasks")
+        Check.equal(links("B")[.blockedBy], [a], "the blocked task shows its blocker")
+        Check.equal(links("C")[.relatesTo], [a], "a relation shows on the other task")
+        var fromC = links("C"); fromC.set(.duplicates, a)
+        try! save(fromC, on: "C")
+        Check.equal(links("A")[.relatesTo], [], "a new relation replaces the old one on both sides")
+        Check.equal(links("A")[.duplicatedBy], [c], "the original shows its duplicate")
+        let duplicates = Exporter.tasksMarkdown(store.tasks)
+        Check.expect(duplicates.contains("Duplicates: \(item("A").ticketID)") && duplicates.contains("Is duplicated by: \(item("C").ticketID)"),
+                     "readable export includes both sides of a duplicate")
+        for (bad, reason) in [(a, "a self-link"), (UUID(), "a link to a missing task")] {
+            var invalid = links("A"); invalid.set(.blocks, bad)
+            do { try save(invalid, on: "A"); Check.expect(false, "\(reason) must fail") } catch { Check.expect(true, "\(reason) is rejected") }
+        }
+        var circular = links("B"); circular.set(.blocks, c)
+        try! save(circular, on: "B")
+        let before = store.tasks
+        var loop = links("C"); loop.set(.blocks, a)
+        do { try save(loop, on: "C"); Check.expect(false, "a circular blocker must fail") } catch { Check.equal(store.tasks, before, "a refused link changes nothing") }
+        var edited = TaskLinks(); edited.set(.relatesTo, b)
+        var original = TaskLinks(); original.set(.relatesTo, c)
+        var current = original; current.set(.blocks, a)
+        let merged = edited.rebased(from: original, onto: current)
+        Check.expect(merged[.relatesTo] == [b] && merged[.blocks] == [a], "saving keeps a link that was added meanwhile")
+        var doubled = TaskLinks(); doubled[.blockedBy] = [c]; doubled[.relatesTo] = [c]
+        var trimmed = doubled; trimmed[.relatesTo] = []
+        Check.equal(trimmed.rebased(from: doubled, onto: doubled)[.relatesTo], [], "removing one of two relations is saved")
+        Check.equal(trimmed.rebased(from: doubled, onto: doubled)[.blockedBy], [c], "the other relation stays")
+        Check.equal(doubled.linkedTwice(since: trimmed), [c], "a second relation with the same task is found")
+        Check.equal(doubled.linkedTwice(since: doubled), [], "two relations from an older library can still be edited")
+        store.deleteTask(id: a)
+        Check.expect(links("B")[.blockedBy].isEmpty && links("C")[.duplicates].isEmpty, "deleting a task clears its links")
+    }
+    Check.suite("Task attachments — copies, cleanup, undo, and export") {
+        let (store, root) = fresh()
+        let outside = root.deletingLastPathComponent().appendingPathComponent("foglio-files-\(UUID())", isDirectory: true)
+        defer { for url in [root, outside] { try? FileManager.default.removeItem(at: url) } }
+        try! FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        let sources = ["Quote.pdf", "Quote [2].txt"].map { outside.appendingPathComponent($0) }
+        for source in sources { try! Data(source.lastPathComponent.utf8).write(to: source) }
+        @MainActor func exists(_ item: TaskAttachment) -> Bool { FileManager.default.fileExists(atPath: store.attachmentURL(item)!.path) }
+        @MainActor func stored() -> Int { (try? FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("attachments").path).count) ?? 0 }
+
+        let files = try! store.copyAttachments(sources)
+        Check.equal(files.map(\.name), ["Quote.pdf", "Quote [2].txt"], "original names are kept")
+        Check.expect(files.allSatisfy(exists), "files are copied into the library")
+        do { _ = try store.copyAttachments([sources[0], outside]); Check.expect(false, "a folder must fail") }
+        catch { Check.equal(stored(), 2, "a refused folder leaves no copies behind") }
+        let fileLink = outside.appendingPathComponent("Linked.pdf"), folderLink = outside.appendingPathComponent("Linked folder")
+        try! FileManager.default.createSymbolicLink(at: fileLink, withDestinationURL: sources[0])
+        try! FileManager.default.createSymbolicLink(at: folderLink, withDestinationURL: outside)
+        do { _ = try store.copyAttachments([folderLink]); Check.expect(false, "a link to a folder must fail") }
+        catch { Check.equal(stored(), 2, "a link to a folder is refused") }
+        let linked = try! store.copyAttachments([fileLink])
+        let kind = try? store.attachmentURL(linked[0])!.resourceValues(forKeys: [.isRegularFileKey])
+        Check.expect(linked[0].name == "Linked.pdf" && kind?.isRegularFile == true, "a link to a file copies the file")
+        store.removeUnusedAttachments(linked)
+
+        store.addTask(TaskItem(label: "Order", attachments: files))
+        let reopened = Store(root: root); reopened.load()
+        Check.equal(reopened.tasks.first?.attachments, files, "attachments are saved with the task")
+        store.removeUnusedAttachments(files)
+        Check.expect(files.allSatisfy(exists), "files in use are kept")
+
+        var task = store.tasks[0]; task.attachments = [files[0]]; store.update(task)
+        store.upsert(Note(title: "Copy", body: "[Quote](\(files[1].path))"))
+        store.removeUnusedAttachments(files)
+        Check.expect(exists(files[1]), "a file that a note uses is kept")
+        store.upsert({ var note = store.notes.first { $0.title == "Copy" }!; note.body = ""; return note }())
+        store.removeUnusedAttachments(files)
+        Check.expect(exists(files[0]) && !exists(files[1]), "only the removed file is deleted")
+
+        let suite = "FoglioAttachments-\(UUID())", defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let state = AppState(defaults: defaults)
+        state.deleteTask(store.tasks[0], in: store)
+        Check.expect(exists(files[0]), "a deleted task's files wait for undo")
+        store.addTask(state.deletedTask!); state.forgetDeletedTask(in: store)
+        Check.expect(exists(files[0]) && store.tasks[0].attachments == [files[0]], "undo brings the files back")
+
+        Check.expect(Exporter.tasksMarkdown(store.tasks).contains("Attachments: [Quote.pdf](\(files[0].path))"), "the readable export links the files")
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("foglio-import-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: copy) }
+        let imported = Store(root: copy); imported.load(); imported.replaceAll(with: Exporter.archive(from: store))
+        Check.equal(imported.attachmentURL(imported.tasks[0].attachments![0]).flatMap { try? Data(contentsOf: $0) }, Data("Quote.pdf".utf8), "an archive carries the files")
+
+        state.deleteTask(store.tasks[0], in: store); state.forgetDeletedTask(in: store)
+        Check.expect(!exists(files[0]), "dismissing undo deletes the files")
+        Check.expect(store.attachmentURL(TaskAttachment(path: "attachments/../tasks.json", name: "x")) == nil, "a path cannot leave the attachments folder")
+    }
+    Check.suite("Sample library — valid, complete, and safe to add twice") {
+        let (store, root) = fresh()
+        defer { try? FileManager.default.removeItem(at: root) }
+        store.addTask(TaskItem(label: "Order paper samples", meta: "Mine", project: "Letterpress"))
+        try! SampleLibrary.add(to: store)
+        Check.expect(store.persistenceError == nil && store.tasks.allSatisfy { !$0.meta.isEmpty }, "every item has a description")
+        Check.expect(store.tasks.allSatisfy { (try? TaskRelations.validateParent(of: $0, among: store.tasks)) != nil }, "only stories have sub-items")
+        Check.equal(store.tasks.first { $0.label == "Order paper samples" }?.meta, "Mine", "existing text is kept")
+        let before = store.tasks
+        try! SampleLibrary.add(to: store)
+        Check.equal(store.tasks, before, "adding it again changes nothing")
+    }
     Check.suite("Task relations — hierarchy, dependencies, cycles, and deletion") {
         let (store, root) = fresh()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -127,6 +247,28 @@ func taskWorkspaceTests() {
         store.addTask(parent)
         let child = TaskItem(label: "Review", parentID: parent.id)
         store.addTask(child)
+        Check.equal(child.kind, .subtask, "a task with a parent is a subtask")
+        Check.equal(TaskItem(parentID: parent.id, type: .bug).kind, .subBug, "a bug with a parent is a sub-bug")
+        Check.equal(TaskItem(type: .bug).kind, .bug, "a bug without one is a bug")
+        @MainActor func parentError(_ item: TaskItem) -> TaskRelationError? {
+            do { try TaskRelations.validateParent(of: item, among: store.tasks); return nil } catch { return error as? TaskRelationError }
+        }
+        let story = TaskItem(label: "Story", type: .story)
+        store.addTask(story)
+        Check.equal(parentError(TaskItem(parentID: story.id, type: .bug)), nil, "a story takes sub-bugs")
+        Check.equal(parentError(TaskItem(parentID: story.id, type: .story)), .storyParent, "a story has no parent")
+        Check.equal(parentError(TaskItem(parentID: child.id)), .notAParent, "a sub-item has no sub-items")
+        Check.equal(parentError(TaskItem(parentID: parent.id)), .notAParent, "a plain task has no sub-items")
+        let bug = TaskItem(label: "Bug", type: .bug)
+        store.addTask(bug)
+        Check.equal(parentError(TaskItem(parentID: bug.id)), .notAParent, "a bug has no sub-items")
+        let nested = TaskItem(label: "Older story", parentID: story.id, type: .story)
+        store.addTask(nested)
+        Check.equal(parentError(TaskItem(parentID: nested.id)), .notAParent, "a nested story from an older library has no sub-items")
+        var split = parent; split.setType(.bug)
+        Check.equal(parentError(split), .hasSubItems, "a task with sub-items cannot become a bug")
+        split.setType(.story)
+        Check.equal(parentError(split), nil, "a task with sub-items can become a story")
         let follow = TaskItem(label: "Publish", blockedBy: [child.id])
         store.addTask(follow)
         var invalid = store.tasks.first { $0.id == parent.id }!

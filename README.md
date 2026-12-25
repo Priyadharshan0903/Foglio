@@ -19,7 +19,7 @@ Write in a familiar editor, organize tasks on a board, list or timeline, and tur
 </table>
 
 - **Notes:** rich text, headings, highlights, nested numbered and unordered lists, circular checklists, quotes, code, tables, links, and attachments. Paste from a web page and the formatting stays; paste or drop images and files straight into a note. Markdown files remain readable outside Foglio.
-- **Tasks:** board, list and timeline views, drag between or within status columns with saved manual ordering, custom statuses, stable `FOG-42` ticket IDs, story, task, and bug types, priorities, projects, assignees, labels, due dates, estimates, subtasks, and blocking relationships.
+- **Tasks:** board, list and timeline views, drag between or within status columns with saved manual ordering, custom statuses, stable `FOG-42` ticket IDs, story, task, and bug types with subtasks and sub-bugs, priorities, projects, assignees, labels, due dates, estimates, and blocking relationships.
 - **Calendar:** read from macOS Calendar, a calendar URL, or an `.ics` file. Create a meeting note or a follow-up task without leaving the workspace.
 - **Make it yours:** four themes with nine accent colors or your own, custom colors, corners and spacing, your own fonts and text sizes, a themed date picker, quick capture, a customizable global New Note shortcut, and focused Settings pages.
 - **Take your work with you:** export readable Markdown and a restorable archive with attachments. Import asks before replacing your library.
@@ -82,7 +82,7 @@ Drag the edge of the sidebar to resize it, and press **⌃⌘S** to hide or show
 
 Choose **Settings → Appearance** to pick a theme (Light, Paper, Dark or Midnight) and, separately, one of nine accent colors. The accent is used for main actions, links and the current date. Themes chosen in earlier versions open as the closest new theme and accent.
 
-The same page also lets you use any accent color, change the background, sidebar, card, text and status colors of each theme, and adjust corners, spacing, line strength, heading tint, transparency, shadows and animations. Foglio warns you when text becomes hard to read, and **Restore default style** undoes all of it.
+The same page also lets you use any accent color, change the background, sidebar, card, text and status colors of each theme, and adjust corners, spacing, line strength, status tint, transparency, shadows and animations. Foglio warns you when text becomes hard to read, and **Restore default style** undoes all of it.
 
 Choose **Settings → Fonts & text** to change the app font, the font of notes and the code font to any font installed on your Mac, and to set text sizes and line spacing. Buttons and icons grow with the text. Your Markdown files are not changed.
 
@@ -159,7 +159,11 @@ Read an item before editing and pass its current `revision`. Stale edits return 
 
 Lift a task card to drag a full-size preview with a shadow. A theme-colored placeholder reserves its destination while nearby cards move to make room; the lane highlight and insertion line show where it will land. Hold the card near a lane's top or bottom to scroll through a longer column, or near the board's left or right edge to reach other lanes. Scrolling speeds up toward the edge and stops when you move away or end the drag. Dropping saves the move; cancelling restores the original layout without changing stored order.
 
-Ordering survives restarts and archive export/import; new tasks appear first. Board and list share **Manual order**. **Filter**, next to the views, narrows tasks by status, project, type, priority or list and sorts them; active filters appear under the tabs, where a click removes one. Choosing a date/priority sort is still available; dragging or using **Move up / Move down** switches back to Manual order. Filtered views move only the chosen task and preserve the other tasks' relative order.
+Ordering survives restarts and archive export/import; new tasks appear first. Board and list share **Manual order**. The row under the views searches tasks and filters them by person, story, type and priority; choose several of each. **More** has status, project, list and sorting. **Clear** removes everything. **Group by** splits the board into rows by assignee, story or priority; dropping a card in another row gives it that value. Choosing a date/priority sort is still available; dragging or using **Move up / Move down** switches back to Manual order. Filtered views move only the chosen task and preserve the other tasks' relative order.
+
+A card shows its title, its story, labels, due date and project, then its key, estimate, priority and assignee. A blocked card is tinted and has a flag. The **+** after the last lane adds a status. The list groups tasks by status, and a group can be collapsed. A task opens in a dialog with its description and sub-items on the left and its properties on the right. **Settings → Tasks** (or **•••** in the dialog) opens it in a side drawer instead. **New task** opens the same dialog.
+
+A story can be split into **subtasks** and **sub-bugs**. They are listed in a table inside the story, where the type, status and title can be changed in place and the key opens the item. A bug has no sub-items. A sub-item shows its story on the board and at the top of its own dialog, where a click goes back to it. Any two tasks can be linked: **Link item** records that one blocks, relates to or duplicates the other, and the link shows on both. **Attach**, or a file dropped on the dialog, keeps a copy of the file with the item. Click it for Quick Look.
 
 The timeline shows each task from the day it was created to its due date, grouped by project. Open work that is long overdue stays at the left edge, and tasks without a due date are counted below the chart.
 

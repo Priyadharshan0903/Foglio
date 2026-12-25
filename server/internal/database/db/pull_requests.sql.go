@@ -14,13 +14,14 @@ import (
 const addAutomaticLinks = `-- name: AddAutomaticLinks :many
 INSERT INTO task_pull_requests (team_id, task_id, repository_id, number, source)
 SELECT k.team_id, k.id, p.repository_id, p.number, 'automatic'
-FROM tasks k
-JOIN teams t ON t.id = k.team_id
+FROM teams t
 JOIN team_repositories tr ON tr.team_id = t.id
 JOIN github_pull_requests p ON p.repository_id = tr.repository_id
+CROSS JOIN LATERAL unnest(p.ticket_refs) AS ref
+JOIN tasks k ON k.team_id = t.id AND k.ticket_number = split_part(ref, '-', 2)::bigint
 WHERE t.id = $1 AND p.repository_id = $2
   AND ($3::bigint IS NULL OR p.number = $3)
-  AND t.ticket_key || '-' || k.ticket_number = ANY(p.ticket_refs)
+  AND split_part(ref, '-', 1) = t.ticket_key
 ON CONFLICT DO NOTHING
 RETURNING task_id
 `
@@ -31,7 +32,8 @@ type AddAutomaticLinksParams struct {
 	Number       pgtype.Int8
 }
 
-// Existing rows win, which keeps manual links and explicit unlinks as they are.
+// Existing rows win, which keeps manual links and explicit unlinks as they are. Joining on
+// the ticket number uses its index, so connecting a busy repository stays fast.
 func (q *Queries) AddAutomaticLinks(ctx context.Context, arg AddAutomaticLinksParams) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, addAutomaticLinks, arg.TeamID, arg.RepositoryID, arg.Number)
 	if err != nil {
