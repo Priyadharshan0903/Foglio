@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import SwiftUI
 @testable import FoglioCore
 
 @MainActor
@@ -78,4 +79,70 @@ func searchTests() {
         state.searching = true; state.openNote(Note(body: "# Plan"))
         Check.expect(!state.searching, "so does opening a note from a shortcut")
     }
+}
+
+/// Search as it is used: opened over a page, then driven only by the keyboard.
+@MainActor
+func runSearchKeyboardTests() {
+    Check.suite("Search — typing, arrows and Return") {
+        let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("foglio-search-\(UUID())")
+        let suite = "FoglioSearch-\(UUID())", defaults = UserDefaults(suiteName: suite)!
+        defer { try? FileManager.default.removeItem(at: root); defaults.removePersistentDomain(forName: suite) }
+        let store = Store(root: root); store.load()
+        for title in ["Proof the menu", "Proof the poster"] { store.addTask(TaskItem(label: title)) }
+        let state = AppState(defaults: defaults)
+        state.section = .tasks
+        let window = KeyboardWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 760), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: MainWindowView(state: state, store: store, calendar: CalendarSource(defaults: defaults, cacheRoot: root)))
+        defer { window.close() }
+        /// Runs the window for `seconds`, or until `ready` has held for a few turns, so a focus
+        /// that is taken away again straight after does not count.
+        func wait(_ seconds: Double = 0.4, until ready: (() -> Bool)? = nil) {
+            let deadline = Date().addingTimeInterval(seconds)
+            var held = 0
+            repeat {
+                window.contentView?.layoutSubtreeIfNeeded()
+                RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+                held = ready?() == true ? held + 1 : 0
+            } while held < 5 && Date() < deadline
+        }
+        func press(_ characters: String, _ code: UInt16) {
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                window.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: code > 100 ? [.numericPad, .function] : [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!)
+            }
+            wait(0.05)
+        }
+        store.upsert(Note(title: "Poster notes", body: "Proof"))
+        window.makeKeyAndOrderFront(nil); window.makeFirstResponder(nil); wait()
+        func use(from place: String) {
+            // The window shares one field editor, so only its delegate shows that search has it.
+            let previous = (window.firstResponder as? NSTextView)?.delegate
+            state.searching = true
+            wait(2) {
+                guard let editor = window.firstResponder as? NSTextView else { return false }
+                return editor.delegate !== previous
+            }
+            for (letter, code) in zip("proof", [35, 15, 31, 31, 3] as [UInt16]) { press(String(letter), code) }
+            Check.equal((window.firstResponder as? NSTextView)?.string, "proof", "typing fills the field, opened from " + place)
+            press("\u{F701}", 125); press("\r", 36)
+            wait(2) { !state.searching && state.taskEdit != nil }
+            Check.expect(!state.searching && state.taskEdit?.task.label == "Proof the menu", "the arrow and Return open the second result, from " + place)
+            state.searching = false; state.closeTask()
+            wait(2) { !(window.firstResponder is NSTextView) }
+        }
+        for section in Section.allCases { state.section = section; wait(0.1); use(from: section.label) }
+        state.section = .tasks; wait(0.1)
+        use(from: "a page where a task was just closed")
+        state.searchFocusRequests += 1; wait()
+        use(from: "the filter field")
+        state.openNote(store.notes[0], startWriting: true); wait()
+        use(from: "a note")
+    }
+}
+
+private final class KeyboardWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var canBecomeKey: Bool { true }
 }

@@ -106,7 +106,7 @@ enum Exporter {
         var out = ["# Tasks", ""]
         func properties(_ task: TaskItem) -> [String] {
             var fields: [String] = []
-            if task.taskType != .task { fields.append("Type: " + task.taskType.label) }
+            if task.kind != .task { fields.append("Type: " + task.kind.label) }
             if task.taskPriority != .none { fields.append("Priority: " + task.taskPriority.label) }
             if let project = task.project { fields.append("Project: " + project) }
             if let assignee = task.assignee { fields.append("Assignee: " + assignee) }
@@ -116,6 +116,13 @@ enum Exporter {
             func reference(_ id: UUID) -> String { tasks.first { $0.id == id }.map { $0.ticketID.isEmpty ? id.uuidString : $0.ticketID } ?? id.uuidString }
             if let parent = task.parentID { fields.append("Parent: " + reference(parent)) }
             if !(task.blockedBy ?? []).isEmpty { fields.append("Blocked by: " + (task.blockedBy ?? []).map(reference).joined(separator: ", ")) }
+            let links = TaskLinks(of: task, among: tasks)
+            for kind in TaskLinkKind.allCases where kind != .blockedBy && !links[kind].isEmpty {
+                fields.append("\(kind.label): " + links[kind].map(reference).sorted().joined(separator: ", "))
+            }
+            if let files = task.attachments, !files.isEmpty {
+                fields.append("Attachments: " + files.map { "[\(InlineMarkdown.escape($0.name))](\($0.path))" }.joined(separator: ", "))
+            }
             return fields.map { "  - " + $0 }
         }
 

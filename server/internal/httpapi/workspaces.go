@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -64,6 +65,7 @@ type afterCommit func(context.Context) (any, error)
 
 // RegisterLocalWorkspaces is only for the loopback development stack. A random
 // installation secret stands in for sign-in. Never accept a client-supplied user ID.
+// Each body is read before the transaction starts, so a slow upload holds no locks.
 func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, github *GitHub, logger *slog.Logger) {
 	handleUpTo := func(maxBody int64, route string, op operation) {
 		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
@@ -77,9 +79,14 @@ func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, github *Git
 			}
 			hash := sha256.Sum256(secret)
 			subject := hex.EncodeToString(hash[:])
+			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+			if err != nil {
+				writeError(w, badInput, logger)
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(body))
 			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 			defer cancel()
-			r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 			var response any
 			err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 				q := db.New(tx)
@@ -254,9 +261,6 @@ func create(r *http.Request, q *db.Queries, user pgtype.UUID) (any, error) {
 		return nil, &apiError{409, "That ticket key is already in use in this organization."}
 	}
 	if err != nil {
-		return nil, err
-	}
-	if err = q.AddDefaultStatuses(ctx, id); err != nil {
 		return nil, err
 	}
 	return join(ctx, q, user, org, id)

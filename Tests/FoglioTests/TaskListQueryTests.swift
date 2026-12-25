@@ -1,7 +1,63 @@
 import Foundation
 @testable import FoglioCore
 
+@MainActor
+func taskGroupingTests() {
+    Check.suite("Board rows — grouping and moving between them") {
+        let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("foglio-rows-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = Store(root: root); store.load()
+        let story = TaskItem(label: "Story", assignee: "Mira", type: .story), other = TaskItem(label: "Other story", type: .story)
+        let sub = TaskItem(label: "Sub", priority: .high, assignee: "Jonah", parentID: story.id), bug = TaskItem(label: "Bug", type: .bug)
+        for task in [story, other, sub, bug] { store.addTask(task) }
+        let tasks = store.manuallyOrderedTasks
+        @MainActor func current(_ task: TaskItem) -> TaskItem { store.tasks.first { $0.id == task.id }! }
+        Check.equal(TaskGrouping.assignee.groups(of: tasks, among: tasks).map(\.value), [.person("Jonah"), .person("Mira"), .person("")], "unassigned comes last")
+        Check.equal(TaskGrouping.priority.groups(of: tasks, among: tasks).map(\.value), [.priority(.high), .priority(.none)], "only priorities in use")
+        let rows = TaskGrouping.story.groups(of: tasks, among: tasks)
+        Check.equal(rows.map(\.value), [.story(story.id), .story(nil)], "a story with sub-items is a row")
+        Check.equal(rows.last?.tasks.map(\.label), ["Bug", "Other story"], "everything else comes last, without that story")
+        Check.equal(TaskGrouping.story.groups(of: [sub], among: tasks).map(\.value), [.story(story.id)], "a filtered-out story still names its row")
+
+        try! store.moveCard(sub.id, to: "in_progress", group: .person(""), relativeTo: nil, after: false)
+        Check.expect(current(sub).assignee == nil && store.status(for: current(sub)).id == "in_progress", "a drop sets the status and the row's value")
+        try! store.moveCard(sub.id, to: "todo", group: .story(other.id), relativeTo: bug.id, after: false)
+        Check.equal(current(sub).parentID, other.id, "a sub-item can move to another story")
+        let before = store.tasks, order = store.manuallyOrderedTasks.map(\.id)
+        do { try store.moveCard(story.id, to: "done", group: .story(other.id), relativeTo: nil, after: false); Check.expect(false, "a story cannot move into a story") }
+        catch { Check.expect(store.tasks == before && store.manuallyOrderedTasks.map(\.id) == order, "a refused drop changes nothing") }
+        try! store.moveCard(bug.id, to: "done", group: nil, relativeTo: nil, after: false)
+        Check.expect(current(bug).done && current(bug).assignee == nil, "without rows only the status changes")
+    }
+}
+
 func taskListQueryTests() {
+    Check.suite("Task filter — choices widen within a kind and narrow across kinds") {
+        let story = TaskItem(label: "Story", assignee: "Mira", type: .story)
+        let sub = TaskItem(label: "Sub-bug", priority: .high, assignee: "Jonah", parentID: story.id, type: .bug)
+        let bug = TaskItem(label: "Bug", priority: .high, assignee: "Mira", type: .bug)
+        let loose = TaskItem(label: "Loose")
+        let tasks = [story, sub, bug, loose]
+        func found(_ change: (inout TaskFilter) -> Void) -> [String] {
+            var filter = TaskFilter(); change(&filter)
+            return tasks.filter(filter.matches).map(\.label)
+        }
+        Check.equal(found { _ in }.count, 4, "an empty filter hides nothing")
+        Check.equal(found { $0.people = ["Mira", ""] }, ["Story", "Bug", "Loose"], "several people, and unassigned tasks")
+        Check.equal(found { $0.stories = [story.id] }, ["Story", "Sub-bug"], "a story brings its sub-items")
+        Check.equal(found { $0.kinds = [.bug, .subBug]; $0.people = ["Mira"] }, ["Bug"], "different filters narrow each other")
+        Check.equal(found { $0.priorities = [.high]; $0.kinds = [.subBug] }, ["Sub-bug"], "priority and type")
+        Check.equal(TaskFilter.people(in: tasks), ["Mira", "Jonah", ""], "the busiest people come first and unassigned last")
+        let tied = ["Zoe", "Élodie", "alice"].map { TaskItem(label: $0, assignee: $0) }
+        Check.equal(TaskFilter.people(in: tied), ["alice", "Élodie", "Zoe"], "equally busy people are alphabetical")
+        var stale = TaskFilter(); stale.people = ["Mira", "Nobody"]; stale.stories = [story.id, UUID()]
+        stale.prune(to: tasks)
+        Check.expect(stale.people == ["Mira"] && stale.stories == [story.id], "choices still offered are kept")
+        stale.prune(to: [loose])
+        Check.expect(stale.isEmpty, "choices the page no longer offers are dropped")
+        var chosen: Set<String> = ["Mira"]; chosen.toggle("Mira")
+        Check.expect(chosen.isEmpty, "choosing again removes a choice")
+    }
     Check.suite("Task lists — status, search and completion history") {
         let old = Date(timeIntervalSince1970: 100)
         let recent = Date(timeIntervalSince1970: 200)

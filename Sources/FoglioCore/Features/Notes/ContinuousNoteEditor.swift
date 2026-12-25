@@ -45,6 +45,7 @@ struct ContinuousNoteEditor: NSViewRepresentable {
     var accessibilityName = "Note text"
     var linkColor: NSColor? = nil
     var codeBackground: NSColor? = nil
+    var inset: CGFloat = 28
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -64,7 +65,7 @@ struct ContinuousNoteEditor: NSViewRepresentable {
         view.autoresizingMask = [.width]
         view.textContainer?.widthTracksTextView = true
         view.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
-        view.textContainerInset = NSSize(width: 28, height: 20)
+        view.textContainerInset = NSSize(width: inset, height: min(20, inset))
         view.textContainer?.lineFragmentPadding = 0
         view.setAccessibilityLabel(accessibilityName)
         view.ink = color

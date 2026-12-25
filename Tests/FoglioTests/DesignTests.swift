@@ -148,6 +148,11 @@ func themeTests() {
             Check.expect(contrast(t.text, t.chrome) >= 7 && contrast(t.muted, t.chrome) >= 3.8, "\(name) sidebar labels read (\(ratio(t.muted, t.chrome)))")
             for mark in Mark.allCases {
                 Check.expect(contrast(mark.color(t), t.page) >= 4 && contrast(mark.color(t), t.card) >= 4, "\(name) \(mark) mark reads on pages and cards")
+                Check.expect(contrast(mark.color(t), mark.soft(t)) >= 4.5, "\(name) \(mark) tag reads on its pastel")
+            }
+            for mark in [Mark.blue, .coral] {
+                let line = Color(nsColor: mark.tile.line), fill = Color(nsColor: mark.tile.fill.withAlphaComponent(0.14))
+                Check.expect(contrast(line, composite(fill, over: t.card)) >= 3, "\(name) \(mark) sub-item icon reads on cards")
             }
             Check.expect((10...45).contains(hueDegrees(t.clay)), "\(name) warning ink is warm")
         }

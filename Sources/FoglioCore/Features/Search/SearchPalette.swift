@@ -30,7 +30,7 @@ struct SearchPalette: View {
     private func choose(_ result: SearchResult) {
         state.searching = false
         switch result.action {
-        case .openTask(let task): state.openTask(task, fromPage: false)
+        case .openTask(let task): state.openTask(task)
         case .openNote(let note): state.openNote(note)
         case .openPage(let section): state.search = ""; state.taskProject = nil; state.section = section
         case .newTask(let quick): state.createTask(in: store, quick: quick)
@@ -42,6 +42,8 @@ struct SearchPalette: View {
 }
 
 /// The search field and its results, with the row the arrow keys are on.
+/// Focus is asked for in a task, because the page behind is disabled in the
+/// same update, and that would hand the keyboard back to the window.
 private struct SearchPanel: View {
     @Binding var query: String
     let theme: Theme
@@ -68,7 +70,7 @@ private struct SearchPanel: View {
         }
         .onExitCommand(perform: close)
         .accessibilityElement(children: .contain).accessibilityLabel("Search").accessibilityAddTraits(.isModal)
-        .onAppear { focused = true }
+        .task { focused = true }
     }
 
     /// Draws its own prompt, because the system fades one on glass until it is

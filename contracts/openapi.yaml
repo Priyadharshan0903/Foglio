@@ -256,7 +256,8 @@ paths:
       description: >-
         Start at 0 for a full sync. Save the returned cursor after applying a page, and keep asking while hasMore is true.
         Each item appears once with its current state, so skipped sequence numbers are normal. A task can refer to a
-        parent or blocker that arrives on a later page. When an item is deleted, remove links to it from other tasks.
+        parent or blocker that arrives on a later page. When an item is deleted, remove links to it from other tasks and
+        clear conflictOf on notes that point to it. The feed does not list those tasks and notes as changed.
       security: [{localDevice: []}]
       parameters:
         - name: after
@@ -616,7 +617,7 @@ components:
         rank:
           type: string
           pattern: '^[0-9A-Za-z]{1,64}$'
-          description: Position within a column. Compare as ASCII bytes, then by task ID. Moving a card changes only its own rank.
+          description: Position within a column. Compare as ASCII bytes, then by task ID. Moving a card changes only its own rank, unless no rank fits between its new neighbors and the client assigns new ones.
         type: {type: string, enum: [story, task, bug], default: task}
         priority: {type: integer, minimum: 0, maximum: 4, default: 0, description: '0 none, 1 urgent, 2 high, 3 normal, 4 low.'}
         project: {type: [string, 'null'], maxLength: 120}
@@ -691,7 +692,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         version: {type: integer, format: int64, minimum: 1}
-        conflictOf: {type: [string, 'null'], format: uuid, description: The note this is a conflict copy of.}
+        conflictOf: {type: [string, 'null'], format: uuid, description: The note this is a conflict copy of. Null after that note is deleted.}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
         trashedAt: {type: [string, 'null'], format: date-time}

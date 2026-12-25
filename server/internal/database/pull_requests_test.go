@@ -303,3 +303,28 @@ func TestTaskAndPullRequestTogether(t *testing.T) {
 		t.Fatalf("%d of 12 linked, %v", linked, err)
 	}
 }
+
+// Comparing every task with every pull request took longer than a request may.
+func TestConnectBusyRepository(t *testing.T) {
+	g := newGitHubTeam(t)
+	g.connect(t, "a", g.org)
+	team := strings.TrimPrefix(g.path, "/v1/teams/")
+	for _, sql := range []string{
+		`INSERT INTO tasks (team_id, id, ticket_number, title, status_id, rank, type, priority)
+			SELECT $1, gen_random_uuid(), n, 'Task', 'todo', 'n', 'task', 0 FROM generate_series(1, 10000) n`,
+		`INSERT INTO github_pull_requests (repository_id, number, repository, title, url, head_ref, state, draft, updated_at, ticket_refs)
+			SELECT 7, n + 1, 'studio/repo7', 'Work', 'https://github.com', 'work', 'open', false, '2025-01-01',
+				ARRAY['XPLAT-' || n, 'PLAT-' || CASE WHEN n <= 100 THEN n ELSE 999999999999999999 END]
+			FROM generate_series(1, 10000) n JOIN teams t ON t.id = $1`,
+	} {
+		if _, err := g.pool.Exec(g.ctx, sql, team); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
+	var linked, right int
+	if err := g.pool.QueryRow(g.ctx, `SELECT count(*), count(*) FILTER (WHERE l.number = k.ticket_number + 1)
+		FROM task_pull_requests l JOIN tasks k ON k.id = l.task_id`).Scan(&linked, &right); err != nil || linked != 100 || right != 100 {
+		t.Fatalf("%d links, %d right, want 100: %v", linked, right, err)
+	}
+}

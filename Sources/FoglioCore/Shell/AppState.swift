@@ -65,9 +65,6 @@ final class AppState {
     /// The task editor, opened from any page. Only one is open at a time, so
     /// nothing can replace a draft that is still being written.
     private(set) var taskEdit: TaskPresentation? { didSet { taskDraftChanged = false } }
-    /// Where the open task came from in the window, so the editor can grow from it.
-    @ObservationIgnored private(set) var taskSource: CGRect?
-    @ObservationIgnored var taskFrames: [UUID: CGRect] = [:]
     /// Whether the open editor has unsaved changes.
     @ObservationIgnored var taskDraftChanged = false
     /// Bumped to ask the editor to close. It confirms first when there are changes.
@@ -75,16 +72,13 @@ final class AppState {
     /// Kept until dismissed so a deletion can be undone from any page.
     var deletedTask: TaskItem?
 
-    /// `fromPage` is false when the task was not opened from its own card or row.
-    func openTask(_ task: TaskItem, fromPage: Bool = true) {
+    func openTask(_ task: TaskItem) {
         guard taskEdit == nil else { return }
-        taskSource = fromPage ? taskFrames[task.id] : nil
         taskEdit = TaskPresentation(task: task, isNew: false)
     }
     /// Replaces the open task with a related one, in the same editor.
     func showRelatedTask(_ task: TaskItem) {
         guard taskEdit != nil else { return }
-        taskSource = nil
         taskEdit = TaskPresentation(task: task, isNew: false)
     }
     func requestTaskClose() { taskCloseRequests += 1 }
@@ -94,7 +88,6 @@ final class AppState {
     func createTask(in store: Store, status: TaskBoardStatus? = nil, lane: Lane? = nil, priority: TaskPriority? = nil,
                     type: TaskType? = nil, quick: QuickTask? = nil) {
         guard taskEdit == nil, let status = status ?? store.statuses.first(where: { $0.id == "todo" }) ?? store.statuses.first else { return }
-        taskSource = nil
         taskEdit = TaskPresentation(task: TaskItem(label: quick?.title ?? "", lane: lane ?? store.defaultLane, done: status.category == .done,
                                                    workflow: status.category, statusID: status.id,
                                                    priority: quick?.priority ?? priority, project: section == .tasks ? taskProject : nil,
@@ -103,8 +96,17 @@ final class AppState {
 
     @MainActor
     func deleteTask(_ task: TaskItem, in store: Store) {
-        deletedTask = store.tasks.first { $0.id == task.id } ?? task
+        let deleted = store.tasks.first { $0.id == task.id } ?? task
         store.deleteTask(id: task.id)
+        forgetDeletedTask(in: store)
+        deletedTask = deleted
+    }
+
+    /// Undo needs a deleted task's files, so they go when it is no longer offered.
+    @MainActor
+    func forgetDeletedTask(in store: Store) {
+        store.removeUnusedAttachments(deletedTask?.attachments ?? [])
+        deletedTask = nil
     }
 
     // Notes UI state, mirroring the design's `folder` / `activeNote` /
@@ -173,6 +175,14 @@ final class AppState {
 
     var taskLayout: TaskLayout = .board {
         didSet { defaults.set(taskLayout.rawValue, forKey: "taskLayout") }
+    }
+
+    var taskGrouping: TaskGrouping = .none {
+        didSet { defaults.set(taskGrouping.rawValue, forKey: "taskGrouping") }
+    }
+
+    var taskPlacement: TaskPlacement = .dialog {
+        didSet { defaults.set(taskPlacement.rawValue, forKey: "taskPlacement") }
     }
 
     var closeTaskOnOutsideClick: Bool = true {
@@ -271,6 +281,8 @@ final class AppState {
             sidebarWidth = min(max(CGFloat(defaults.double(forKey: "sidebarWidth")), Self.sidebarWidths.min), Self.sidebarWidths.max)
         }
         taskLayout = TaskLayout(rawValue: defaults.string(forKey: "taskLayout") ?? "") ?? .board
+        taskGrouping = TaskGrouping(rawValue: defaults.string(forKey: "taskGrouping") ?? "") ?? .none
+        taskPlacement = TaskPlacement(rawValue: defaults.string(forKey: "taskPlacement") ?? "") ?? .dialog
         if defaults.object(forKey: "closeTaskOnOutsideClick") != nil {
             closeTaskOnOutsideClick = defaults.bool(forKey: "closeTaskOnOutsideClick")
         }

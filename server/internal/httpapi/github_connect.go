@@ -29,7 +29,11 @@ var (
 	githubUnreachable = &apiError{502, "Foglio couldn’t reach GitHub. Try again."}
 	ownersOnly        = &apiError{403, "Only an organization owner can connect or disconnect GitHub."}
 	notShared         = &apiError{404, "This repository isn’t shared with Foglio on GitHub."}
+	nothingShared     = &apiError{400, "This GitHub account isn’t sharing any repositories with Foglio."}
+	tooManyShared     = &apiError{400, "Foglio supports up to 1,000 repositories for each GitHub account. Choose fewer on GitHub."}
 )
+
+var errOtherRepository = errors.New("this name now belongs to another repository")
 
 type githubAccount struct {
 	ID           int64              `json:"id"`
@@ -166,7 +170,8 @@ func (g *GitHub) refresh(r *http.Request, q *db.Queries, user pgtype.UUID) (any,
 }
 
 // importPullRequests loads what happened before the team connected the repository.
-// Connecting it again repeats this, which also recovers missed events.
+// Connecting it again repeats this, which also recovers missed events. The saved name can
+// be old and belong to another repository by now, so each answer's ID is checked.
 func (g *GitHub) importPullRequests(ctx context.Context, installation, id int64, name, ticketKey string) error {
 	list, reviews, err := g.app.RecentPullRequests(ctx, installation, name, func(pr githubapp.PullRequest) bool {
 		return slices.ContainsFunc(ticketRefs(pr.Title, pr.Body, pr.Head.Ref), func(ref string) bool { return strings.HasPrefix(ref, ticketKey+"-") })
@@ -175,6 +180,9 @@ func (g *GitHub) importPullRequests(ctx context.Context, installation, id int64,
 		return err
 	}
 	for _, pr := range list {
+		if pr.Base.Repo.ID != id {
+			return errOtherRepository
+		}
 		var decisions []githubapp.Review
 		for _, r := range reviews[pr.Number] {
 			r.State = strings.ToLower(r.State)
@@ -183,7 +191,7 @@ func (g *GitHub) importPullRequests(ctx context.Context, installation, id int64,
 			}
 		}
 		if err := pgx.BeginFunc(ctx, g.pool, func(tx pgx.Tx) error {
-			return savePullRequest(ctx, db.New(tx), id, name, pr, decisions)
+			return savePullRequest(ctx, db.New(tx), id, pr.Base.Repo.Name, pr, decisions)
 		}); err != nil {
 			return errors.New("could not save a pull request")
 		}
@@ -207,6 +215,9 @@ func (g *GitHub) update(ctx context.Context, id int64) error {
 	gone := errors.Is(err, githubapp.ErrNotFound)
 	if err != nil && !gone {
 		g.logger.Warn("github installation check failed", "installation", id, "error", err)
+		if errors.Is(err, githubapp.ErrTooMany) {
+			return tooManyShared
+		}
 		return githubUnreachable
 	}
 	return pgx.BeginFunc(ctx, g.pool, func(tx pgx.Tx) error {
@@ -417,14 +428,14 @@ func (g *GitHub) callback(w http.ResponseWriter, r *http.Request) error {
 		return g.unreachable(err)
 	}
 	if found.Suspended || len(found.Repositories) == 0 {
-		return &apiError{400, "This GitHub account isn’t sharing any repositories with Foglio."}
+		return nothingShared
 	}
-	allowed, err := g.app.ControlsAll(ctx, token, found)
-	if err != nil && !errors.Is(err, githubapp.ErrNotFound) {
+	allowed, err := g.app.OwnsAccount(ctx, token, found)
+	if err != nil {
 		return g.unreachable(err)
 	}
 	if !allowed {
-		return &apiError{403, "You need to be an admin of every repository shared with Foglio. Ask an owner of the GitHub account to connect it."}
+		return &apiError{403, "Only an owner of this GitHub account can connect it. Ask one of them to connect it to Foglio."}
 	}
 	confirm, confirmHash := secretToken()
 	name, err := q.AwaitConfirmation(ctx, db.AwaitConfirmationParams{ConfirmHash: confirmHash, StateHash: hash, InstallationID: found.ID})
@@ -436,7 +447,7 @@ func (g *GitHub) callback(w http.ResponseWriter, r *http.Request) error {
 		repositories = strconv.Itoa(n) + " repositories"
 	}
 	showPage(w, 200, browserPage{Title: "Connect GitHub to " + name + "?", Token: confirm,
-		Text: found.Account + " is sharing " + repositories + ". Owners and admins of " + name + " choose which ones each team sees. Foglio can’t change anything on GitHub."})
+		Text: found.Account + " is sharing " + repositories + ". Owners and admins of " + name + " choose which ones each team sees, including any shared later. Foglio can’t change anything on GitHub."})
 	return nil
 }
 
@@ -472,7 +483,7 @@ func (g *GitHub) choose(w http.ResponseWriter, r *http.Request, token string, or
 func (g *GitHub) unreachable(err error) error {
 	g.logger.Warn("github connection check failed", "error", err)
 	if errors.Is(err, githubapp.ErrTooMany) {
-		return &apiError{400, "Foglio supports up to 1,000 repositories for each GitHub account. Choose fewer on GitHub."}
+		return tooManyShared
 	}
 	return githubUnreachable
 }
@@ -489,6 +500,9 @@ func (g *GitHub) confirm(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	found, err := g.app.Installation(ctx, id)
+	if errors.Is(err, githubapp.ErrNotFound) {
+		return nothingShared
+	}
 	if err != nil {
 		var problem *apiError
 		if err = g.unreachable(err); errors.As(err, &problem) {
