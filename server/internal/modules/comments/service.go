@@ -24,9 +24,18 @@ var (
 	errNotAThread   = httpapi.NewError(400, "Only the first comment of a thread can be resolved.")
 )
 
-type Service struct{ pool *pgxpool.Pool }
+// Inbox is what comments need from the inbox.
+type Inbox interface {
+	// CommentAdded runs in the transaction of the comment.
+	CommentAdded(ctx context.Context, w changefeed.Write, task pgtype.UUID, reply bool) error
+}
 
-func NewService(pool *pgxpool.Pool) *Service { return &Service{pool} }
+type Service struct {
+	pool  *pgxpool.Pool
+	inbox Inbox
+}
+
+func NewService(pool *pgxpool.Pool, inbox Inbox) *Service { return &Service{pool, inbox} }
 
 // List returns one page. The next one starts after its last comment.
 func (s *Service) List(ctx context.Context, team, user, task, after pgtype.UUID) (page Page, err error) {
@@ -102,7 +111,7 @@ func (s *Service) Create(ctx context.Context, op changefeed.Operation, task pgty
 			return err
 		}
 		if !replayed {
-			if err := insert(ctx, w, task, input); err != nil {
+			if err := s.insert(ctx, w, task, input); err != nil {
 				return err
 			}
 		}
@@ -112,7 +121,7 @@ func (s *Service) Create(ctx context.Context, op changefeed.Operation, task pgty
 	return comment, err
 }
 
-func insert(ctx context.Context, w changefeed.Write, task pgtype.UUID, input New) error {
+func (s *Service) insert(ctx context.Context, w changefeed.Write, task pgtype.UUID, input New) error {
 	if err := w.CheckNew(ctx); err != nil {
 		return err
 	}
@@ -134,6 +143,9 @@ func insert(ctx context.Context, w changefeed.Write, task pgtype.UUID, input New
 	}
 	if err := w.Queries.AddComment(ctx, db.AddCommentParams{TeamID: w.Team, ID: w.Item, TaskID: task,
 		ParentID: database.UUID(input.ParentID), AuthorID: w.Actor, Body: *input.Body}); err != nil {
+		return err
+	}
+	if err := s.inbox.CommentAdded(ctx, w, task, input.ParentID != nil); err != nil {
 		return err
 	}
 	return w.Record(ctx)
