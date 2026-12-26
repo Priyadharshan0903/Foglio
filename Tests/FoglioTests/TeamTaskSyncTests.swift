@@ -271,9 +271,9 @@ final class FakeTeamServer: TeamTaskAPI, TeamPlanAPI, TeamStatusAPI {
     func createTask(team: UUID, id: UUID, fields: [String: Any]) async throws -> TeamTask {
         note(fields)
         guard changed[id] == nil else { throw reject(409) }
+        var fields = ["description": "", "type": "task", "priority": 0, "labels": [String]()].merging(fields) { $1 }
         try check(fields, id: id)
         try checkParent(fields, id: id)
-        var fields = fields
         try adopt(&fields)
         lastNumber += 1
         tasks[id] = fields.merging(["id": id.uuidString, "ticketNumber": lastNumber, "version": 1, "createdAt": "2026-01-01T10:00:00.123456Z"]) { $1 }
