@@ -16,6 +16,7 @@ import (
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
 	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/logging"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -44,15 +45,15 @@ func RegisterGitHubWebhook(mux *http.ServeMux, pool *pgxpool.Pool, secret string
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxWebhookBytes))
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			writeError(w, &apiError{413, "This delivery is too large."}, logger)
+			writeError(r.Context(), w, &apiError{413, "This delivery is too large."}, logger)
 			return
 		}
 		if err != nil {
-			writeError(w, badInput, logger)
+			writeError(r.Context(), w, badInput, logger)
 			return
 		}
 		if !validSignature(secret, r.Header.Get("X-Hub-Signature-256"), body) {
-			writeError(w, &apiError{401, "The webhook signature is missing or invalid."}, logger)
+			writeError(r.Context(), w, &apiError{401, "The webhook signature is missing or invalid."}, logger)
 			return
 		}
 		name := r.Header.Get("X-GitHub-Event")
@@ -65,20 +66,19 @@ func RegisterGitHubWebhook(mux *http.ServeMux, pool *pgxpool.Pool, secret string
 			return
 		}
 		if media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || media != "application/json" {
-			writeError(w, &apiError{415, "Set the webhook content type to application/json."}, logger)
+			writeError(r.Context(), w, &apiError{415, "Set the webhook content type to application/json."}, logger)
 			return
 		}
 		var delivery pgtype.UUID
 		var event pullRequestEvent
 		if delivery.Scan(r.Header.Get("X-GitHub-Delivery")) != nil || json.Unmarshal(body, &event) != nil || !event.valid(name) {
-			writeError(w, badInput, logger)
+			writeError(r.Context(), w, badInput, logger)
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
 		if err := saveDelivery(ctx, pool, delivery, name, event); err != nil {
-			// Driver errors may include pull request content.
-			logger.Error("github delivery failed", "delivery", delivery.String(), "event", name)
+			logger.ErrorContext(ctx, "github delivery failed", "delivery", delivery.String(), "event", name, logging.Cause(err))
 			w.WriteHeader(http.StatusInternalServerError)
 			json.NewEncoder(w).Encode(&apiError{Message: "Foglio could not save this delivery. Redeliver it from GitHub."})
 			return
@@ -96,7 +96,7 @@ func (g *GitHub) accessChanged(w http.ResponseWriter, r *http.Request, body []by
 		} `json:"installation"`
 	}
 	if json.Unmarshal(body, &event) != nil || event.Installation.ID <= 0 {
-		writeError(w, badInput, g.logger)
+		writeError(r.Context(), w, badInput, g.logger)
 		return
 	}
 	if g.app != nil {
@@ -104,7 +104,7 @@ func (g *GitHub) accessChanged(w http.ResponseWriter, r *http.Request, body []by
 		ctx, cancel := context.WithTimeout(r.Context(), 9*time.Second)
 		defer cancel()
 		if err := g.changed(ctx, event.Installation.ID); err != nil {
-			writeError(w, err, g.logger)
+			writeError(r.Context(), w, err, g.logger)
 			return
 		}
 	}

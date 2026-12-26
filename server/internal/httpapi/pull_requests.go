@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/logging"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -278,12 +279,12 @@ func (g *GitHub) connectRepository(r *http.Request, q *db.Queries, actor pgtype.
 	return afterCommit(func(ctx context.Context) (any, error) {
 		if added == 1 {
 			if err := db.New(g.pool).CheckRepositoryFully(ctx, id); err != nil {
-				g.logger.Warn("github full check could not be requested", "repository", id)
+				g.logger.WarnContext(ctx, "github full check could not be requested", "repository", id, logging.Cause(err))
 			}
 		}
 		if _, err := g.importPullRequests(ctx, shared.InstallationID, id, shared.Name, []string{shared.TicketKey}, nil, time.Time{}, importReviews); err != nil {
 			// The repository is connected either way, and CatchUp tries again.
-			g.logger.Warn("github import failed", "repository", id, "error", err)
+			g.logger.WarnContext(ctx, "github import failed", "repository", id, logging.Cause(err))
 		}
 		return list, nil
 	}), nil

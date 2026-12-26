@@ -43,7 +43,8 @@ server/
       github/            webhooks, connecting, pull request links
     platform/            shared code that knows nothing about the modules
       config/            all settings, read once at start-up
-      httpapi/           router, sign-in check, logging, errors, JSON helpers
+      httpapi/           router, sign-in check, request log, errors, JSON helpers
+      logging/           the logger, and what an error may show in it
       signin/            checks access tokens
       changefeed/        team lock, retries, change numbers
       githubapp/         calls GitHub's API
@@ -103,7 +104,7 @@ Follow [Effective Go](https://go.dev/doc/effective_go) and [Go Code Review Comme
 **Errors**
 
 - Never ignore an error. If it truly does not matter, say why.
-- Add what you were doing when you pass one on: `fmt.Errorf("load task: %w", err)`. Compare with `errors.Is` and `errors.As`, never by text.
+- Add what you were doing when you pass one on: `logging.While("load task", err)`. Its text reaches the log. Text from `fmt.Errorf` does not, because libraries use it to quote values. Compare with `errors.Is` and `errors.As`, never by text.
 - Handle an error once. Either log it or return it, not both.
 - Errors that a person will see are written for them: what happened and what they can do next. They never contain SQL, table names or another person's data.
 - Do not panic because of input or a failed call.
@@ -117,8 +118,10 @@ Follow [Effective Go](https://go.dev/doc/effective_go) and [Go Code Review Comme
 
 **Logging**
 
-- Use the `slog` logger that was passed in, with fixed messages and fields: `logger.Warn("github import failed", "repository", id)`.
-- Log IDs, never content. Titles, notes, descriptions, emails, tokens and database error details stay out of the log, because they can contain what people wrote.
+- Use the logger that was passed in, with a fixed message, fields, and the request's context, which adds the request ID: `logger.WarnContext(ctx, "github import failed", "repository", id, logging.Cause(err))`.
+- Log IDs, never content. Titles, notes, descriptions, emails and tokens stay out of the log.
+- Never log an error directly, because it can quote what people wrote. `logging.Cause(err)` keeps only what is safe. Use `logging.Safe("text")` for a new error whose text the log may show.
+- Every request already gets one line with its route, status and time. Do not add another for success.
 
 **Comments**
 

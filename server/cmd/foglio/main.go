@@ -17,16 +17,17 @@ import (
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
 	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
 	"github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/logging"
 	"github.com/Priyadharshan0903/Foglio/server/internal/signin"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	logger := logging.New(os.Stdout)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx, os.Args[1:], logger); err != nil {
-		logger.Error("foglio server stopped", "error", err)
+		logger.ErrorContext(ctx, "foglio server stopped", "reason", err)
 		os.Exit(1)
 	}
 }
@@ -49,9 +50,9 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		migrationCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
 		if err := database.Migrate(migrationCtx, pool); err != nil {
-			return errors.New("migration failed, check database connectivity and schema permissions")
+			return fmt.Errorf("migration failed, check database connectivity and schema permissions: %s", logging.Describe(err))
 		}
-		logger.Info("migrations complete")
+		logger.InfoContext(ctx, "migrations complete")
 		return nil
 	}
 
@@ -84,7 +85,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	case people != nil:
 		httpapi.RegisterWorkspaces(handler, pool, github, people, logger)
 	default:
-		logger.Info("team routes are off until sign-in is set up")
+		logger.InfoContext(ctx, "team routes are off until sign-in is set up")
 	}
 	if app != nil && (localDev || people != nil) {
 		httpapi.RegisterGitHubConnect(handler, github)
@@ -93,7 +94,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		httpapi.RegisterGitHubWebhook(handler, pool, webhookSecret, github, logger)
 	}
 	server := &http.Server{
-		Handler:           handler,
+		Handler:           httpapi.Observe(handler, logger),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -102,7 +103,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 	}
 	go github.KeepUp(ctx)
-	logger.Info("team API listening", "address", listener.Addr().String())
+	logger.InfoContext(ctx, "team API listening", "address", listener.Addr().String())
 	result := make(chan error, 1)
 	go func() { result <- server.Serve(listener) }()
 	select {

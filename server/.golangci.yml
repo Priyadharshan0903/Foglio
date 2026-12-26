@@ -36,6 +36,7 @@ linters:
     - depguard
     - forbidigo
     - funlen
+    - sloglint
     # Clarity
     - gocritic
     - intrange
@@ -79,6 +80,12 @@ linters:
           msg: Use the slog logger that was passed in.
         - pattern: ^os\.(Getenv|LookupEnv)$
           msg: Read settings once at start-up and pass them in.
+    sloglint:
+      context: scope
+      static-msg: true
+      no-mixed-args: false
+      # An error can quote what people wrote. logging.Cause leaves that out.
+      forbidden-keys: [err, error]
     funlen:
       lines: 90
       statements: -1

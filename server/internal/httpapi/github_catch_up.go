@@ -9,6 +9,7 @@ import (
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
 	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/logging"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -34,7 +35,7 @@ func (g *GitHub) KeepUp(ctx context.Context) {
 	defer ticker.Stop()
 	for {
 		if err := g.CatchUp(ctx); err != nil && ctx.Err() == nil {
-			g.logger.Warn("github catch-up failed", "error", err)
+			g.logger.WarnContext(ctx, "github catch-up failed", logging.Cause(err))
 		}
 		select {
 		case <-ctx.Done():
@@ -53,11 +54,11 @@ func (g *GitHub) CatchUp(ctx context.Context) error {
 			return nil
 		}
 		if err != nil {
-			return errors.New("could not list repositories")
+			return logging.While("find a repository to check", err)
 		}
 		asked, err := g.catchUp(ctx, r)
 		if err != nil && ctx.Err() == nil {
-			g.logger.Warn("github repository check failed", "repository", r.RepositoryID, "error", err)
+			g.logger.WarnContext(ctx, "github repository check failed", "repository", r.RepositoryID, logging.Cause(err))
 		}
 		reviews += asked
 	}
@@ -117,7 +118,7 @@ func (g *GitHub) importPullRequests(ctx context.Context, installation, id int64,
 		if err := pgx.BeginFunc(ctx, g.pool, func(tx pgx.Tx) error {
 			return savePullRequest(ctx, db.New(tx), id, pr.Base.Repo.Name, pr, decisions)
 		}); err != nil {
-			return asked, errors.New("could not save a pull request")
+			return asked, logging.While("save a pull request", err)
 		}
 	}
 	return asked, err

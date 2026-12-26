@@ -859,6 +859,10 @@ components:
                 items: {$ref: '#/components/schemas/Organization'}
     Error:
       description: Invalid fields or invite (400), missing, expired or refused credential (401), denied operation (403), missing member (404), conflict (409), service error (500) or sign-in that cannot be checked right now (503).
+      headers:
+        X-Request-Id:
+          description: Finds this request in the server's log. Every response has it.
+          schema: {type: string}
       content:
         application/json:
           schema:
