@@ -17,6 +17,10 @@ struct TasksView: View {
     @State private var moveError: String?
     @State private var sort: TaskSort = .manual
     private var access = StatusEditingAccess()
+    #if FOGLIO_DEV
+    @Environment(WorkspaceSession.self) private var workspaces: WorkspaceSession?
+    @State private var editedProject: TeamProject?
+    #endif
     private var projects: [String] { Array(Set(store.tasks.compactMap(\.project).filter { !$0.isEmpty })).sorted() }
     private var theme: Theme { state.theme }
     private var selectedList: Lane? {
@@ -68,6 +72,9 @@ struct TasksView: View {
         }
         .sheet(isPresented: $managingStatuses) { TaskStatusManager(store: store, theme: theme, editing: access.editing(store)) }
         .sheet(item: $renamingStatus) { TaskStatusManager(store: store, theme: theme, editing: access.editing(store), renaming: $0) }
+        #if FOGLIO_DEV
+        .sheet(item: $editedProject) { project in if let workspaces { TeamProjectForm(session: workspaces, theme: theme, project: project) } }
+        #endif
         .sheet(item: $deletingStatus) { TaskStatusDeletion(status: $0, store: store, theme: theme, editing: access.editing(store)) }
         .alert("The move was not saved", isPresented: Binding(get: { moveError != nil }, set: { if !$0 { moveError = nil } })) {
             Button("OK") { moveError = nil }
@@ -98,14 +105,26 @@ struct TasksView: View {
         state.createTask(in: store, status: status, lane: selectedList, priority: filter.priorities.single, type: filter.kinds.single?.type)
     }
 
+    private var projectSummary: String {
+        #if FOGLIO_DEV
+        if let project = state.taskProject.flatMap(store.plan.project(named:)) { return " · " + project.summary(people: store.people) }
+        #endif
+        return ""
+    }
+
     private var header: some View {
         let done = scopedTasks.filter(\.done).count
         return VStack(spacing: 0) {
-            PageHeader(title: state.taskProject ?? "All tasks", subtitle: "\(scopedTasks.count - done) open · \(done) completed") {
+            PageHeader(title: state.taskProject ?? "All tasks", subtitle: "\(scopedTasks.count - done) open · \(done) completed" + projectSummary) {
                 if let project = state.taskProject {
-                    Menu { ProjectLogoActions(name: project, store: store) } label: { ProjectMark(name: project, store: store, size: 36) }
+                    Menu {
+                        #if FOGLIO_DEV
+                        if let known = store.plan.project(named: project) { Button("Edit Project…") { editedProject = known } }
+                        #endif
+                        ProjectLogoActions(name: project, store: store)
+                    } label: { ProjectMark(name: project, store: store, size: 36) }
                         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                        .help("Project logo").accessibilityLabel("Logo for \(project)")
+                        .help(store.isTeam ? "Project details and logo" : "Project logo").accessibilityLabel(store.isTeam ? "Details and logo of \(project)" : "Logo for \(project)")
                 }
             } actions: {
                 Button { createTask() } label: {
