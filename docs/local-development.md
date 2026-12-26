@@ -72,6 +72,9 @@ Foglio sends your changes about a second after you make them and checks for team
 - **Offline:** keep working. Changes are saved on this Mac and sent later. A new task shows `PLAT-?` until the server numbers it.
 - **Two people edit one task:** changes to different fields are both kept. For the same field, the last one to reach the server wins.
 - **Two people edit one description:** the task keeps the first one saved. The other person’s text goes into a note, with a link in the sidebar.
+- **Labels:** the team shares one list with a color for each label. Open **Settings › Tasks › Manage labels…** to add, rename, color or delete one, or type a new name on a task. Changing the list needs a connection. A new name or a deleted label changes every task that uses it.
+- **Projects:** press **+** beside **Projects** in the sidebar to add one with a description, status, lead and dates. Right-click a project to edit it. A name typed on a task also makes a project. Owners and admins can share a project with their other teams, or delete it, which leaves its tasks without a project. Logos stay on each Mac.
+- **Two people change the labels or links of one task:** what both added is kept, and what either removed goes away.
 - **Links:** sub-items, blockers, related tasks and duplicates are shared. Two tasks have one link at most, so a newer one replaces the older one.
 - **Refused edits:** a link, parent, type or assignee can stop being possible because of something a teammate did a moment earlier. Foglio undoes that part, sends the rest of your edit, and says so once at the bottom of the team menu.
 - **An open task** does not change while you are editing it, except for its pull requests. Syncing continues when you close it.
