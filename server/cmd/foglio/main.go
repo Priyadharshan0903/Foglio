@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/comments"
+	"github.com/Priyadharshan0903/Foglio/server/internal/modules/cycles"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/github"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/notes"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/orgs"
@@ -132,12 +133,14 @@ func addTeamRoutes(mux *http.ServeMux, pool *pgxpool.Pool, signIn httpapi.SignIn
 	github.Register(router, githubService)
 	notes.Register(router, notes.NewService(pool))
 	comments.Register(router, comments.NewService(pool))
+	cycles.Register(router, cycles.NewService(pool))
 	projects.Register(router, projects.NewService(pool))
 	changefeed.Register(router, pool, map[string]changefeed.Loader{
 		tasks.Kind:       changefeed.Items(taskService.Load),
 		tasks.StatusKind: changefeed.Items(tasks.LoadStatuses),
 		tasks.LabelKind:  changefeed.Items(tasks.LoadLabels),
 		comments.Kind:    changefeed.Items(comments.Load),
+		cycles.Kind:      changefeed.Items(cycles.Load),
 		projects.Kind:    changefeed.Items(projects.Load),
 		notes.Kind:       changefeed.Items(notes.Load),
 	})
