@@ -7,6 +7,7 @@
   tester/tester up [--filled] [--plant random]       start a world to try things in
   tester/tester as maya POST /v1/orgs '{"organizationName": "Studio", "teamName": "Platform"}'
   tester/tester show ben                             what Ben's Mac shows, as text
+  tester/tester pictures [ben] [--task PLAT-1]       the real Mac app with that team
   tester/tester log | reveal | down                  server log, planted bug, stop
 
 --from takes a branch, a commit or a folder. It is origin/main when left out.
@@ -27,6 +28,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 
 import example
+import pictures
 import planted
 import report
 import scenarios
@@ -145,7 +147,7 @@ def up(args):
     except BaseException:
         database.stop()
         raise
-    state = {"version": version, "port": server.port, "pid": server.pid, "binary": server.binary, "log": str(server.log),
+    state = {"version": version, "port": server.port, "pid": server.pid, "binary": server.binary, "log": str(server.log), "source": args.source,
              "container": database.name, "keys": {}, "names": {}}
     (folder / "planted.txt").write_text(bug or "nothing")
     stage = Stage(server.port)
@@ -215,6 +217,27 @@ def show(args):
     print(mac.board(statuses, key))
 
 
+def show_pictures(args):
+    pictures.need_mac()
+    state = load()
+    if "team" not in state["names"]:
+        raise Problem("There is no team yet. Start with: tester/tester up --filled")
+    team = state["names"]["team"]
+    print("Building the app. The first time takes a few minutes.", flush=True)
+    pictures.copy_app(args.source or state["source"])
+    program, wrong = pictures.build(), 0
+    for name in [args.person] if args.person else ["maya", "ben"]:
+        someone, folder = person(state, name), WORK / "pictures" / name
+        before = pictures.tasks_on_server(someone, team)
+        for path in pictures.take(someone, team, program, folder, args.task):
+            print(path)
+        key = next(t["ticketKey"] for o in someone.send("GET", "/v1/orgs")["organizations"] for t in o["teams"] if t["id"] == team)
+        found = pictures.differences(before, pictures.tasks_on_server(someone, team), key, folder)
+        wrong += len(found)
+        print(f"{someone.name}'s app has the same tasks as the server." if not found else "\n".join(f"DIFFERENT  {f}" for f in found))
+    return 1 if wrong else 0
+
+
 def down(args):
     state = load()
     stop_saved(state)
@@ -250,6 +273,10 @@ def main():
     acting.add_argument("--op", help="repeat an operation ID")
     acting.add_argument("--save", help="keep the ID in the reply, to use as {name} later")
     command("show", show).add_argument("person", choices=PEOPLE)
+    drawing = command("pictures", show_pictures)
+    drawing.add_argument("person", choices=PEOPLE, nargs="?")
+    drawing.add_argument("--task", help="tickets to open, such as PLAT-1,PLAT-4")
+    drawing.add_argument("--from", dest="source", help="a different version of the app than of the server")
     command("log", lambda _: print(pathlib.Path(load()["log"]).read_text()[-6000:]))
     command("reveal", lambda _: print((pathlib.Path(load()["log"]).parent / "planted.txt").read_text()))
     command("down", down)
