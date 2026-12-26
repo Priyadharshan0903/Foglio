@@ -287,6 +287,16 @@ final class WorkspaceSession {
         }
     }
 
+    /// For what only works online. Returns what went wrong, and reads the current state
+    /// either way, because someone else may have made the change first.
+    func changeTeam(_ change: (WorkspaceAPI, TeamTaskSync, UUID) async throws -> Void) async -> String? {
+        guard let team = activeTeam?.id, let sync else { return nil }
+        var problem: String?
+        do { try await change(api, sync, team) } catch { problem = await explainAccess(error) }
+        await syncTasks()
+        return problem
+    }
+
     func loadPeople() async { await sync?.loadPeople() }
 
     func loadRepositories() async {

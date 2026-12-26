@@ -40,7 +40,7 @@ enum TaskWorkspaceError: LocalizedError {
         case .invalidPosition: "Choose a position within the status list."
         case .builtInStatus: "Built-in statuses can be renamed, but not deleted."
         case .unknownCategory: "Choose Backlog, To do, In progress or Done."
-        case .teamStatuses: "This team’s statuses can’t be changed from the app yet."
+        case .teamStatuses: "Only owners and admins can change this team’s statuses."
         }
     }
 }
