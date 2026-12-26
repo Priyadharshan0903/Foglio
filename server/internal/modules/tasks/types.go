@@ -36,7 +36,7 @@ func (f *Fields) valid() bool {
 	if !database.ValidText(f.Title, 500) || strings.TrimSpace(*f.Title) == "" || !database.ValidText(f.Description, maxDescription) ||
 		!database.ValidText(f.StatusID, 80) || f.Rank == nil || !rank.MatchString(*f.Rank) || !database.ValidOptionalText(f.Project, 120) ||
 		f.Type == nil || (*f.Type != "story" && *f.Type != "task" && *f.Type != "bug") ||
-		f.Priority == nil || *f.Priority < 0 || *f.Priority > 4 || (f.Estimate != nil && *f.Estimate < 0) ||
+		f.Priority == nil || *f.Priority < 0 || *f.Priority > 4 || (f.Estimate != nil && *f.Estimate < 0) || !database.ValidOptionalTime(f.DueAt) ||
 		f.Labels == nil || len(f.Labels) > 20 || f.BlockedBy == nil || len(f.BlockedBy) > 20 {
 		return false
 	}

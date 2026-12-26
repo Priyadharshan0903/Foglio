@@ -94,3 +94,27 @@ func TestTasks(t *testing.T) {
 	testkit.Expect(t, s.Send(t, "a", "PATCH", two, `{"rank":"r"}`, 200), testkit.Object{"parentId": nil, "blockedBy": []any{}})
 	testkit.Expect(t, s.Send(t, "a", "POST", tasks, testkit.NewTask(4, ""), 200), testkit.Object{"ticketNumber": 4.0})
 }
+
+// The time zone can move a date out of the years that JSON can hold. Such a task used to
+// stop the whole team's sync.
+func TestDueDateRange(t *testing.T) {
+	s := testkit.NewTeam(t)
+	tasks := s.Path + "/tasks"
+	s.Send(t, "a", "POST", tasks, testkit.NewTask(1, ""), 200)
+	for _, date := range []string{"9999-12-31T23:59:59-10:00", "0000-01-01T00:00:00+10:00"} {
+		s.Send(t, "b", "POST", tasks, testkit.NewTask(9, `,"dueAt":"`+date+`"`), 400)
+		s.Send(t, "b", "PATCH", tasks+"/"+testkit.ID(1), `{"dueAt":"`+date+`"}`, 400)
+	}
+	for sent, saved := range map[string]string{
+		"9999-12-31T23:59:59.9999999Z": "9999-12-31T23:59:59.999999Z",
+		"9999-12-31T23:59:59+10:00":    "9999-12-31T13:59:59Z",
+		"0000-01-01T00:00:00Z":         "0000-01-01T00:00:00Z",
+	} {
+		testkit.Expect(t, s.Send(t, "b", "PATCH", tasks+"/"+testkit.ID(1), `{"dueAt":"`+sent+`"}`, 200), testkit.Object{"dueAt": saved})
+		for _, device := range []string{"a", "b"} {
+			if changes := s.Send(t, device, "GET", s.Path+"/changes", "", 200)["changes"].([]any); len(changes) != 1 {
+				t.Errorf("%s got %d changes, want 1", device, len(changes))
+			}
+		}
+	}
+}

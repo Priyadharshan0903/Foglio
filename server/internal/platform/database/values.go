@@ -17,6 +17,12 @@ func ValidText(s *string, limit int) bool {
 
 func ValidOptionalText(s *string, limit int) bool { return s == nil || ValidText(s, limit) }
 
+// ValidOptionalTime rejects years that PostgreSQL can hold and JSON cannot. Saved times are
+// sent in UTC, so that is the year that counts.
+func ValidOptionalTime(t *time.Time) bool {
+	return t == nil || (t.UTC().Year() >= 0 && t.UTC().Year() <= 9999)
+}
+
 func Text(s *string) pgtype.Text {
 	if s == nil {
 		return pgtype.Text{}
