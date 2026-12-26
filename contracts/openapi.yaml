@@ -434,6 +434,134 @@ paths:
         '404': {$ref: '#/components/responses/Gone'}
         '409': {$ref: '#/components/responses/OperationInUse'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/projects:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+    get:
+      operationId: listProjects
+      summary: List the projects this team is part of, by name
+      security: [{signIn: []}, {localDevice: []}]
+      responses:
+        '200':
+          description: Every project of the team.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [projects]
+                properties:
+                  projects:
+                    type: array
+                    items: {$ref: '#/components/schemas/Project'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: addProject
+      summary: Add a project, with this team on it
+      description: The client chooses the ID. A task that uses a new project name also creates a project.
+      security: [{signIn: []}, {localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              unevaluatedProperties: false
+              required: [id, name]
+              allOf: [{$ref: '#/components/schemas/ProjectFields'}]
+              properties:
+                id: {type: string, format: uuid}
+      responses:
+        '200': {$ref: '#/components/responses/Project'}
+        '409':
+          description: The team has a project with this name, ignoring case, or the ID was already used.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/projects/{project}:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+      - name: project
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    patch:
+      operationId: editProject
+      summary: Edit a project, as anyone on one of its teams
+      description: >-
+        Only the fields that are sent change. Every team of the project gets the edit in its change feed, and a new name also
+        sends the tasks that use it.
+      security: [{signIn: []}, {localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              unevaluatedProperties: false
+              allOf: [{$ref: '#/components/schemas/ProjectFields'}]
+      responses:
+        '200': {$ref: '#/components/responses/Project'}
+        '404': {$ref: '#/components/responses/Gone'}
+        '409':
+          description: One of its teams has another project with this name, or the operation ID was used for a different item.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deleteProject
+      summary: Delete a project in all of its teams, as an owner or admin on this team
+      description: Its tasks stay, without a project.
+      security: [{signIn: []}, {localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+      responses:
+        '204':
+          description: Deleted.
+        '404': {$ref: '#/components/responses/Gone'}
+        '409': {$ref: '#/components/responses/OperationInUse'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/projects/{project}/teams/{other}:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+      - name: project
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: other
+        in: path
+        required: true
+        description: The team to add or remove, in the same organization.
+        schema: {type: string, format: uuid}
+    put:
+      operationId: addProjectTeam
+      summary: Share a project with another team, as an owner or admin who is on both
+      security: [{signIn: []}, {localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+      responses:
+        '200': {$ref: '#/components/responses/Project'}
+        '404': {$ref: '#/components/responses/Gone'}
+        '409':
+          description: That team has another project with this name, or the operation ID was used for a different item.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: removeProjectTeam
+      summary: Take a project away from a team, as an owner or admin who is on both
+      description: That team's tasks stay, without a project.
+      security: [{signIn: []}, {localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+      responses:
+        '204':
+          description: Removed, or the team was not on the project.
+        '404': {$ref: '#/components/responses/Gone'}
+        '409':
+          description: It is the project’s only team, or the operation ID was used for a different item.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        default: {$ref: '#/components/responses/Error'}
   /v1/teams/{team}/changes:
     parameters:
       - $ref: '#/components/parameters/Team'
@@ -456,7 +584,7 @@ paths:
           description: >-
             Only changes of these kinds. Repeat it for more than one. Leave it out for all of them. A cursor counts every
             kind, so keep a separate one for each combination.
-          schema: {type: array, items: {type: string, enum: [task, note, status, label]}}
+          schema: {type: array, items: {type: string, enum: [task, note, status, label, project]}}
           explode: true
       responses:
         '200':
@@ -912,6 +1040,27 @@ components:
       required: [id, name, color]
       properties:
         id: {type: string, format: uuid}
+    ProjectFields:
+      type: object
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120, description: 'One line, and unique in each of its teams, ignoring case.'}
+        description: {type: string, maxLength: 262144, default: '', description: Markdown.}
+        status: {type: string, enum: [backlog, planned, started, paused, completed, canceled], default: backlog}
+        leadId:
+          type: [string, 'null']
+          format: uuid
+          description: Someone in the organization. A lead who leaves it stays until the project gets another one.
+        startOn: {type: [string, 'null'], format: date}
+        targetOn: {type: [string, 'null'], format: date, description: Not before startOn.}
+    Project:
+      type: object
+      allOf: [{$ref: '#/components/schemas/ProjectFields'}]
+      required: [id, name, description, status, leadId, startOn, targetOn, teamIds, createdAt, updatedAt]
+      properties:
+        id: {type: string, format: uuid}
+        teamIds: {type: array, items: {type: string, format: uuid}}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
     StatusList:
       type: object
       required: [statuses]
@@ -936,7 +1085,12 @@ components:
           description: Position within a column. Compare as ASCII bytes, then by task ID. Moving a card changes only its own rank, unless no rank fits between its new neighbors and the client assigns new ones.
         type: {type: string, enum: [story, task, bug], default: task}
         priority: {type: integer, minimum: 0, maximum: 4, default: 0, description: '0 none, 1 urgent, 2 high, 3 normal, 4 low.'}
-        project: {type: [string, 'null'], maxLength: 120}
+        project:
+          type: [string, 'null']
+          maxLength: 120
+          description: >-
+            Name of one of the team's projects, compared without case. A name the team does not have yet creates a project.
+            Spaces around it are removed, and an empty name means no project.
         assigneeId:
           type: [string, 'null']
           format: uuid
@@ -1016,11 +1170,12 @@ components:
     Task:
       type: object
       allOf: [{$ref: '#/components/schemas/TaskFields'}]
-      required: [id, ticketNumber, version, title, description, statusId, rank, type, priority, project, assigneeId, labels, dueAt, dueOn, estimate, parentId, blockedBy, relatesTo, duplicates, createdBy, createdAt, updatedAt, startedAt, completedAt, canceledAt, trashedAt, pullRequests]
+      required: [id, ticketNumber, version, title, description, statusId, rank, type, priority, project, projectId, assigneeId, labels, dueAt, dueOn, estimate, parentId, blockedBy, relatesTo, duplicates, createdBy, createdAt, updatedAt, startedAt, completedAt, canceledAt, trashedAt, pullRequests]
       properties:
         id: {type: string, format: uuid}
         ticketNumber: {type: integer, format: int64, minimum: 1, description: Show it after the team's ticketKey, as in PLAT-42.}
         version: {type: integer, format: int64, minimum: 1}
+        projectId: {type: [string, 'null'], format: uuid, description: 'The project that has this name. To change it, send project.'}
         createdBy: {type: [string, 'null'], format: uuid, description: Null when it is not known or that account was deleted.}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
@@ -1091,12 +1246,13 @@ components:
       description: An item without its content was deleted.
       properties:
         seq: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, description: 'task, note, status or label. More can be added, so ignore one you do not know.'}
+        kind: {type: string, description: 'task, note, status, label or project. More can be added, so ignore one you do not know.'}
         id: {type: string, format: uuid, description: For a status, the ID of the team.}
         task: {$ref: '#/components/schemas/Task'}
         note: {$ref: '#/components/schemas/Note'}
         status: {$ref: '#/components/schemas/StatusList'}
         label: {$ref: '#/components/schemas/Label'}
+        project: {$ref: '#/components/schemas/Project'}
     Member:
       type: object
       additionalProperties: false
@@ -1164,6 +1320,9 @@ components:
     Label:
       description: The label as it is now.
       content: {application/json: {schema: {$ref: '#/components/schemas/Label'}}}
+    Project:
+      description: The project as it is now.
+      content: {application/json: {schema: {$ref: '#/components/schemas/Project'}}}
     Statuses:
       description: Board columns in order.
       content: {application/json: {schema: {$ref: '#/components/schemas/StatusList'}}}

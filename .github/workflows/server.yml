@@ -47,7 +47,8 @@ jobs:
         run: |
           sqlc vet
           sqlc generate
-          test -z "$(git status --porcelain -- internal/platform/database/db)"
+          git add --intent-to-add internal/platform/database/db
+          git diff --exit-code -- internal/platform/database/db
       - name: Lint
         run: ../scripts/backend.sh lint
       - name: Test

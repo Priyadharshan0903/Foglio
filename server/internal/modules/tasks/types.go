@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/changefeed"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database/db"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -102,6 +103,7 @@ type Task struct {
 	TicketNumber int64       `json:"ticketNumber"`
 	Version      int64       `json:"version"`
 	Fields
+	ProjectID    *pgtype.UUID  `json:"projectId"`
 	CreatedBy    *pgtype.UUID  `json:"createdBy"`
 	CreatedAt    time.Time     `json:"createdAt"`
 	UpdatedAt    time.Time     `json:"updatedAt"`
@@ -132,6 +134,13 @@ type PullRequests interface {
 	// LinkNewTask finds pull requests that named the ticket before the task existed.
 	LinkNewTask(ctx context.Context, q *db.Queries, team, task pgtype.UUID) error
 	ForTasks(ctx context.Context, q *db.Queries, team pgtype.UUID, tasks []pgtype.UUID) (map[pgtype.UUID][]PullRequest, error)
+}
+
+// Projects is what tasks need from projects. It is passed in, because the projects code also
+// uses this package.
+type Projects interface {
+	// Named finds the team's project by name, and creates it when there is none.
+	Named(ctx context.Context, w changefeed.Write, name string) (pgtype.UUID, error)
 }
 
 // Edit changes the fields it wants to and leaves the rest. It returns the version the

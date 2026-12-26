@@ -2,7 +2,7 @@
 
 PostgreSQL 17 stores **who can access each team**, team tasks and notes, and the pull request changes GitHub reports. Foglio Dev syncs team tasks through the [sync API](../server/README.md#team-tasks-and-changes) and keeps a copy in a separate library on each Mac. The personal library never leaves the Mac.
 
-Run `make dev-db` from the repository root, then [open the live schema in Adminer](http://127.0.0.1:8790/?pgsql=postgres&username=foglio&db=foglio&ns=public&schema=). See [local login and example queries](local-development.md#browse-postgresql). The diagram below follows the [Goose migrations](../server/internal/platform/database/migrations) through `00016`. `task_blocks` and `tasks.labels` are still in the database but no longer used, and a later migration removes them. It leaves out the GitHub connection tables from `00008` and `00009`. The extra `goose_db_version` table in Adminer tracks migrations.
+Run `make dev-db` from the repository root, then [open the live schema in Adminer](http://127.0.0.1:8790/?pgsql=postgres&username=foglio&db=foglio&ns=public&schema=). See [local login and example queries](local-development.md#browse-postgresql). The diagram below follows the [Goose migrations](../server/internal/platform/database/migrations) through `00017`. `task_blocks`, `tasks.labels` and `tasks.project` are still in the database but no longer used, and a later migration removes them. It leaves out the GitHub connection tables from `00008` and `00009`. The extra `goose_db_version` table in Adminer tracks migrations.
 
 ## Tables and relationships
 
@@ -30,6 +30,10 @@ erDiagram
     users |o--o{ tasks : assigned
     users |o--o{ tasks : created
     teams ||--o{ labels : names
+    organizations ||--o{ projects : plans
+    projects ||--|{ project_teams : "shared with"
+    teams ||--o{ project_teams : "works on"
+    project_teams |o--o{ tasks : groups
     tasks ||--o{ task_labels : has
     labels ||--o{ task_labels : marks
     tasks ||--o{ task_relations : has
@@ -140,7 +144,7 @@ erDiagram
         text rank
         text type "story, task, bug"
         integer priority
-        text project "nullable"
+        uuid project_id FK "nullable"
         uuid assignee_id FK "nullable"
         timestamptz due_at "nullable"
         integer estimate "nullable"
@@ -154,6 +158,23 @@ erDiagram
         timestamptz canceled_at "nullable"
         date due_on "nullable"
         timestamptz trashed_at "nullable"
+    }
+    projects {
+        uuid id PK
+        uuid org_id FK
+        text name
+        text description
+        text status "backlog, planned, started, paused, completed, canceled"
+        uuid lead_id FK "nullable"
+        date start_on "nullable"
+        date target_on "nullable"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    project_teams {
+        uuid org_id FK
+        uuid project_id PK, FK
+        uuid team_id PK, FK
     }
     labels {
         uuid team_id PK, FK
@@ -271,6 +292,7 @@ The webhook saves the delivery ID and the change it caused in one transaction. A
 - `due_on` is the day a task is due. `due_at` is for older apps, and a trigger keeps the day right when the previous server version writes only `due_at`. Both go away in a later release.
 - `started_at` is the first time a task was in an "in progress" column. `completed_at` and `canceled_at` are set only while the task is in a column of that kind.
 - `labels` belong to one team, and a name is unique in it, ignoring case. `task_labels` keeps the order in which a task shows them.
+- `projects` belong to an organization. Both foreign keys of `project_teams` share `org_id`, so a team cannot join another organization's project. A task points at `project_teams`, so it can use only a project of its own team, and loses it when the team leaves the project.
 - `trashed_at` marks a task in the trash. Its links to other tasks are kept but not shown.
 - `changes` has one row for each write and no copy of the content. Readers join it to the current item. A deleted task or note leaves only its `changes` rows, which is how other Macs learn it is gone.
 - `task_events` has one row for each field that an edit changed, with the value before and after. The person, the time and the task are in its `changes` row. Deleting the task for good deletes these rows, because they hold what it used to say.
