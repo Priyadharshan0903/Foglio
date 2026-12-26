@@ -37,8 +37,7 @@ type Fields struct {
 	Duplicates  []pgtype.UUID `json:"duplicates"`
 }
 
-// Labels checks each name while it is decoded, so only labels that are being sent can be
-// refused. A task that already has an empty one stays editable.
+// Labels refuses a null, which Go would decode as an empty name.
 type Labels []string
 
 func (l *Labels) UnmarshalJSON(data []byte) error {
@@ -52,7 +51,7 @@ func (l *Labels) UnmarshalJSON(data []byte) error {
 		if name == nil || strings.TrimSpace(*name) == "" {
 			return errors.New("a label needs a name")
 		}
-		*l = append(*l, *name)
+		*l = append(*l, strings.TrimSpace(*name))
 	}
 	return nil
 }

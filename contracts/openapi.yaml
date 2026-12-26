@@ -349,6 +349,91 @@ paths:
           description: It has tasks and moveTo is missing, or the operation ID was used for a different item.
           content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
         default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/labels:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+    get:
+      operationId: listLabels
+      summary: List the team's labels by name
+      security: [{signIn: []}, {localDevice: []}]
+      responses:
+        '200':
+          description: Every label, including those that no task has.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [labels]
+                properties:
+                  labels:
+                    type: array
+                    items: {$ref: '#/components/schemas/Label'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: addLabel
+      summary: Add a label
+      description: The client chooses the ID. A task that uses a new name also creates a label, without a color.
+      security: [{signIn: []}, {localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              unevaluatedProperties: false
+              required: [id, name]
+              allOf: [{$ref: '#/components/schemas/LabelFields'}]
+              properties:
+                id: {type: string, format: uuid}
+      responses:
+        '200': {$ref: '#/components/responses/Label'}
+        '409':
+          description: The team has a label with this name, ignoring case, or the ID was already used.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/labels/{label}:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+      - name: label
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    patch:
+      operationId: editLabel
+      summary: Rename or color a label
+      description: Only the fields that are sent change. A new name is sent in the change feed with every task that has the label.
+      security: [{signIn: []}, {localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              unevaluatedProperties: false
+              allOf: [{$ref: '#/components/schemas/LabelFields'}]
+      responses:
+        '200': {$ref: '#/components/responses/Label'}
+        '404': {$ref: '#/components/responses/Gone'}
+        '409':
+          description: Another label has this name, or the operation ID was used for a different item.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deleteLabel
+      summary: Delete a label and take it off every task
+      security: [{signIn: []}, {localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+      responses:
+        '204':
+          description: Deleted.
+        '404': {$ref: '#/components/responses/Gone'}
+        '409': {$ref: '#/components/responses/OperationInUse'}
+        default: {$ref: '#/components/responses/Error'}
   /v1/teams/{team}/changes:
     parameters:
       - $ref: '#/components/parameters/Team'
@@ -371,7 +456,7 @@ paths:
           description: >-
             Only changes of these kinds. Repeat it for more than one. Leave it out for all of them. A cursor counts every
             kind, so keep a separate one for each combination.
-          schema: {type: array, items: {type: string, enum: [task, note, status]}}
+          schema: {type: array, items: {type: string, enum: [task, note, status, label]}}
           explode: true
       responses:
         '200':
@@ -816,6 +901,17 @@ components:
           type: string
           description: backlog, todo, inProgress, done or canceled. More can be added, so accept one you do not know.
         color: {$ref: '#/components/schemas/Color'}
+    LabelFields:
+      type: object
+      properties:
+        name: {type: string, minLength: 1, maxLength: 80, description: 'One line, and unique in the team, ignoring case.'}
+        color: {$ref: '#/components/schemas/Color'}
+    Label:
+      type: object
+      allOf: [{$ref: '#/components/schemas/LabelFields'}]
+      required: [id, name, color]
+      properties:
+        id: {type: string, format: uuid}
     StatusList:
       type: object
       required: [statuses]
@@ -849,6 +945,9 @@ components:
           type: array
           maxItems: 20
           default: []
+          description: >-
+            Names of the team's labels. The server compares them without case and returns the label's own spelling. A name
+            the team does not have yet creates a label. Spaces around a name are removed.
           items: {type: string, minLength: 1, maxLength: 80, description: Must contain more than spaces.}
         dueOn:
           type: [string, 'null']
@@ -992,11 +1091,12 @@ components:
       description: An item without its content was deleted.
       properties:
         seq: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, description: 'task, note or status. More can be added, so ignore one you do not know.'}
+        kind: {type: string, description: 'task, note, status or label. More can be added, so ignore one you do not know.'}
         id: {type: string, format: uuid, description: For a status, the ID of the team.}
         task: {$ref: '#/components/schemas/Task'}
         note: {$ref: '#/components/schemas/Note'}
         status: {$ref: '#/components/schemas/StatusList'}
+        label: {$ref: '#/components/schemas/Label'}
     Member:
       type: object
       additionalProperties: false
@@ -1061,6 +1161,9 @@ components:
           type: array
           items: {$ref: '#/components/schemas/Team'}
   responses:
+    Label:
+      description: The label as it is now.
+      content: {application/json: {schema: {$ref: '#/components/schemas/Label'}}}
     Statuses:
       description: Board columns in order.
       content: {application/json: {schema: {$ref: '#/components/schemas/StatusList'}}}

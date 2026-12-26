@@ -18,10 +18,10 @@ WITH ticket AS (
     SELECT s.category FROM statuses s WHERE s.team_id = $1 AND s.id = $2::text
 )
 INSERT INTO tasks (team_id, id, ticket_number, title, description, status_id, rank, type, priority,
-    project, assignee_id, labels, due_at, due_on, estimate, parent_id, created_by, started_at, completed_at, canceled_at)
+    project, assignee_id, due_at, due_on, estimate, parent_id, created_by, started_at, completed_at, canceled_at)
 SELECT $1, $3, last_number, $4, $5, $2::text,
     $6, $7, $8, $9, $10,
-    $11::text[], $12, $13, $14, $15, $16,
+    $11, $12, $13, $14, $15,
     CASE WHEN (SELECT category FROM picked) = 'inProgress' THEN now() END,
     CASE WHEN (SELECT category FROM picked) = 'done' THEN now() END,
     CASE WHEN (SELECT category FROM picked) = 'canceled' THEN now() END
@@ -39,7 +39,6 @@ type CreateTaskParams struct {
 	Priority    int32
 	Project     pgtype.Text
 	AssigneeID  pgtype.UUID
-	Labels      []string
 	DueAt       pgtype.Timestamptz
 	DueOn       pgtype.Date
 	Estimate    pgtype.Int4
@@ -59,7 +58,6 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) error {
 		arg.Priority,
 		arg.Project,
 		arg.AssigneeID,
-		arg.Labels,
 		arg.DueAt,
 		arg.DueOn,
 		arg.Estimate,
@@ -88,7 +86,10 @@ func (q *Queries) DeleteTask(ctx context.Context, arg DeleteTaskParams) (int64, 
 
 const listTasks = `-- name: ListTasks :many
 SELECT t.id, t.ticket_number, t.title, t.description, t.description_version, t.status_id, t.rank, t.type,
-    t.priority, t.project, t.assignee_id, t.labels, t.due_at, t.due_on, t.estimate,
+    t.priority, t.project, t.assignee_id,
+    ARRAY(SELECT l.name FROM task_labels tl JOIN labels l ON l.team_id = tl.team_id AND l.id = tl.label_id
+          WHERE tl.team_id = t.team_id AND tl.task_id = t.id ORDER BY tl.position, l.id)::text[] AS labels,
+    t.due_at, t.due_on, t.estimate,
     (SELECT p.id FROM tasks p WHERE p.team_id = t.team_id AND p.id = t.parent_id AND p.trashed_at IS NULL) AS parent_id,
     t.version, t.created_by, t.created_at, t.updated_at, t.started_at, t.completed_at, t.canceled_at, t.trashed_at,
     ARRAY(SELECT r.related_id FROM task_relations r JOIN tasks o ON o.team_id = r.team_id AND o.id = r.related_id
@@ -292,14 +293,14 @@ WITH picked AS (
 UPDATE tasks t SET
     title = $3, description = $4, status_id = $2::text, rank = $5,
     type = $6, priority = $7, project = $8, assignee_id = $9,
-    labels = $10::text[], due_at = $11, due_on = $12, estimate = $13,
-    parent_id = CASE WHEN $14::boolean THEN t.parent_id ELSE $15 END,
+    due_at = $10, due_on = $11, estimate = $12,
+    parent_id = CASE WHEN $13::boolean THEN t.parent_id ELSE $14 END,
     started_at = coalesce(t.started_at, CASE WHEN (SELECT category FROM picked) = 'inProgress' THEN now() END),
     completed_at = CASE WHEN (SELECT category FROM picked) = 'done' THEN coalesce(t.completed_at, now()) END,
     canceled_at = CASE WHEN (SELECT category FROM picked) = 'canceled' THEN coalesce(t.canceled_at, now()) END,
     description_version = CASE WHEN t.description = $4 THEN t.description_version ELSE t.version + 1 END,
     version = t.version + 1, updated_at = now()
-WHERE t.team_id = $1 AND t.id = $16
+WHERE t.team_id = $1 AND t.id = $15
 `
 
 type UpdateTaskParams struct {
@@ -312,7 +313,6 @@ type UpdateTaskParams struct {
 	Priority    int32
 	Project     pgtype.Text
 	AssigneeID  pgtype.UUID
-	Labels      []string
 	DueAt       pgtype.Timestamptz
 	DueOn       pgtype.Date
 	Estimate    pgtype.Int4
@@ -333,7 +333,6 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) error {
 		arg.Priority,
 		arg.Project,
 		arg.AssigneeID,
-		arg.Labels,
 		arg.DueAt,
 		arg.DueOn,
 		arg.Estimate,

@@ -66,9 +66,12 @@ func (s *Service) insert(ctx context.Context, w changefeed.Write, f Fields) erro
 	}
 	if err := w.Queries.CreateTask(ctx, db.CreateTaskParams{TeamID: w.Team, ID: w.Item, Title: *f.Title, Description: *f.Description,
 		StatusID: *f.StatusID, Rank: *f.Rank, Type: *f.Type, Priority: *f.Priority, Project: database.Text(f.Project),
-		AssigneeID: database.UUID(f.AssigneeID), Labels: f.Labels, DueAt: database.Time(f.DueAt), DueOn: database.Date(f.DueOn), Estimate: database.Int(f.Estimate),
+		AssigneeID: database.UUID(f.AssigneeID), DueAt: database.Time(f.DueAt), DueOn: database.Date(f.DueOn), Estimate: database.Int(f.Estimate),
 		ParentID: database.UUID(f.ParentID), CreatedBy: w.Actor}); err != nil {
 		return invalidReference(err)
+	}
+	if err := saveLabels(ctx, w, nil, f.Labels); err != nil {
+		return err
 	}
 	if err := s.pullRequests.LinkNewTask(ctx, w.Queries, w.Team, w.Item); err != nil {
 		return err
@@ -142,9 +145,12 @@ func update(ctx context.Context, w changefeed.Write, current *Task, before snaps
 	}
 	if err := w.Queries.UpdateTask(ctx, db.UpdateTaskParams{TeamID: w.Team, ID: w.Item, Title: *f.Title, Description: *f.Description,
 		StatusID: *f.StatusID, Rank: *f.Rank, Type: *f.Type, Priority: *f.Priority, Project: database.Text(f.Project),
-		AssigneeID: database.UUID(f.AssigneeID), Labels: f.Labels, DueAt: database.Time(f.DueAt), DueOn: database.Date(f.DueOn), Estimate: database.Int(f.Estimate),
+		AssigneeID: database.UUID(f.AssigneeID), DueAt: database.Time(f.DueAt), DueOn: database.Date(f.DueOn), Estimate: database.Int(f.Estimate),
 		ParentID: database.UUID(f.ParentID), KeepParent: sameParent && *f.Type != "story"}); err != nil {
 		return invalidReference(err)
+	}
+	if err := saveLabels(ctx, w, before.labels, f.Labels); err != nil {
+		return err
 	}
 	return saveRelations(ctx, w, before.links, f)
 }
