@@ -429,17 +429,20 @@ func waitingStatusTests() {
         Check.equal(store.tasks[0].statusID, "qa", "saving it in the editor keeps its real status")
         store.setStatus(taskId: store.tasks[0].id, statusID: "todo")
         Check.equal(store.tasks[0].statusID, "todo", "choosing another column moves it")
+        openAndSave(store.tasks[0], in: store) { store.setStatus(taskId: store.tasks[0].id, statusID: "done") }
+        Check.equal(store.tasks[0].statusID, "done", "a drag on the board while the task is open is not undone")
     }
 }
 
 /// Opens the real editor and presses its save shortcut.
 @MainActor
-func openAndSave(_ task: TaskItem, in store: Store) {
+func openAndSave(_ task: TaskItem, in store: Store, before: () -> Void = {}) {
     var saved = false
     let host = NSHostingView(rootView: TaskDetailEditor(task: task, isNew: false, store: store, theme: .light, onClose: { saved = true }, onDelete: {}))
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 700), styleMask: [.borderless], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false; window.contentView = host
     host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+    before()
     let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .shift], timestamp: 0, windowNumber: window.windowNumber,
                                context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)!
     _ = window.performKeyEquivalent(with: key)
