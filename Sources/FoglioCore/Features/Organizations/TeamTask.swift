@@ -139,6 +139,7 @@ struct TeamTask: Decodable {
     let createdAt: Date
     let completedAt: Date?
     let pullRequests: [TaskPullRequest]
+    let details: TeamTaskDetails
     var fields: TeamTaskFields
 
     private enum CodingKeys: CodingKey { case id, ticketNumber, version, createdAt, completedAt, pullRequests }
@@ -151,6 +152,7 @@ struct TeamTask: Decodable {
         createdAt = try values.decode(Date.self, forKey: .createdAt)
         completedAt = try values.decodeIfPresent(Date.self, forKey: .completedAt)
         pullRequests = try values.decodeIfPresent([TaskPullRequest].self, forKey: .pullRequests) ?? []
+        details = try TeamTaskDetails(from: decoder)
         fields = try TeamTaskFields(from: decoder)
         fields.settleDueDay()
         for (_, path) in TeamTaskFields.links { fields[keyPath: path].sort { $0.uuidString < $1.uuidString } }
