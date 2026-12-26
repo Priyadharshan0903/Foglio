@@ -1,12 +1,12 @@
 import SwiftUI
 
 enum BoardLayout {
-    /// Lanes that fit share the width with the add button, so it never makes the
-    /// board scroll. With more lanes than fit, the view ends on a whole lane.
-    static func laneWidth(in width: CGFloat, lanes: Int, gap: CGFloat) -> CGFloat {
-        let least = Theme.scaled(236), count = CGFloat(lanes)
+    /// Lanes that fit share the width with the add button, if there is one, so it never
+    /// makes the board scroll. With more lanes than fit, the view ends on a whole lane.
+    static func laneWidth(in width: CGFloat, lanes: Int, gap: CGFloat, addButton: Bool = true) -> CGFloat {
+        let least = Theme.scaled(236), count = CGFloat(lanes), button = addButton ? Theme.Size.control : -gap
         guard lanes > 0 else { return least }
-        if width >= count * (least + gap) + Theme.Size.control { return floor((width - gap * count - Theme.Size.control) / count) }
+        if width >= count * (least + gap) + button { return floor((width - gap * count - button) / count) }
         let fitting = max(1, floor((width + gap) / (least + gap)))
         return max(least, (width - gap * (fitting - 1)) / fitting)
     }
@@ -23,7 +23,8 @@ struct TaskBoard<Menu: View>: View {
     let completing: Set<UUID>
     let laneOptions: (TaskBoardStatus) -> [DropdownOption]
     let onCreate: (TaskBoardStatus) -> Void
-    let onAddLane: () -> Void
+    /// `nil` where columns cannot be added.
+    let onAddLane: (() -> Void)?
     let onMoved: () -> Void
     let onError: (String?) -> Void
     /// The second argument is the cards in the same cell, which Move up and down stay within.
@@ -42,7 +43,7 @@ struct TaskBoard<Menu: View>: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let width = BoardLayout.laneWidth(in: geometry.size.width - 2 * Theme.Size.gutter, lanes: store.statuses.count, gap: gap)
+            let width = BoardLayout.laneWidth(in: geometry.size.width - 2 * Theme.Size.gutter, lanes: store.statuses.count, gap: gap, addButton: onAddLane != nil)
             let height = max(180, geometry.size.height - 16)
             ScrollView(.horizontal) {
                 Group {
@@ -127,8 +128,11 @@ struct TaskBoard<Menu: View>: View {
     private func heading(_ status: TaskBoardStatus, count: Int) -> some View {
         LaneHeading(status: status, count: count) {
             HStack(spacing: 0) {
-                ThemedDropdown(title: "\(status.label) column options", theme: theme, symbol: .ellipsis, placeholder: true,
-                               concealed: hoveredLane != status.id, options: laneOptions(status))
+                let options = laneOptions(status)
+                if !options.isEmpty {
+                    ThemedDropdown(title: "\(status.label) column options", theme: theme, symbol: .ellipsis, placeholder: true,
+                                   concealed: hoveredLane != status.id, options: options)
+                }
                 Button { onCreate(status) } label: {
                     GlyphIcon(.plus).foregroundStyle(theme.muted).iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.small)
                 }.buttonStyle(.flat).help("Add task to \(status.label)").accessibilityLabel("Add task to \(status.label)")
@@ -140,11 +144,13 @@ struct TaskBoard<Menu: View>: View {
         if inside { hoveredLane = status.id } else if hoveredLane == status.id { hoveredLane = nil }
     }
 
-    private var addLane: some View {
-        Button(action: onAddLane) {
-            GlyphIcon(.plus).foregroundStyle(theme.muted).iconButtonFrame()
-                .background(theme.lane, in: RoundedRectangle(cornerRadius: Theme.Radius.small)).hoverHighlight(theme, cornerRadius: Theme.Radius.small)
-        }.buttonStyle(.flat).help("Add a column").accessibilityLabel("Add a column")
+    @ViewBuilder private var addLane: some View {
+        if let onAddLane {
+            Button(action: onAddLane) {
+                GlyphIcon(.plus).foregroundStyle(theme.muted).iconButtonFrame()
+                    .background(theme.lane, in: RoundedRectangle(cornerRadius: Theme.Radius.small)).hoverHighlight(theme, cornerRadius: Theme.Radius.small)
+            }.buttonStyle(.flat).help("Add a column").accessibilityLabel("Add a column")
+        }
     }
 
     // MARK: - Cards and dragging
