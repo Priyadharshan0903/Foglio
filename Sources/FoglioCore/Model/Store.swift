@@ -41,6 +41,8 @@ final class Store {
     private(set) var tasks: [TaskItem] = []
     private(set) var taskWorkspace = TaskWorkspace()
     var statuses: [TaskBoardStatus] { taskWorkspace.statuses }
+    /// A team's statuses belong to its server.
+    var canEditStatuses: Bool { teamKey == nil }
     var manuallyOrderedTasks: [TaskItem] {
         guard let order = taskWorkspace.taskOrder else { return TaskSort.newest.ordered(tasks) }
         let byID = Dictionary(uniqueKeysWithValues: tasks.map { ($0.id, $0) })
@@ -678,7 +680,8 @@ final class Store {
         taskWorkspace.taskOrder = [task.id] + manuallyOrderedTasks.map(\.id)
         guard write(taskWorkspace, to: workspaceURL) else { return }
         if !lanes.contains(task.lane) { task.lane = defaultLane }
-        if let id = task.statusID, !statuses.contains(where: { $0.id == id }) { task.place(in: status(for: task)) }
+        // A team task may have a status this Mac has not loaded yet.
+        if teamKey == nil, let id = task.statusID, !statuses.contains(where: { $0.id == id }) { task.place(in: status(for: task)) }
         tasks.append(task)
         saveTasks()
     }
@@ -806,11 +809,14 @@ final class Store {
     func setStatus(taskId: UUID, statusID: String) {
         guard let i = tasks.firstIndex(where: { $0.id == taskId }),
               let status = statuses.first(where: { $0.id == statusID }) else { return }
+        // A task waiting for its real status to load already shows in this one.
+        if let own = tasks[i].statusID, !statuses.contains(where: { $0.id == own }), self.status(for: tasks[i]).id == statusID { return }
         tasks[i].place(in: status)
         saveTasks()
     }
 
     func addStatus(name: String, category: TaskWorkflow) throws -> TaskBoardStatus {
+        guard canEditStatuses else { throw TaskWorkspaceError.teamStatuses }
         guard TaskWorkflow.personal.contains(category) else { throw TaskWorkspaceError.unknownCategory }
         let name = try validStatusName(name)
         guard statuses.count < 20 else { throw TaskWorkspaceError.tooManyStatuses }
@@ -822,6 +828,7 @@ final class Store {
     }
 
     func updateStatus(id: String, name: String? = nil, position: Int? = nil) throws {
+        guard canEditStatuses else { throw TaskWorkspaceError.teamStatuses }
         guard let index = statuses.firstIndex(where: { $0.id == id }) else { throw TaskWorkspaceError.missingStatus }
         let name = try name.map { try validStatusName($0, excluding: id) }
         if let position, !statuses.indices.contains(position) { throw TaskWorkspaceError.invalidPosition }
@@ -835,6 +842,7 @@ final class Store {
     /// Tasks are moved and saved first, so a failed save cannot leave them
     /// without a status.
     func deleteStatus(id: String, movingTasksTo destinationID: String) throws {
+        guard canEditStatuses else { throw TaskWorkspaceError.teamStatuses }
         guard let status = statuses.first(where: { $0.id == id }), id != destinationID,
               let destination = statuses.first(where: { $0.id == destinationID }) else { throw TaskWorkspaceError.missingStatus }
         guard !status.isBuiltIn else { throw TaskWorkspaceError.builtInStatus }
@@ -896,8 +904,9 @@ final class Store {
             tasks[i].ticketNumber = taskWorkspace.lastTicketNumber
             seen.insert(taskWorkspace.lastTicketNumber)
         }
-        // Recover a column if a task arrives without its workspace metadata.
-        for task in tasks {
+        // Recover a column if a task arrives without its workspace metadata. A team's
+        // columns come from its server instead.
+        for task in tasks where teamKey == nil {
             if let id = task.statusID, !statuses.contains(where: { $0.id == id }) {
                 taskWorkspace.statuses.append(TaskBoardStatus(id: id, name: "Recovered \(String(id.prefix(8)))", category: task.workflowStatus))
             }
@@ -931,6 +940,34 @@ final class Store {
             guard write(workspace, to: workspaceURL) else { return false }
             taskWorkspace = workspace
         }
+        return true
+    }
+
+    /// Replaces the columns with the server's. A task in a column that only this Mac had
+    /// moves to the built-in one of the same kind, where teammates already see it.
+    /// `confirmed` holds the status the server last gave each task, which stays even
+    /// when it is not in the list yet.
+    func applyTeamStatuses(_ list: [TaskBoardStatus], confirmed: [UUID: String]) -> Bool {
+        let old = Dictionary(statuses.map { ($0.id, $0) }) { first, _ in first }
+        var workspace = taskWorkspace
+        workspace.statuses = list + TaskBoardStatus.starters.filter { starter in !list.contains { $0.id == starter.id } }
+        let new = Dictionary(workspace.statuses.map { ($0.id, $0) }) { first, _ in first }
+        var updated = tasks
+        for i in updated.indices {
+            guard let id = updated[i].statusID else { continue }
+            if let status = new[id] {
+                if old[id]?.category != status.category { updated[i].place(in: status) }
+            } else if confirmed[updated[i].id] != id {
+                updated[i].place(in: new[updated[i].workflowStatus.builtInID]!)
+            }
+        }
+        if updated != tasks {
+            guard write(updated, to: tasksURL) else { return false }
+            tasks = updated
+        }
+        guard workspace != taskWorkspace else { return true }
+        guard write(workspace, to: workspaceURL) else { return false }
+        taskWorkspace = workspace
         return true
     }
 
