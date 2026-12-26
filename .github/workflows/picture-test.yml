@@ -1,0 +1,97 @@
+# A trial on a temporary branch: can GitHub's Macs take pictures of Foglio, and run its
+# server? It never belongs on main.
+name: Picture test
+
+on:
+  push:
+    branches: [temp/picture-test]
+
+permissions:
+  contents: read
+
+jobs:
+  pictures:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: This Mac
+        run: |
+          sw_vers
+          swift --version
+          xcrun --sdk macosx --show-sdk-version
+          system_profiler SPDisplaysDataType | head -30
+
+      - name: Build
+        run: ./scripts/swiftpm.sh dev build --product FoglioTests
+
+      - name: Drawn by the app
+        if: always()
+        env:
+          FOGLIO_PREVIEWS_ONLY: 1
+          FOGLIO_PAGE_PREVIEWS: ${{ runner.temp }}/pictures/drawn/pages
+          FOGLIO_PAGE_PREVIEW_ONLY: sample-board,sample-story,today-light,notes-light
+        run: ./scripts/swiftpm.sh dev run FoglioTests
+
+      - name: Read back from the screen
+        if: always()
+        env:
+          FOGLIO_PREVIEWS_ONLY: 1
+          FOGLIO_PAGE_PREVIEW_LIVE: 1
+          FOGLIO_PAGE_PREVIEWS: ${{ runner.temp }}/pictures/screen/pages
+          FOGLIO_PAGE_PREVIEW_ONLY: sample-board,sample-story,today-light,notes-light
+          FOGLIO_SETTINGS_PREVIEWS: ${{ runner.temp }}/pictures/screen/settings
+        run: ./scripts/swiftpm.sh dev run FoglioTests
+
+      - name: The whole screen
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/pictures"
+          screencapture -x "$RUNNER_TEMP/pictures/whole-screen.png" && sips -g pixelWidth -g pixelHeight "$RUNNER_TEMP/pictures/whole-screen.png"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.os }}
+          path: ${{ runner.temp }}/pictures
+          retention-days: 3
+
+  server:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+
+      - name: Start PostgreSQL and the server
+        run: |
+          brew list postgresql@17 >/dev/null 2>&1 || brew install --quiet postgresql@17
+          bin="$(brew --prefix postgresql@17)/bin"
+          "$bin/initdb" -D "$RUNNER_TEMP/data" -U postgres --auth=trust >/dev/null
+          "$bin/pg_ctl" -D "$RUNNER_TEMP/data" -o '-p 55432 -c listen_addresses=127.0.0.1' -l "$RUNNER_TEMP/postgres.log" -w start
+          "$bin/createdb" -h 127.0.0.1 -p 55432 -U postgres foglio
+          go build -C server -o "$RUNNER_TEMP/foglio" ./cmd/foglio
+          export DATABASE_URL='postgres://postgres@127.0.0.1:55432/foglio?sslmode=disable' HTTP_ADDR=127.0.0.1:18788 FOGLIO_LOCAL_DEV=1
+          "$RUNNER_TEMP/foglio" migrate
+          nohup "$RUNNER_TEMP/foglio" > "$RUNNER_TEMP/server.log" 2>&1 &
+          curl --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:18788/healthz
+
+      - name: The app's tests as two people on this server
+        env:
+          FOGLIO_TEST_API_PORT: 18788
+        run: |
+          ./scripts/swiftpm.sh dev build --product FoglioMCP
+          ./scripts/swiftpm.sh dev run FoglioTests
+
+      - name: Server log
+        if: always()
+        run: grep -c '"route"' "$RUNNER_TEMP/server.log"; grep '"level":"ERROR"' "$RUNNER_TEMP/server.log" | head -20 || true
