@@ -265,3 +265,39 @@ func TestLabelsFromNames(t *testing.T) {
 	expect(`SELECT string_agg(array_to_string(labels, '+'), ',' ORDER BY ticket_number) FROM tasks k JOIN teams t ON t.id = k.team_id WHERE t.ticket_key = 'TWO'`,
 		"Bug+ui,Bug+ui,Bug,,")
 }
+
+func TestProjectsFromNames(t *testing.T) {
+	ctx, pool := testkit.Database(t)
+	if err := database.MigrateTo(ctx, pool, 16); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `WITH o AS (INSERT INTO organizations (name) VALUES ('Studio') RETURNING id)
+		INSERT INTO teams (org_id, name, ticket_key) SELECT id, key, key FROM o, unnest(ARRAY['ONE', 'TWO']) key`); err != nil {
+		t.Fatal(err)
+	}
+	for number, name := range []any{"launch", "Launch", "Launch ", " ", nil} {
+		if _, err := pool.Exec(ctx, `INSERT INTO tasks (team_id, id, ticket_number, title, status_id, rank, type, priority, project)
+			SELECT id, gen_random_uuid(), $1, 'Old', 'todo', 'n', 'task', 0, $2::text FROM teams`, number+1, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect := func(sql, want string) {
+		t.Helper()
+		var got string
+		if err := pool.QueryRow(ctx, sql).Scan(&got); err != nil || got != want {
+			t.Fatalf("got %q, want %q: %v", got, want, err)
+		}
+	}
+	if err := testkit.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	expect(`SELECT string_agg(t.ticket_key || ':' || p.name, ',' ORDER BY t.ticket_key) FROM projects p
+		JOIN project_teams pt ON pt.project_id = p.id JOIN teams t ON t.id = pt.team_id`, "ONE:Launch,TWO:Launch")
+	expect(`SELECT string_agg(k.ticket_number || p.name, ',' ORDER BY k.ticket_number) FROM tasks k JOIN projects p ON p.id = k.project_id
+		JOIN teams t ON t.id = k.team_id WHERE t.ticket_key = 'ONE'`, "1Launch,2Launch,3Launch")
+	if err := database.MigrateTo(ctx, pool, 16); err != nil {
+		t.Fatal(err)
+	}
+	expect("SELECT string_agg(coalesce(project, '-'), ',' ORDER BY ticket_number) FROM tasks k JOIN teams t ON t.id = k.team_id WHERE t.ticket_key = 'TWO'",
+		"Launch,Launch,Launch,-,-")
+}
