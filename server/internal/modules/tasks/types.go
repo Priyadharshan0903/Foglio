@@ -33,6 +33,8 @@ type Fields struct {
 	Estimate    *int32        `json:"estimate"`
 	ParentID    *pgtype.UUID  `json:"parentId"`
 	BlockedBy   []pgtype.UUID `json:"blockedBy"`
+	RelatesTo   []pgtype.UUID `json:"relatesTo"`
+	Duplicates  []pgtype.UUID `json:"duplicates"`
 }
 
 // Labels checks each name while it is decoded, so only labels that are being sent can be
@@ -60,7 +62,7 @@ func (f *Fields) valid() bool {
 		!database.ValidText(f.StatusID, 80) || f.Rank == nil || !rank.MatchString(*f.Rank) || !database.ValidOptionalText(f.Project, 120) ||
 		f.Type == nil || (*f.Type != "story" && *f.Type != "task" && *f.Type != "bug") ||
 		f.Priority == nil || *f.Priority < 0 || *f.Priority > 4 || (f.Estimate != nil && *f.Estimate < 0) || !database.ValidOptionalTime(f.DueAt) || !database.ValidOptionalDate(f.DueOn) ||
-		f.Labels == nil || len(f.Labels) > 20 || f.BlockedBy == nil || len(f.BlockedBy) > 20 {
+		f.Labels == nil || len(f.Labels) > 20 {
 		return false
 	}
 	for _, label := range f.Labels {
@@ -68,14 +70,7 @@ func (f *Fields) valid() bool {
 			return false
 		}
 	}
-	seen := map[pgtype.UUID]bool{}
-	for _, id := range f.BlockedBy {
-		if !id.Valid || seen[id] {
-			return false
-		}
-		seen[id] = true
-	}
-	return true
+	return validLinks(f.BlockedBy) && validLinks(f.RelatesTo) && validLinks(f.Duplicates)
 }
 
 // settleDue makes dueAt and dueOn agree after an edit. An app that knows only dueAt sends the

@@ -73,7 +73,7 @@ func (s *Service) insert(ctx context.Context, w changefeed.Write, f Fields) erro
 	if err := s.pullRequests.LinkNewTask(ctx, w.Queries, w.Team, w.Item); err != nil {
 		return err
 	}
-	if err := saveRelations(ctx, w, f); err != nil {
+	if err := saveRelations(ctx, w, nil, f); err != nil {
 		return err
 	}
 	return w.Record(ctx)
@@ -92,7 +92,7 @@ func (s *Service) Update(ctx context.Context, op changefeed.Operation, edit Edit
 			return err
 		}
 		before := takeSnapshot(task)
-		if err := update(ctx, w, task, edit); err != nil {
+		if err := update(ctx, w, task, before, edit); err != nil {
 			return err
 		}
 		change, err := w.RecordNumber(ctx)
@@ -109,7 +109,7 @@ func (s *Service) Update(ctx context.Context, op changefeed.Operation, edit Edit
 
 // update keeps a parent that is in the trash, because the edit could not show it. A story
 // cannot have one, so becoming a story clears it.
-func update(ctx context.Context, w changefeed.Write, current *Task, edit Edit) error {
+func update(ctx context.Context, w changefeed.Write, current *Task, before snapshot, edit Edit) error {
 	f, description, assignee := current.Fields, *current.Description, database.UUID(current.AssigneeID)
 	kind, parent := *current.Type, database.UUID(current.ParentID)
 	dueAt, dueOn := database.Time(current.DueAt), database.Date(current.DueOn)
@@ -146,7 +146,7 @@ func update(ctx context.Context, w changefeed.Write, current *Task, edit Edit) e
 		ParentID: database.UUID(f.ParentID), KeepParent: sameParent && *f.Type != "story"}); err != nil {
 		return invalidReference(err)
 	}
-	return saveRelations(ctx, w, f)
+	return saveRelations(ctx, w, before.links, f)
 }
 
 // checkAssignee runs only when the assignee changes. A task keeps an assignee who has left
@@ -185,29 +185,6 @@ func checkParent(ctx context.Context, w changefeed.Write, f Fields) error {
 	default:
 		return errNotAStory
 	}
-}
-
-// saveRelations saves the blockers and refuses a cycle. The team lock keeps two edits from
-// each adding half of one.
-func saveRelations(ctx context.Context, w changefeed.Write, f Fields) error {
-	if err := w.Queries.ClearBlockers(ctx, db.ClearBlockersParams{TeamID: w.Team, TaskID: w.Item}); err != nil {
-		return err
-	}
-	added, err := w.Queries.AddBlockers(ctx, db.AddBlockersParams{TeamID: w.Team, TaskID: w.Item, BlockedBy: f.BlockedBy})
-	if err != nil {
-		return invalidReference(err)
-	}
-	if added != int64(len(f.BlockedBy)) {
-		return httpapi.BadInput
-	}
-	circular, err := w.Queries.HasRelationCycle(ctx, db.HasRelationCycleParams{TeamID: w.Team, ID: w.Item})
-	if err != nil {
-		return err
-	}
-	if circular {
-		return errCircular
-	}
-	return nil
 }
 
 // invalidReference turns a missing status, parent or blocker into a client error.
@@ -260,7 +237,8 @@ func (s *Service) load(ctx context.Context, q *db.Queries, team pgtype.UUID, ids
 			Fields: Fields{Title: &row.Title, Description: &row.Description, StatusID: &row.StatusID, Rank: &row.Rank,
 				Type: &row.Type, Priority: &row.Priority, Project: database.TextOrNil(row.Project), AssigneeID: database.UUIDOrNil(row.AssigneeID),
 				Labels: append([]string{}, row.Labels...), DueAt: database.TimeOrNil(row.DueAt), DueOn: database.DateOrNil(row.DueOn), ParentID: database.UUIDOrNil(row.ParentID),
-				BlockedBy: append([]pgtype.UUID{}, row.BlockedBy...)}}
+				BlockedBy: append([]pgtype.UUID{}, row.BlockedBy...), RelatesTo: append([]pgtype.UUID{}, row.RelatesTo...),
+				Duplicates: append([]pgtype.UUID{}, row.Duplicates...)}}
 		if row.Estimate.Valid {
 			t.Estimate = &row.Estimate.Int32
 		}
