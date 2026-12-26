@@ -12,6 +12,7 @@ enum Glyph: String, CaseIterable {
     case arrowUp = "arrow-up-02"
     case arrowUpDown = "arrow-up-down"
     case ban = "unavailable"
+    case bell = "notification-01"
     case bold = "text-bold"
     case bookmark = "bookmark-01"
     case building = "building-03"
@@ -51,6 +52,7 @@ enum Glyph: String, CaseIterable {
     case hardDrive = "hard-drive"
     case heading
     case highlighter
+    case inbox
     case italic = "text-italic"
     case keyboard
     case layers = "layers-01"

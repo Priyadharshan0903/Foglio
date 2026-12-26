@@ -3,6 +3,9 @@ import Observation
 
 enum Section: String, CaseIterable, Identifiable {
     case today, tasks, notes, calendar, settings
+    #if FOGLIO_DEV
+    case inbox
+    #endif
 
     var id: String { rawValue }
 
@@ -13,6 +16,9 @@ enum Section: String, CaseIterable, Identifiable {
         case .tasks: "Tasks"
         case .calendar: "Calendar"
         case .settings: "Settings"
+        #if FOGLIO_DEV
+        case .inbox: "Inbox"
+        #endif
         }
     }
 
@@ -23,6 +29,9 @@ enum Section: String, CaseIterable, Identifiable {
         case .tasks: .listTodo
         case .calendar: .calendar
         case .settings: .settings
+        #if FOGLIO_DEV
+        case .inbox: .inbox
+        #endif
         }
     }
 

@@ -2,6 +2,43 @@
 import SwiftUI
 @testable import FoglioCore
 
+/// The same inbox in a team and in Personal, with an unread count in the sidebar.
+@MainActor
+func renderInboxPreviews(session: WorkspaceSession, api: FixtureWorkspaceAPI, calendar: CalendarSource,
+                         render: (_ name: String, _ width: CGFloat, _ height: CGFloat, _ content: AnyView) -> Void) {
+    let state = session.state, people = session.store.people, team = session.activeTeam!, inbox = api.inbox
+    func wait(_ work: @escaping () async -> Void) {
+        var ready = false
+        Task { await work(); ready = true }
+        while !ready { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    }
+    func who(_ index: Int) -> (id: UUID, name: String?) { (people[index].id, people[index].name) }
+    inbox.add("comment", team: api.third.id, task: UUID(), ticket: "EDIT-8", title: "Spring issue outline", by: who(3), text: "I moved the interview to the first page.", read: true)
+    inbox.add("status", team: team.id, task: UUID(), ticket: "PLAT-3", title: "Keep working offline", by: who(1), status: "In review", read: true)
+    inbox.add("assigned", team: team.id, task: UUID(), ticket: "PLAT-2", title: "Refresh the download page", by: who(3), assignee: people[1].id, read: true)
+    inbox.add("assigned", team: team.id, task: UUID(), ticket: "PLAT-1", title: "Join a team from a link that a teammate sent in a message last week", by: who(1), assignee: api.me)
+    inbox.add("comment", team: team.id, task: UUID(), ticket: "PLAT-4", title: "Search team members", by: who(1),
+              text: "The endpoint is ready. It matches names and emails, so the field can use it as is. Sorting people on this team first is still open, and I would like to hear what you think")
+    inbox.add("reply", team: team.id, task: UUID(), ticket: "PLAT-4", title: "Search team members", by: who(3), text: "See the design first.")
+    state.section = .inbox
+    func window(_ name: String) {
+        for mode in [ThemeMode.dark, .light] {
+            state.themeMode = mode
+            for (size, width) in [("", CGFloat(1100)), ("-narrow", 780)] {
+                render("inbox\(name)\(size)-" + mode.rawValue, width, 640,
+                       AnyView(MainWindowView(state: state, store: session.store, calendar: calendar).environment(session)))
+            }
+        }
+    }
+    wait { await session.refreshInbox() }
+    window("")
+    session.usePersonal(); state.section = .inbox
+    inbox.refuses = true
+    wait { await session.inbox.markAllRead() }
+    inbox.refuses = false
+    window("-problem")
+}
+
 /// A discussion between fictional people, on its own and inside the task's editor.
 @MainActor
 func renderCommentPreviews(_ task: TaskItem, session: WorkspaceSession, api: FixtureWorkspaceAPI,

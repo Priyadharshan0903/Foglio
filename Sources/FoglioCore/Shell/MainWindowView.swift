@@ -160,6 +160,10 @@ struct MainWindowView: View {
         case .calendar:
             CalendarView(state: state, store: store, calendar: calendar)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #if FOGLIO_DEV
+        case .inbox:
+            if let workspaces { InboxView(session: workspaces).frame(maxWidth: .infinity, maxHeight: .infinity) }
+        #endif
         }
     }
 }

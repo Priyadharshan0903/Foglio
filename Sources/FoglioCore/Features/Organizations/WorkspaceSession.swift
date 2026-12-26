@@ -48,6 +48,7 @@ final class WorkspaceSession {
     @ObservationIgnored private let openPage: (URL) -> Void
     /// Comments on the active team's tasks.
     private(set) var comments: TeamComments?
+    @ObservationIgnored private(set) lazy var inbox = Inbox(api: api) { [weak self] in self?.sessionEnded($0) ?? false }
     /// A note whose other version the person should look at.
     private(set) var noteConflict: TeamNoteSync.Conflict?
     @ObservationIgnored private var sync: TeamTaskSync?
@@ -65,6 +66,8 @@ final class WorkspaceSession {
     var needsRefresh: Bool {
         !needsSignIn && !onboarding && !restoring && (activeTeam != nil || !organizations.isEmpty || defaults.bool(forKey: "hasMemberships"))
     }
+    /// Someone without a team has nothing to hear about. The inbox is there in Personal too.
+    var hasInbox: Bool { !needsSignIn && (activeTeam != nil || organizations.contains { !$0.teams.isEmpty }) }
     var canCapture: Bool { !onboarding && !restoring && !busy }
 
     init(state: AppState, personal: Store, defaults: UserDefaults, api: WorkspaceAPI, signIn: SignIn? = nil,
@@ -151,6 +154,8 @@ final class WorkspaceSession {
         signIn?.signOut()
         organizations = []
         directory = nil
+        inbox.reset()
+        if state.section == .inbox { state.section = .today }
         connection = .unknown
         defaults.removeObject(forKey: "activeTeam")
         defaults.set(false, forKey: "hasMemberships")
@@ -398,6 +403,57 @@ final class WorkspaceSession {
         }
         await syncTasks()
         return nil
+    }
+
+    // MARK: - Inbox
+
+    func refreshInbox() async {
+        if hasInbox { await inbox.refresh() } else { inbox.reset() }
+    }
+
+    /// Opens a notification's task, in its own team. It syncs first, because a task that someone
+    /// was just assigned may not be on this Mac yet.
+    func open(_ item: TeamNotification) async {
+        guard inbox.opening == nil, !busy else { return }
+        inbox.opening = item.id
+        defer { inbox.opening = nil }
+        inbox.notice = nil
+        guard await leaveOpenTask(for: item) else { return }
+        if item.teamId != activeTeam?.id {
+            await perform(.list, selecting: item.teamId)
+            guard activeTeam?.id == item.teamId else { return }
+            state.section = .inbox
+        }
+        // A sync that is under way may have started before the task existed.
+        while sync?.running == true { try? await Task.sleep(for: .milliseconds(50)) }
+        await syncTasks()
+        guard activeTeam?.id == item.teamId, state.taskEdit == nil else { return }
+        guard let task = store.tasks.first(where: { $0.id == item.taskId }) else {
+            inbox.notice = connection == .offline ? "\(item.ticket) is not on this Mac yet. Try again when you’re online."
+                : "\(item.ticket) could not be opened. It may have been deleted."
+            return
+        }
+        state.openTask(task)
+        await inbox.mark(item, read: true)
+    }
+
+    /// Whether the way is free. The editor asks about unsaved changes and keeps them until the
+    /// person has decided, and then the notification can be opened again.
+    private func leaveOpenTask(for item: TeamNotification) async -> Bool {
+        guard let open = state.taskEdit else { return true }
+        if open.id == item.taskId {
+            await inbox.mark(item, read: true)
+            return false
+        }
+        if state.taskDraftChanged {
+            state.requestTaskClose()
+            inbox.notice = "Save or discard your changes to the open task, then open \(item.ticket) again."
+            return false
+        }
+        state.closeTask()
+        // Sync leaves tasks alone until the editor is gone.
+        for _ in 0..<40 where !store.editingTaskIds.isEmpty { try? await Task.sleep(for: .milliseconds(50)) }
+        return state.taskEdit == nil
     }
 
     /// The other version is in a note, because the task now has the teammate's text.
