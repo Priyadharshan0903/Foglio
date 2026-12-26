@@ -58,3 +58,8 @@ WITH RECURSIVE parents AS (
 )
 SELECT (EXISTS (SELECT 1 FROM parents WHERE linked = origin)
      OR EXISTS (SELECT 1 FROM blockers WHERE linked = origin))::boolean AS has_cycle;
+
+-- name: ParentRules :one
+-- What the subtask rule depends on. The team lock keeps both answers true until commit.
+SELECT coalesce((SELECT p.type FROM tasks p WHERE p.team_id = sqlc.arg(team_id) AND p.id = sqlc.narg(parent_id)), '')::text AS parent_type,
+    EXISTS (SELECT 1 FROM tasks c WHERE c.team_id = sqlc.arg(team_id) AND c.parent_id = sqlc.arg(id)) AS has_sub_items;
