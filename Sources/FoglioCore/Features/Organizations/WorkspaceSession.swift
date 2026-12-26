@@ -411,6 +411,16 @@ final class WorkspaceSession {
         if hasInbox { await inbox.refresh() } else { inbox.reset() }
     }
 
+    func follows(_ task: UUID) async -> Bool? {
+        guard let team = activeTeam?.id else { return nil }
+        return try? await api.follows(team: team, task: task)
+    }
+
+    func follow(_ on: Bool, task: UUID) async throws -> Bool {
+        guard let team = activeTeam?.id else { return !on }
+        return try await api.follow(on, team: team, task: task)
+    }
+
     /// Opens a notification's task, in its own team. It syncs first, because a task that someone
     /// was just assigned may not be on this Mac yet.
     func open(_ item: TeamNotification) async {
