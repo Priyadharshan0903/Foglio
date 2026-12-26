@@ -8,6 +8,7 @@ struct TaskSettings: View {
     #if FOGLIO_DEV
     @Environment(WorkspaceSession.self) private var workspaces: WorkspaceSession?
     @State private var managingLabels = false
+    @State private var managingCycles = false
     #endif
     private var theme: Theme { state.theme }
 
@@ -54,6 +55,13 @@ struct TaskSettings: View {
                     }
                 }
                 .sheet(isPresented: $managingLabels) { TeamLabelManager(session: workspaces, theme: theme) }
+                SettingsCard("Cycles") {
+                    let running = store.plan.cycles.first { $0.phase() == .running }
+                    SettingsRow("Team cycles", hint: running.map { "\($0.label) runs now, \($0.dates)." } ?? "Plan the team’s work in periods of a week or more.") {
+                        Button("Manage cycles…") { managingCycles = true }.buttonStyle(.secondaryAction)
+                    }
+                }
+                .sheet(isPresented: $managingCycles) { TeamCycleManager(session: workspaces, theme: theme) }
             }
             #endif
         }
