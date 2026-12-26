@@ -111,6 +111,18 @@ Under **Development** in the task, **Copy branch name** suggests a name if you w
 
 The card shows how many pull requests are linked and the state that needs attention most. **Unlink** and **Link** save at once, even if you then cancel the task’s other edits.
 
+## Comments on team tasks
+
+**Comments** is above the history of a team task. A comment uses the same Markdown as notes, and **⌘Return** posts it. It is posted at once, even if you then cancel the task’s other edits.
+
+- **Replies** go under the first comment of a thread. Anyone can **Resolve** a thread, which folds it, or **Reopen** it.
+- **Edit and delete:** you can edit your own comments. You can delete your own, and owners and admins can delete any. A deleted comment that has replies keeps its place without its text.
+- **While a task is open**, its comments are read again each time the team syncs.
+- **Text you have not posted** stays on this Mac when posting fails, when you close the task and when you quit. It is in `comment-drafts.json` in the team’s folder. Trying again never posts it twice.
+- **Files** cannot be added to a comment. Attach them to the task.
+
+Comments are not saved for offline reading. Tasks in Personal have none.
+
 ## Task history
 
 **History** at the end of a team task shows who created it and what each edit changed, newest first. It is read when you open the task, so close and reopen it to see an edit you just made. Moves within a column and pull request updates are left out. Edits made before the server had this feature are missing, so run `make dev-backend` first.

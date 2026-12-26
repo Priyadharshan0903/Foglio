@@ -66,7 +66,7 @@ Open **http://127.0.0.1:4173** and keep the server running. The site has no npm 
 
 The [team roadmap](docs/roadmap.md) links each GitHub issue to its local implementation, remaining work and acceptance checks.
 
-Run `make dev` for team onboarding. In **Settings → Organizations**, create an organization and its first team or join with a code. Use `make dev-invite` to get a local demo code. The sidebar shows the active team and organization. **Connected** means the local server is reachable. Team tasks and notes are shared through that server and also kept on this Mac, so you can work offline. Files you attach stay on your Mac, and nothing in Personal is sent.
+Run `make dev` for team onboarding. In **Settings → Organizations**, create an organization and its first team or join with a code. Use `make dev-invite` to get a local demo code. The sidebar shows the active team and organization. **Connected** means the local server is reachable. Team tasks and notes are shared through that server and also kept on this Mac, so you can work offline. Comments on team tasks need a connection. Files you attach stay on your Mac, and nothing in Personal is sent.
 
 To see pull requests on team tasks, follow [Connect GitHub on your Mac](docs/connect-github.md).
 
