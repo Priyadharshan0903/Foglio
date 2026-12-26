@@ -4,9 +4,9 @@
   tester/tester check [--from main] [--only story]   run every scenario and write a report
   tester/tester eval                                 plant bugs and count how many are found
 
-  tester/tester up [--ready] [--plant random]        start a world to try things in
+  tester/tester up [--filled] [--plant random]       start a world to try things in
   tester/tester as maya POST /v1/orgs '{"organizationName": "Studio", "teamName": "Platform"}'
-  tester/tester show ben                             what Ben's Mac shows
+  tester/tester show ben                             what Ben's Mac shows, as text
   tester/tester log | reveal | down                  server log, planted bug, stop
 
 --from takes a branch, a commit or a folder. It is origin/main when left out.
@@ -26,6 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 
+import example
 import planted
 import report
 import scenarios
@@ -148,12 +149,14 @@ def up(args):
              "container": database.name, "keys": {}, "names": {}}
     (folder / "planted.txt").write_text(bug or "nothing")
     stage = Stage(server.port)
-    if args.ready:
+    if args.ready or args.filled:
         stage.set_up()
+        if args.filled:
+            example.fill(stage)
         state["names"] = {"org": stage.org, "team": stage.team, "maya": stage.maya.id, "ben": stage.ben.id}
     state["keys"] = {name: getattr(stage, name).key for name in PEOPLE}
     save(STATE, state)
-    print(f"Foglio from {version} is running for Maya, Ben and Sam." + (" Maya's team \"Platform\" has Ben in it." if args.ready else ""))
+    print(f"Foglio from {version} is running for Maya, Ben and Sam." + (" Maya's team \"Platform\" has Ben in it." if args.ready or args.filled else ""))
     if bug:
         print("It has one planted bug. See which one with: tester/tester reveal")
 
@@ -237,6 +240,7 @@ def main():
     command("eval", evaluate, True)
     starting = command("up", up, True)
     starting.add_argument("--ready", action="store_true")
+    starting.add_argument("--filled", action="store_true", help="ready, with stories, tasks and bugs")
     starting.add_argument("--plant", choices=["random", *planted.ALL])
     acting = command("as", act)
     acting.add_argument("person", choices=PEOPLE)
