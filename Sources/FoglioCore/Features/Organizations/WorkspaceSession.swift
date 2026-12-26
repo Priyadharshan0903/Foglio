@@ -274,6 +274,8 @@ final class WorkspaceSession {
         }
     }
 
+    func loadPeople() async { await sync?.loadPeople() }
+
     func loadRepositories() async {
         guard let team = activeTeam?.id, let list = try? await api.repositories(team: team), team == activeTeam?.id else { return }
         repositories = list
