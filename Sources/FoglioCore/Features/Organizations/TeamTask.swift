@@ -1,8 +1,24 @@
 #if FOGLIO_DEV
 import Foundation
 
-/// The task fields that teammates share. Lanes, attachments, related links and a typed
-/// assignee have no place on the server and stay on this Mac.
+/// Empty when it is absent, as in files and from servers that are older than the list.
+@propertyWrapper
+struct IDList: Codable, Equatable {
+    var wrappedValue: [UUID] = []
+    init(wrappedValue: [UUID]) { self.wrappedValue = wrappedValue }
+    init(from decoder: Decoder) throws { wrappedValue = try decoder.singleValueContainer().decode([UUID].self) }
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(wrappedValue)
+    }
+}
+
+extension KeyedDecodingContainer {
+    func decode(_ type: IDList.Type, forKey key: Key) throws -> IDList { try decodeIfPresent(type, forKey: key) ?? IDList(wrappedValue: []) }
+}
+
+/// The task fields that teammates share. Lanes, attachments and a typed assignee have no
+/// place on the server and stay on this Mac.
 struct TeamTaskFields: Codable, Equatable {
     var title: String
     var description: String
@@ -17,7 +33,9 @@ struct TeamTaskFields: Codable, Equatable {
     var dueAt: Date?
     var estimate: Int?
     var parentId: UUID?
-    var blockedBy: [UUID]
+    @IDList var blockedBy: [UUID]
+    @IDList var relatesTo: [UUID]
+    @IDList var duplicates: [UUID]
 
     /// A due date is saved in whole seconds, so compare it that way too. `confirmed` is
     /// the status the server last gave the task. Until this Mac has loaded that status, the
@@ -37,7 +55,17 @@ struct TeamTaskFields: Codable, Equatable {
         dueAt = task.dueDate.map { Date(timeIntervalSince1970: $0.timeIntervalSince1970.rounded(.down)) }
         estimate = task.estimate
         parentId = task.parentID.flatMap { known.contains($0) ? $0 : nil }
-        blockedBy = Set(task.blockedBy ?? []).filter { known.contains($0) && $0 != task.id }.sorted { $0.uuidString < $1.uuidString }
+        func links(_ ids: [UUID]?) -> [UUID] {
+            Set(ids ?? []).filter { known.contains($0) && $0 != task.id }.sorted { $0.uuidString < $1.uuidString }
+        }
+        blockedBy = links(task.blockedBy)
+        relatesTo = links(task.relatedTo)
+        duplicates = links(task.duplicateOf)
+    }
+
+    /// Every kind of link, by its name on the server.
+    static var links: [(String, WritableKeyPath<TeamTaskFields, [UUID]>)] {
+        [("blockedBy", \.blockedBy), ("relatesTo", \.relatesTo), ("duplicates", \.duplicates)]
     }
 
     /// The JSON fields that differ from `base`, with null for a cleared value.
@@ -58,7 +86,7 @@ struct TeamTaskFields: Codable, Equatable {
         add("dueAt", \.dueAt) { $0?.formatted(.iso8601) }
         add("estimate", \.estimate) { $0 }
         add("parentId", \.parentId) { $0?.uuidString }
-        add("blockedBy", \.blockedBy) { $0.map(\.uuidString) }
+        for (key, path) in Self.links { add(key, path) { $0.map(\.uuidString) } }
         return json
     }
 
@@ -69,7 +97,17 @@ struct TeamTaskFields: Codable, Equatable {
             if self[keyPath: path] == base[keyPath: path] { result[keyPath: path] = server[keyPath: path] }
         }
         take(\.title); take(\.description); take(\.statusId); take(\.rank); take(\.type); take(\.priority)
-        take(\.assigneeId); take(\.project); take(\.labels); take(\.dueAt); take(\.estimate); take(\.parentId); take(\.blockedBy)
+        take(\.assigneeId); take(\.project); take(\.labels); take(\.dueAt); take(\.estimate); take(\.parentId)
+        for (_, path) in Self.links { take(path) }
+        return result
+    }
+
+    /// This edit without the fields that depend on other tasks or on who is on the team.
+    /// Only those can be refused because of something a teammate did.
+    func withoutReferences(_ confirmed: TeamTaskFields) -> TeamTaskFields {
+        var result = self
+        (result.type, result.parentId, result.assigneeId) = (confirmed.type, confirmed.parentId, confirmed.assigneeId)
+        for (_, path) in Self.links { result[keyPath: path] = confirmed[keyPath: path] }
         return result
     }
 }
@@ -94,7 +132,7 @@ struct TeamTask: Decodable {
         completedAt = try values.decodeIfPresent(Date.self, forKey: .completedAt)
         pullRequests = try values.decodeIfPresent([TaskPullRequest].self, forKey: .pullRequests) ?? []
         fields = try TeamTaskFields(from: decoder)
-        fields.blockedBy.sort { $0.uuidString < $1.uuidString }
+        for (_, path) in TeamTaskFields.links { fields[keyPath: path].sort { $0.uuidString < $1.uuidString } }
     }
 }
 
@@ -131,6 +169,8 @@ struct TeamChanges: Decodable {
             }
         }
     }
+    /// What this reads. Notes and comments have their own sync.
+    static let kinds = ["task", "status"]
     let changes: [Change]
     let cursor: Int
     let hasMore: Bool
