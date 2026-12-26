@@ -24,7 +24,7 @@ func taskHistoryTests() async {
     let link = #"{"id":"3f2a0000-0000-4000-8000-000000000000","ticketNumber":4}"#
     let everything = [
         change("assignee", "null", "\"\(ben.uuidString.lowercased())\""), change("blockedBy", "[]", "[\(link),\(link)]"),
-        change("color", #"{"red":1}"#, "true"), change("description", "null", "null"), change("dueAt", "null", #""2027-01-02T12:00:00Z""#),
+        change("color", #"{"red":1}"#, "true"), change("description", "null", "null"), change("dueAt", "null", #""2027-01-02T11:00:00Z""#), change("dueOn", "null", #""2027-01-02""#),
         change("estimate", "1", "5"), change("labels", #"["A","B"]"#, "[]"), change("parent", link, "null"), change("priority", "0", "1"),
         change("project", "null", #""Website""#), change("status", #"{"id":"todo","name":"To do"}"#, #"{"id":"x","name":"In review"}"#),
         change("title", #""Old""#, #""New""#), change("type", #""task""#, #""bug""#)].joined(separator: ",")
@@ -37,11 +37,11 @@ func taskHistoryTests() async {
     guard case .success(let page) = await session.history(of: task) else { return Check.expect(false, "the history loads") }
     let text = TaskHistoryText(ticketKey: "PLAT", members: session.members(of: api.organizations[0].id))
     let words = page.entries[0].knownChanges.map { "\($0.field.label): \(text.text($0.change.before, of: $0.field)) > \(text.text($0.change.after, of: $0.field))" }
-    let day = Date(timeIntervalSince1970: 1_798_891_200).formatted(.dateTime.day().month(.abbreviated).year())
+    let day = CalendarDay(text: "2027-01-02").date()!.formatted(.dateTime.day().month(.abbreviated).year())
     Check.equal(words, ["Title: Old > New", "Description: None > None", "Status: To do > In review", "Type: Task > Bug", "Priority: No priority > Urgent",
                         "Assignee: None > \(text.person(ben))", "Due date: None > \(day)", "Labels: A, B > None", "Project: None > Website",
                         "Estimate: 1 point > 5 points", "Parent: PLAT-4 > None", "Blocked by: None > PLAT-4, PLAT-4"],
-                "every field is put in words, and an unknown one is left out")
+                "every field is put in words, a due date is shown once, and an unknown field is left out")
     Check.expect(page.entries[1].isCreation && page.entries[1].knownChanges.isEmpty, "the creation has no changes")
     Check.equal([maya, ben, UUID(), nil].map(text.person), ["Maya", "Person \(ben.uuidString.prefix(4))", "Former member", "Deleted account"], "people are named, also after they left")
     Check.equal(TaskHistoryText(ticketKey: "", members: nil).person(maya), "Someone", "nobody is called a former member before the members load")

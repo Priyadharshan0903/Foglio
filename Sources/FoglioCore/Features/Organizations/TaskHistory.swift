@@ -25,12 +25,13 @@ struct TaskHistory: Decodable {
         let after: Value?
     }
 
+    /// The server also names `dueAt`, which says nothing that `dueOn` does not.
     enum Field: String, CaseIterable {
-        case title, description, status, type, priority, assignee, dueAt, labels, project, cycle, estimate, parent, blockedBy, relatesTo, duplicates
+        case title, description, status, type, priority, assignee, dueOn, labels, project, cycle, estimate, parent, blockedBy, relatesTo, duplicates
 
         var label: String {
             switch self {
-            case .dueAt: "Due date"
+            case .dueOn: "Due date"
             case .blockedBy: "Blocked by"
             case .relatesTo: "Relates to"
             default: rawValue.capitalized
@@ -89,8 +90,7 @@ struct TaskHistoryText {
         case let (.number(number), _): "\(number)"
         case let (.text(text), .type): TaskType(rawValue: text)?.label ?? text
         case let (.text(text), .assignee): person(UUID(uuidString: text))
-        case let (.text(text), .dueAt):
-            (try? Date(text, strategy: .iso8601))?.formatted(.dateTime.day().month(.abbreviated).year()) ?? text
+        case let (.text(text), .dueOn): CalendarDay(text: text).date()?.formatted(.dateTime.day().month(.abbreviated).year()) ?? text
         case let (.text(text), _): text
         case let (.ticket(number), _): "\(ticketKey)-\(number)"
         case let (.list(values), _): values.map { self.text($0, of: field) }.joined(separator: ", ")
