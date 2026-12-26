@@ -83,6 +83,20 @@ final class FixtureWorkspaceAPI: WorkspaceAPI {
     func unlinkPullRequest(team: UUID, task: UUID, _ pullRequest: TaskPullRequest) async throws {
         try await server(team).unlinkPullRequest(team: team, task: task, pullRequest)
     }
+    private var notes: [UUID: FakeNoteServer] = [:]
+    func noteServer(_ team: UUID) throws -> FakeNoteServer {
+        try check()
+        if notes[team] == nil { notes[team] = FakeNoteServer() }
+        return notes[team]!
+    }
+    func noteChanges(team: UUID, after: Int) async throws -> TeamNoteChanges { try await noteServer(team).noteChanges(team: team, after: after) }
+    func createNote(team: UUID, operation: UUID, fields: [String: Any]) async throws -> SavedTeamNote {
+        try await noteServer(team).createNote(team: team, operation: operation, fields: fields)
+    }
+    func updateNote(team: UUID, id: UUID, operation: UUID, fields: [String: Any]) async throws -> SavedTeamNote {
+        try await noteServer(team).updateNote(team: team, id: id, operation: operation, fields: fields)
+    }
+    func deleteNote(team: UUID, id: UUID) async throws { try await noteServer(team).deleteNote(team: team, id: id) }
     /// Newest first, as the server sends it.
     var histories: [UUID: String] = [:]
     func history(team: UUID, task: UUID, before: Int?) async throws -> TaskHistory {
@@ -149,13 +163,26 @@ func workspaceTests() async {
     savedPersonal.load()
     Check.equal(savedPersonal.note(id: quick)?.body, "Personal draft", "switching flushes pending personal edits")
     state.openQuickNote(in: session.store)
-    let teamQuick = state.quickNoteId
+    var teamQuick = state.quickNoteId
     Check.expect(quick != teamQuick, "each workspace owns its quick note")
     session.store.updateNoteBody(id: teamQuick, body: "Team draft")
     session.store.addTask(TaskItem(label: "Send brief"))
     Check.equal(session.store.tasks.first?.ticketID, "PLAT-?", "a new team task has no number yet")
     await session.syncTasks()
     Check.expect(session.store.tasks.first?.ticketID == "PLAT-1" && session.syncProblem == nil, "the server gives it one")
+    let noteServer = try! api.noteServer(api.first.id)
+    Check.equal(noteServer.bodies, ["Team draft"], "a team note is shared, and nothing from Personal is")
+    noteServer.erase(teamQuick)
+    session.store.updateNoteBody(id: teamQuick, body: "Team draft 2")
+    state.activeNoteId = teamQuick
+    await session.syncTasks()
+    let kept = state.quickNoteId
+    Check.expect(kept != teamQuick && state.activeNoteId == kept && session.store.note(id: kept)?.body == "Team draft 2" && session.noteConflict?.noteID == kept,
+                 "a note that comes back under a new ID stays open and stays the quick note")
+    session.openNoteConflict()
+    Check.expect(session.noteConflict == nil && state.section == .notes && state.activeNoteId == kept, "the sidebar opens the version that was kept")
+    session.store.updateNoteBody(id: kept, body: "Team draft")
+    teamQuick = kept
     await session.loadRepositories()
     Check.equal(session.repositories, [], "a new team has no repositories")
     let account = GitHubAccount(id: 70, name: "studio", suspended: false, settingsUrl: "https://github.com/settings/installations/70",
@@ -267,6 +294,7 @@ private func checkDisposableAPIIfRequested() async {
             Check.expect(error.inputRejected, "the client recognizes an invalid invite response")
         }
         await syncScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, first: owner, second: guest)
+        await noteScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, first: owner, second: guest)
         await checkPullRequests(port: port, owner: owner, guest: guest, team: added.organizations[0].teams.first { $0.id == id }!)
         try await checkMembers(organization: organization.id, owner: owner, guest: guest)
     } catch { Check.expect(false, "native client integration failed — \(error.localizedDescription)") }
