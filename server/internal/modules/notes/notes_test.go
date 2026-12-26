@@ -28,7 +28,7 @@ func TestNotes(t *testing.T) {
 	createOp := s.NewOp()
 	first := s.SendOp(t, "a", "POST", notes, createOp, testkit.NewNote(1, `,"title":"Plan","body":"# Plan\n"`), 200)
 	testkit.Expect(t, get(first, "note"), testkit.Object{"id": testkit.ID(1), "title": "Plan", "body": "# Plan\n", "folder": "Platform",
-		"pin": nil, "trashed": false, "trashedAt": nil, "conflictOf": nil, "version": 1.0})
+		"pin": nil, "trashed": false, "trashedAt": nil, "conflictOf": nil, "createdBy": s.UserA, "version": 1.0})
 	s.SendOp(t, "a", "POST", notes, createOp, testkit.NewNote(1, ""), 200)
 	s.SendOp(t, "a", "POST", s.Path+"/tasks", createOp, testkit.NewTask(1, ""), 409)
 	s.Send(t, "a", "POST", notes, testkit.NewNote(1, ""), 409)
@@ -54,7 +54,7 @@ func TestNotes(t *testing.T) {
 	for range 2 {
 		result := s.SendOp(t, "b", "PATCH", one, conflictOp, `{"body":"B","pin":"PLAT-1","baseVersion":1}`, 200)
 		testkit.Expect(t, get(result, "note"), testkit.Object{"body": "A", "title": "Roadmap", "pin": "PLAT-1", "version": 4.0})
-		testkit.Expect(t, get(result, "conflictCopy"), testkit.Object{"id": conflictOp, "body": "B", "title": "Roadmap", "conflictOf": testkit.ID(1)})
+		testkit.Expect(t, get(result, "conflictCopy"), testkit.Object{"id": conflictOp, "body": "B", "title": "Roadmap", "conflictOf": testkit.ID(1), "createdBy": s.UserB})
 	}
 	if _, conflicted := patch("b", `{"body":"A","baseVersion":1}`)["conflictCopy"]; conflicted {
 		t.Fatal("the same text is not a conflict")

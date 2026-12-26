@@ -75,6 +75,7 @@ func (s *Service) insert(ctx context.Context, w changefeed.Write, f Fields) erro
 	if err := w.CheckNew(ctx); err != nil {
 		return err
 	}
+	f.settleDue(pgtype.Timestamptz{}, pgtype.Date{})
 	if err := checkAssignee(ctx, w, f.AssigneeID); err != nil {
 		return err
 	}
@@ -83,8 +84,8 @@ func (s *Service) insert(ctx context.Context, w changefeed.Write, f Fields) erro
 	}
 	if err := w.Queries.CreateTask(ctx, db.CreateTaskParams{TeamID: w.Team, ID: w.Item, Title: *f.Title, Description: *f.Description,
 		StatusID: *f.StatusID, Rank: *f.Rank, Type: *f.Type, Priority: *f.Priority, Project: database.Text(f.Project),
-		AssigneeID: database.UUID(f.AssigneeID), Labels: f.Labels, DueAt: database.Time(f.DueAt), Estimate: database.Int(f.Estimate),
-		ParentID: database.UUID(f.ParentID)}); err != nil {
+		AssigneeID: database.UUID(f.AssigneeID), Labels: f.Labels, DueAt: database.Time(f.DueAt), DueOn: database.Date(f.DueOn), Estimate: database.Int(f.Estimate),
+		ParentID: database.UUID(f.ParentID), CreatedBy: w.Actor}); err != nil {
 		return invalidReference(err)
 	}
 	if err := s.pullRequests.LinkNewTask(ctx, w.Queries, w.Team, w.Item); err != nil {
@@ -127,6 +128,7 @@ func (s *Service) Update(ctx context.Context, op changefeed.Operation, edit Edit
 func update(ctx context.Context, w changefeed.Write, current *Task, edit Edit) error {
 	f, description, assignee := current.Fields, *current.Description, database.UUID(current.AssigneeID)
 	kind, parent := *current.Type, database.UUID(current.ParentID)
+	dueAt, dueOn := database.Time(current.DueAt), database.Date(current.DueOn)
 	baseVersion, err := edit(&f)
 	if err != nil {
 		return err
@@ -134,6 +136,7 @@ func update(ctx context.Context, w changefeed.Write, current *Task, edit Edit) e
 	if !f.valid() {
 		return httpapi.BadInput
 	}
+	f.settleDue(dueAt, dueOn)
 	if *f.Description != description {
 		if baseVersion == nil {
 			return httpapi.BadInput
@@ -154,7 +157,7 @@ func update(ctx context.Context, w changefeed.Write, current *Task, edit Edit) e
 	}
 	if err := w.Queries.UpdateTask(ctx, db.UpdateTaskParams{TeamID: w.Team, ID: w.Item, Title: *f.Title, Description: *f.Description,
 		StatusID: *f.StatusID, Rank: *f.Rank, Type: *f.Type, Priority: *f.Priority, Project: database.Text(f.Project),
-		AssigneeID: database.UUID(f.AssigneeID), Labels: f.Labels, DueAt: database.Time(f.DueAt), Estimate: database.Int(f.Estimate),
+		AssigneeID: database.UUID(f.AssigneeID), Labels: f.Labels, DueAt: database.Time(f.DueAt), DueOn: database.Date(f.DueOn), Estimate: database.Int(f.Estimate),
 		ParentID: database.UUID(f.ParentID)}); err != nil {
 		return invalidReference(err)
 	}
@@ -272,11 +275,12 @@ func (s *Service) Load(ctx context.Context, q *db.Queries, team pgtype.UUID, ids
 	}
 	for _, row := range rows {
 		t := &Task{ID: row.ID, TicketNumber: row.TicketNumber, Version: row.Version,
-			CreatedAt: row.CreatedAt.Time.UTC(), UpdatedAt: row.UpdatedAt.Time.UTC(), CompletedAt: database.TimeOrNil(row.CompletedAt),
+			CreatedBy: database.UUIDOrNil(row.CreatedBy), CreatedAt: row.CreatedAt.Time.UTC(), UpdatedAt: row.UpdatedAt.Time.UTC(),
+			StartedAt: database.TimeOrNil(row.StartedAt), CompletedAt: database.TimeOrNil(row.CompletedAt), CanceledAt: database.TimeOrNil(row.CanceledAt),
 			descriptionVersion: row.DescriptionVersion, PullRequests: append([]PullRequest{}, linked[row.ID]...),
 			Fields: Fields{Title: &row.Title, Description: &row.Description, StatusID: &row.StatusID, Rank: &row.Rank,
 				Type: &row.Type, Priority: &row.Priority, Project: database.TextOrNil(row.Project), AssigneeID: database.UUIDOrNil(row.AssigneeID),
-				Labels: append([]string{}, row.Labels...), DueAt: database.TimeOrNil(row.DueAt), ParentID: database.UUIDOrNil(row.ParentID),
+				Labels: append([]string{}, row.Labels...), DueAt: database.TimeOrNil(row.DueAt), DueOn: database.DateOrNil(row.DueOn), ParentID: database.UUIDOrNil(row.ParentID),
 				BlockedBy: append([]pgtype.UUID{}, row.BlockedBy...)}}
 		if row.Estimate.Valid {
 			t.Estimate = &row.Estimate.Int32

@@ -12,9 +12,9 @@ import (
 )
 
 const createNote = `-- name: CreateNote :exec
-INSERT INTO notes (team_id, id, title, body, folder, pin, conflict_of, trashed_at)
+INSERT INTO notes (team_id, id, title, body, folder, pin, conflict_of, created_by, trashed_at)
 VALUES ($1, $2, $3, $4, $5, $6,
-    $7, CASE WHEN $8::boolean THEN now() END)
+    $7, $8, CASE WHEN $9::boolean THEN now() END)
 `
 
 type CreateNoteParams struct {
@@ -25,6 +25,7 @@ type CreateNoteParams struct {
 	Folder     string
 	Pin        pgtype.Text
 	ConflictOf pgtype.UUID
+	CreatedBy  pgtype.UUID
 	Trashed    bool
 }
 
@@ -37,6 +38,7 @@ func (q *Queries) CreateNote(ctx context.Context, arg CreateNoteParams) error {
 		arg.Folder,
 		arg.Pin,
 		arg.ConflictOf,
+		arg.CreatedBy,
 		arg.Trashed,
 	)
 	return err
@@ -57,7 +59,7 @@ func (q *Queries) DeleteNote(ctx context.Context, arg DeleteNoteParams) error {
 }
 
 const listNotes = `-- name: ListNotes :many
-SELECT id, title, body, body_version, folder, pin, conflict_of, version, created_at, updated_at, trashed_at
+SELECT id, title, body, body_version, folder, pin, conflict_of, version, created_by, created_at, updated_at, trashed_at
 FROM notes WHERE team_id = $1 AND id = ANY($2::uuid[])
 `
 
@@ -75,6 +77,7 @@ type ListNotesRow struct {
 	Pin         pgtype.Text
 	ConflictOf  pgtype.UUID
 	Version     int64
+	CreatedBy   pgtype.UUID
 	CreatedAt   pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
 	TrashedAt   pgtype.Timestamptz
@@ -98,6 +101,7 @@ func (q *Queries) ListNotes(ctx context.Context, arg ListNotesParams) ([]ListNot
 			&i.Pin,
 			&i.ConflictOf,
 			&i.Version,
+			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.TrashedAt,

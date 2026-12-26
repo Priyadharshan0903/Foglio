@@ -29,6 +29,7 @@ type Note struct {
 	Version int64       `json:"version"`
 	Fields
 	ConflictOf *pgtype.UUID `json:"conflictOf"`
+	CreatedBy  *pgtype.UUID `json:"createdBy"`
 	CreatedAt  time.Time    `json:"createdAt"`
 	UpdatedAt  time.Time    `json:"updatedAt"`
 	TrashedAt  *time.Time   `json:"trashedAt"`

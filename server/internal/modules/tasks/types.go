@@ -29,6 +29,7 @@ type Fields struct {
 	AssigneeID  *pgtype.UUID  `json:"assigneeId"`
 	Labels      Labels        `json:"labels"`
 	DueAt       *time.Time    `json:"dueAt"`
+	DueOn       *pgtype.Date  `json:"dueOn"`
 	Estimate    *int32        `json:"estimate"`
 	ParentID    *pgtype.UUID  `json:"parentId"`
 	BlockedBy   []pgtype.UUID `json:"blockedBy"`
@@ -58,7 +59,7 @@ func (f *Fields) valid() bool {
 	if !database.ValidText(f.Title, 500) || strings.TrimSpace(*f.Title) == "" || !database.ValidText(f.Description, maxDescription) ||
 		!database.ValidText(f.StatusID, 80) || f.Rank == nil || !rank.MatchString(*f.Rank) || !database.ValidOptionalText(f.Project, 120) ||
 		f.Type == nil || (*f.Type != "story" && *f.Type != "task" && *f.Type != "bug") ||
-		f.Priority == nil || *f.Priority < 0 || *f.Priority > 4 || (f.Estimate != nil && *f.Estimate < 0) || !database.ValidOptionalTime(f.DueAt) ||
+		f.Priority == nil || *f.Priority < 0 || *f.Priority > 4 || (f.Estimate != nil && *f.Estimate < 0) || !database.ValidOptionalTime(f.DueAt) || !database.ValidOptionalDate(f.DueOn) ||
 		f.Labels == nil || len(f.Labels) > 20 || f.BlockedBy == nil || len(f.BlockedBy) > 20 {
 		return false
 	}
@@ -77,14 +78,42 @@ func (f *Fields) valid() bool {
 	return true
 }
 
+// settleDue makes dueAt and dueOn agree after an edit. An app that knows only dueAt sends the
+// start of the day in its own time zone, so the nearest midnight in UTC is the day that was
+// meant. When dueOn changes, dueAt becomes 11:00 UTC. That is the same day from UTC-11 to
+// UTC+12, and still the nearest to its own midnight.
+func (f *Fields) settleDue(dueAt pgtype.Timestamptz, dueOn pgtype.Date) {
+	sent := database.Date(f.DueOn)
+	if sent.Valid != dueOn.Valid || !sent.Time.Equal(dueOn.Time) {
+		f.DueAt = nil
+		if f.DueOn != nil {
+			at := f.DueOn.Time.Add(11 * time.Hour)
+			f.DueAt = &at
+		}
+		return
+	}
+	if f.DueAt == nil {
+		f.DueOn = nil
+	} else if !dueAt.Valid || !f.DueAt.Equal(dueAt.Time) {
+		nearest := f.DueAt.UTC().Add(12 * time.Hour)
+		if nearest.Year() > 9999 {
+			nearest = f.DueAt.UTC()
+		}
+		f.DueOn = &pgtype.Date{Time: time.Date(nearest.Year(), nearest.Month(), nearest.Day(), 0, 0, 0, 0, time.UTC), Valid: true}
+	}
+}
+
 type Task struct {
 	ID           pgtype.UUID `json:"id"`
 	TicketNumber int64       `json:"ticketNumber"`
 	Version      int64       `json:"version"`
 	Fields
+	CreatedBy    *pgtype.UUID  `json:"createdBy"`
 	CreatedAt    time.Time     `json:"createdAt"`
 	UpdatedAt    time.Time     `json:"updatedAt"`
+	StartedAt    *time.Time    `json:"startedAt"`
 	CompletedAt  *time.Time    `json:"completedAt"`
+	CanceledAt   *time.Time    `json:"canceledAt"`
 	PullRequests []PullRequest `json:"pullRequests"`
 
 	descriptionVersion int64
