@@ -5,6 +5,10 @@ struct TaskSettings: View {
     let store: Store
     @State private var managingStatuses = false
     private var access = StatusEditingAccess()
+    #if FOGLIO_DEV
+    @Environment(WorkspaceSession.self) private var workspaces: WorkspaceSession?
+    @State private var managingLabels = false
+    #endif
     private var theme: Theme { state.theme }
 
     init(state: AppState, store: Store) { self.state = state; self.store = store }
@@ -35,6 +39,23 @@ struct TaskSettings: View {
                     }
                 }
             }
+            #if FOGLIO_DEV
+            if let workspaces, workspaces.activeTeam != nil {
+                SettingsCard("Labels") {
+                    SettingsRow("Team labels", hint: "Everyone on the team uses and changes the same labels.") {
+                        Button("Manage labels…") { managingLabels = true }.buttonStyle(.secondaryAction)
+                    }
+                    if !store.plan.labels.isEmpty {
+                        SettingsBlock {
+                            FlowLayout(spacing: 6, lineSpacing: 6) {
+                                ForEach(store.plan.labels) { ColorTag(text: $0.name, color: store.plan.color(ofLabel: $0.name, theme)) }
+                            }
+                        }
+                    }
+                }
+                .sheet(isPresented: $managingLabels) { TeamLabelManager(session: workspaces, theme: theme) }
+            }
+            #endif
         }
         .sheet(isPresented: $managingStatuses) { TaskStatusManager(store: store, theme: theme, editing: editing) }
     }
