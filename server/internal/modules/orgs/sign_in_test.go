@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Priyadharshan0903/Foglio/server/internal/signin"
-	"github.com/Priyadharshan0903/Foglio/server/internal/signin/signintest"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/signin"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/signin/signintest"
 	"github.com/Priyadharshan0903/Foglio/server/internal/testkit"
 )
 

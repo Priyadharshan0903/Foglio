@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Priyadharshan0903/Foglio/server/internal/webpage"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/webpage"
 )
 
 const thisMac = "http://127.0.0.1:8788"

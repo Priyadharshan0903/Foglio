@@ -1,6 +1,6 @@
 package github
 
-import "github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
+import "github.com/Priyadharshan0903/Foglio/server/internal/platform/githubapp"
 
 // Overview is what an organization has connected. It is not available on a server without
 // a GitHub App.

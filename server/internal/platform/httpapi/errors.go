@@ -8,7 +8,7 @@ import (
 	"net/http"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/logging"
-	"github.com/Priyadharshan0903/Foglio/server/internal/signin"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/signin"
 )
 
 // Error is a problem the caller can read. Its message says what happened and what to do

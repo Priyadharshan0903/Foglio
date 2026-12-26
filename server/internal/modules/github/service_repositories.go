@@ -4,10 +4,10 @@ import (
 	"context"
 	"time"
 
-	"github.com/Priyadharshan0903/Foglio/server/internal/database"
-	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/tasks"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/changefeed"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database/db"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/logging"
 	"github.com/jackc/pgx/v5/pgtype"
 )

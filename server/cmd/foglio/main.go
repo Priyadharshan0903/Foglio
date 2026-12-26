@@ -13,17 +13,17 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Priyadharshan0903/Foglio/server/internal/database"
-	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
-	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/github"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/notes"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/orgs"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/tasks"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/changefeed"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database/db"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/githubapp"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/logging"
-	"github.com/Priyadharshan0903/Foglio/server/internal/signin"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/signin"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 

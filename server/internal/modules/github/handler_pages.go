@@ -9,7 +9,7 @@ import (
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/logging"
-	"github.com/Priyadharshan0903/Foglio/server/internal/webpage"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/webpage"
 )
 
 const notYou = "If you didn’t start this in Foglio, close this page."

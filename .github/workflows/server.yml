@@ -47,7 +47,7 @@ jobs:
         run: |
           sqlc vet
           sqlc generate
-          test -z "$(git status --porcelain -- internal/database/db)"
+          test -z "$(git status --porcelain -- internal/platform/database/db)"
       - name: Lint
         run: ../scripts/backend.sh lint
       - name: Test

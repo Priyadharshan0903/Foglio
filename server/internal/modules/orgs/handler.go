@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
-	"github.com/Priyadharshan0903/Foglio/server/internal/signin"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/signin"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 

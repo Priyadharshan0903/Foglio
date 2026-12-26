@@ -9,8 +9,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/orgs"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database/db"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
 	"github.com/Priyadharshan0903/Foglio/server/internal/testkit"
 	"github.com/jackc/pgx/v5/pgxpool"

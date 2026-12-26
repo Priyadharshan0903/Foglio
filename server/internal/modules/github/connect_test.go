@@ -24,8 +24,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/github"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/githubapp"
 	"github.com/Priyadharshan0903/Foglio/server/internal/testkit"
 )
 

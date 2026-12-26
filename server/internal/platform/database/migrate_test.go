@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/Priyadharshan0903/Foglio/server/internal/database"
-	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database/db"
 	"github.com/Priyadharshan0903/Foglio/server/internal/testkit"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
