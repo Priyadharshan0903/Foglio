@@ -120,6 +120,32 @@ func renderSettingsPreviewsIfRequested() {
                    content: SettingsView(state: state, store: team, initialPane: .integrations).environment(\.theme, state.theme).environment(session))
         }
     }
+    let server = try! api.server(api.first.id)
+    server.columns.insert(["id": "review", "name": "In review", "category": "inProgress", "color": "#8b5cf6"], at: 3)
+    server.columns.insert(["id": "ready", "name": "Ready to release", "category": "inProgress"], at: 4)
+    server.columns.append(["id": "canceled", "name": "Canceled", "category": "canceled"])
+    server.announceColumns()
+    // The editors above were never closed, and an open task holds back sync.
+    team.editingTaskIds = []
+    ready = false
+    Task {
+        await session.syncTasks()
+        for (label, status) in [("Search team members", "review"), ("Refresh the download page", "ready"), ("Print the old handbook", "canceled")] {
+            if !team.tasks.contains(where: { $0.label == label }) { team.addTask(TaskItem(label: label)) }
+            team.setStatus(taskId: team.tasks.first { $0.label == label }!.id, statusID: status)
+        }
+        await session.syncTasks(); ready = true
+    }
+    while !ready { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    for mode in [ThemeMode.dark, .light] {
+        state.themeMode = mode
+        for (name, layout, width) in [("board", TaskLayout.board, CGFloat(1840)), ("board-narrow", .board, 760), ("list", .list, 900)] {
+            state.taskLayout = layout
+            render("team-statuses-\(name)-" + mode.rawValue, width: width, height: 640,
+                   content: MainWindowView(state: state, store: team, calendar: calendar).environment(session))
+        }
+    }
+    state.taskLayout = .board
     api.accounts = []
     for (name, wait) in [("empty", false), ("waiting", true)] {
         ready = false
