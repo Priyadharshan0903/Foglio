@@ -15,6 +15,8 @@ struct DropdownOption {
     /// A submenu, in the system menu only.
     var children: [DropdownOption] = []
     var isDivider = false
+    /// Off for a choice that is not one of the things being searched, such as "Unassigned".
+    var searchable = true
     let action: () -> Void
 
     /// A line between groups, in the system menu only.
@@ -70,6 +72,9 @@ struct ThemedDropdown: View {
     var search: String?
     var add: ((String) -> Void)?
     var multiple = false
+    /// Puts the best matches at the top instead of keeping the order of `options`.
+    var bestFirst = false
+    var noMatches = "No matches"
     var options: [DropdownOption]
     @State private var presented = false
     @State private var anchor = MenuAnchor.Reference()
@@ -101,7 +106,7 @@ struct ThemedDropdown: View {
             .help(value.map { title + " · " + $0 } ?? title)
             .background(MenuAnchor(reference: anchor).accessibilityHidden(true))
             .dropdown(isPresented: Binding { presented && search != nil } set: { presented = $0 }) {
-                DropdownPanel(title: title, theme: theme, search: search ?? "", add: add, multiple: multiple,
+                DropdownPanel(title: title, theme: theme, search: search ?? "", add: add, multiple: multiple, bestFirst: bestFirst, noMatches: noMatches,
                               options: options, close: { presented = false })
             }
     }
@@ -136,6 +141,8 @@ struct DropdownPanel: View {
     let search: String
     var add: ((String) -> Void)?
     var multiple = false
+    var bestFirst = false
+    var noMatches = "No matches"
     let options: [DropdownOption]
     let close: () -> Void
     @State private var query = ""
@@ -145,11 +152,25 @@ struct DropdownPanel: View {
     func rows(matching query: String) -> [DropdownOption] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return options }
+        if bestFirst {
+            let ranked = options.filter(\.searchable).compactMap { option in Self.rank(option.title, for: trimmed).map { ($0, option) } }
+            return (0...2).flatMap { rank in ranked.filter { $0.0 == rank }.map(\.1) }
+        }
         var found = options.filter { $0.title.localizedCaseInsensitiveContains(trimmed) }
         if let add, !found.contains(where: { $0.title.caseInsensitiveCompare(trimmed) == .orderedSame }) {
             found.append(DropdownOption("Use “\(trimmed)”", .plus) { add(trimmed) })
         }
         return found
+    }
+
+    /// 0 when the title starts with the query, 1 when a later word does, and 2 for any other match.
+    private static func rank(_ title: String, for query: String) -> Int? {
+        guard title.matchRange(of: query) != nil else { return nil }
+        func starts(at index: String.Index) -> Bool {
+            title.range(of: query, options: [.caseInsensitive, .diacriticInsensitive, .anchored], range: index..<title.endIndex) != nil
+        }
+        if starts(at: title.startIndex) { return 0 }
+        return title.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains { starts(at: $0.startIndex) } ? 1 : 2
     }
 
     static func nextIndex(in choices: [DropdownOption], from cursor: Int, direction: Int) -> Int? {
@@ -159,6 +180,12 @@ struct DropdownPanel: View {
             if choices[next].enabled { return next }
         }
         return nil
+    }
+
+    /// The keyboard stays in the search field, so VoiceOver would not notice the highlighted row.
+    private func announce(_ choices: [DropdownOption]) {
+        let row = choices.indices.contains(cursor) ? choices[cursor] : nil
+        AccessibilityNotification.Announcement(row.map { [$0.title, $0.hint].compactMap { $0 }.joined(separator: ", ") } ?? noMatches).post()
     }
 
     private func choose(_ row: DropdownOption) {
@@ -176,10 +203,10 @@ struct DropdownPanel: View {
                 TextField(search, text: $query).textFieldStyle(.plain).focused($searching)
                     .accessibilityLabel(search)
                     .onSubmit { if choices.indices.contains(cursor) { choose(choices[cursor]) } }
-                    .onChange(of: query) { _, _ in cursor = choices.firstIndex(where: \.enabled) ?? 0 }
+                    .onChange(of: query) { _, _ in cursor = choices.firstIndex(where: \.enabled) ?? 0; announce(choices) }
             }.padding(8).background(theme.field, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
             if choices.isEmpty {
-                Text(query.isEmpty ? "No options available" : "No matches")
+                Text(query.isEmpty ? "No options available" : noMatches)
                     .foregroundStyle(theme.muted).padding(9)
             } else {
                 ScrollViewReader { proxy in
@@ -206,12 +233,12 @@ struct DropdownPanel: View {
         .tint(theme.accentDeep).preferredColorScheme(theme.isDark ? .dark : .light)
         .accessibilityElement(children: .contain).accessibilityLabel(title)
         .onAppear {
-            cursor = choices.firstIndex(where: { $0.selected && $0.enabled }) ?? choices.firstIndex(where: \.enabled) ?? 0
+            cursor = choices.firstIndex(where: { $0.selected && $0.enabled && $0.searchable }) ?? choices.firstIndex(where: \.enabled) ?? 0
             searching = true
         }
         .onKeyPress(keys: [.upArrow, .downArrow]) { key in
             let direction = key.key == .downArrow ? 1 : -1
-            if let next = Self.nextIndex(in: choices, from: cursor, direction: direction) { cursor = next }
+            if let next = Self.nextIndex(in: choices, from: cursor, direction: direction) { cursor = next; announce(choices) }
             return .handled
         }
         .onExitCommand(perform: close)
@@ -226,7 +253,7 @@ struct DropdownPanel: View {
                 Text(option.title).lineLimit(1)
                     .font(option.face.map { Font(Typo.font($0, Theme.TextSize.document.points) as CTFont) } ?? Theme.font(.body))
                 Spacer(minLength: 4)
-                if let hint = option.hint { ShortcutLabel(hint).font(Theme.font(.caption)).foregroundStyle(theme.muted) }
+                if let hint = option.hint { ShortcutLabel(hint).font(Theme.font(.caption)).foregroundStyle(theme.muted).lineLimit(1).truncationMode(.middle) }
                 if option.selected { GlyphIcon(.check).foregroundStyle(theme.accentDeep) }
             }.padding(.horizontal, 8).frame(height: Theme.Size.control)
                 .background(cursor == index && option.enabled ? theme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.small))

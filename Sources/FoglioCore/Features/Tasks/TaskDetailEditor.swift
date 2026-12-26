@@ -25,7 +25,7 @@ struct TaskDetailEditor: View {
     @State private var priority: TaskPriority
     @State private var kind: TaskKind
     @State private var project: String
-    @State private var assignee: String
+    @State private var assignee: Assignee
     @State private var labels: String
     @State private var hasDueDate: Bool
     @State private var dueDate: Date
@@ -72,7 +72,7 @@ struct TaskDetailEditor: View {
         let shownStatusID = store.status(for: task).id
         _statusID = State(initialValue: shownStatusID); _originalStatusID = State(initialValue: shownStatusID); _lane = State(initialValue: task.lane)
         _priority = State(initialValue: task.taskPriority); _kind = State(initialValue: task.kind)
-        _project = State(initialValue: task.project ?? ""); _assignee = State(initialValue: task.assignee ?? "")
+        _project = State(initialValue: task.project ?? ""); _assignee = State(initialValue: task.assignedTo)
         _labels = State(initialValue: (task.labels ?? []).joined(separator: ", "))
         _hasDueDate = State(initialValue: task.dueDate != nil)
         _dueDate = State(initialValue: task.dueDate ?? Calendar.current.startOfDay(for: Clock.now()))
@@ -90,18 +90,19 @@ struct TaskDetailEditor: View {
     }
     private var valid: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && name.count <= 400
-            && project.count <= 120 && assignee.count <= 120 && labelValues.count <= 20
+            && project.count <= 120 && typedAssignee.count <= 120 && labelValues.count <= 20
             && labelValues.allSatisfy { $0.utf8.count <= 80 } && newItemTitle.count <= 400
             && (titleEdit?.title.count ?? 0) <= 400 && (!kind.isSubItem || parentID != nil)
     }
     private var validationHint: String {
         if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Enter a title to create the task." }
         if name.count > 400 { return "Keep the title within 400 characters." }
-        if project.count > 120 || assignee.count > 120 { return "Project and assignee can each have 120 characters." }
+        if project.count > 120 || typedAssignee.count > 120 { return "Project and assignee can each have 120 characters." }
         if newItemTitle.count > 400 || (titleEdit?.title.count ?? 0) > 400 { return "Keep each sub-item within 400 characters." }
         if kind.isSubItem && parentID == nil { return "Choose the story this belongs to." }
         return "Use up to 20 labels of 80 bytes each."
     }
+    private var typedAssignee: String { if case .name(let name) = assignee { name } else { "" } }
     private var newItemTitle: String { newItem.trimmingCharacters(in: .whitespacesAndNewlines) }
     /// A type changed to story has to be saved before it can be split up.
     private var takesSubItems: Bool { !isNew && kind == .story && task.takesSubItems }
@@ -119,7 +120,7 @@ struct TaskDetailEditor: View {
     }
     private var hasChanges: Bool {
         name != task.label || details != task.meta || statusID != originalStatusID || lane != task.lane
-            || kind != task.kind || priority != task.taskPriority || project != (task.project ?? "") || assignee != (task.assignee ?? "")
+            || kind != task.kind || priority != task.taskPriority || project != (task.project ?? "") || assignee != task.assignedTo
             || labelValues != (task.labels ?? []) || hasDueDate != (task.dueDate != nil)
             || (hasDueDate && dueDate != task.dueDate) || estimate != (task.estimate ?? 0) || parentID != task.parentID || links != originalLinks
             || attachments != (task.attachments ?? []) || !newItemTitle.isEmpty || titleChanged
@@ -339,8 +340,16 @@ struct TaskDetailEditor: View {
             DropdownOption(list.label, .list, selected: list == lane) { lane = list }
         })
     }
-    private var assigneeField: some View {
-        suggestions("Assignee", symbol: .user, placeholder: "Unassigned", selection: $assignee, values: store.tasks.compactMap(\.assignee))
+    @ViewBuilder private var assigneeField: some View {
+        if store.choosesPeople {
+            PersonField(store: store, selection: $assignee)
+            #if FOGLIO_DEV
+                .task { await workspaces?.loadPeople() }
+            #endif
+        } else {
+            suggestions("Assignee", symbol: .user, placeholder: "Unassigned", selection: Binding { typedAssignee } set: { assignee = Assignee(name: $0) },
+                        values: store.tasks.compactMap(\.assignee))
+        }
     }
     private var projectField: some View {
         suggestions("Project", symbol: .layers, placeholder: "No project", selection: $project,
@@ -528,7 +537,9 @@ struct TaskDetailEditor: View {
         updated.priority = priority
         updated.setType(kind.type)
         updated.project = project.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-        updated.assignee = assignee.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+        if assignee != task.assignedTo {
+            store.assign(store.choosesPeople ? assignee : Assignee(name: typedAssignee.trimmingCharacters(in: .whitespacesAndNewlines)), to: &updated)
+        }
         updated.labels = labelValues; updated.dueDate = hasDueDate ? dueDate : nil
         updated.estimate = estimate == 0 ? nil : estimate
         if kind.isSubItem || kind != task.kind { updated.parentID = kind.isSubItem ? parentID : nil }
