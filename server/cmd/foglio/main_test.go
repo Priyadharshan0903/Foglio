@@ -9,6 +9,7 @@ import (
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/github"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/orgs"
+	"github.com/Priyadharshan0903/Foglio/server/internal/modules/projects"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/tasks"
 )
 
@@ -61,7 +62,7 @@ func TestSignInFromEnv(t *testing.T) {
 // Module tests connect the routes themselves, so this catches one missing from the real server.
 func TestTeamRoutes(t *testing.T) {
 	mux := http.NewServeMux()
-	taskService := tasks.NewService(nil, github.PullRequests{})
+	taskService := tasks.NewService(nil, github.PullRequests{}, projects.Named{})
 	addTeamRoutes(mux, nil, orgs.LocalDevice, taskService, github.NewService(nil, nil, taskService, slog.Default()), slog.Default())
 	for _, route := range []string{
 		"GET /v1/me", "GET /v1/orgs", "POST /v1/orgs", "POST /v1/orgs/{org}/teams", "GET /v1/orgs/{org}/members",

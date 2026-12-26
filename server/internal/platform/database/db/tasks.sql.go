@@ -18,7 +18,7 @@ WITH ticket AS (
     SELECT s.category FROM statuses s WHERE s.team_id = $1 AND s.id = $2::text
 )
 INSERT INTO tasks (team_id, id, ticket_number, title, description, status_id, rank, type, priority,
-    project, assignee_id, due_at, due_on, estimate, parent_id, created_by, started_at, completed_at, canceled_at)
+    project_id, assignee_id, due_at, due_on, estimate, parent_id, created_by, started_at, completed_at, canceled_at)
 SELECT $1, $3, last_number, $4, $5, $2::text,
     $6, $7, $8, $9, $10,
     $11, $12, $13, $14, $15,
@@ -37,7 +37,7 @@ type CreateTaskParams struct {
 	Rank        string
 	Type        string
 	Priority    int32
-	Project     pgtype.Text
+	ProjectID   pgtype.UUID
 	AssigneeID  pgtype.UUID
 	DueAt       pgtype.Timestamptz
 	DueOn       pgtype.Date
@@ -56,7 +56,7 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) error {
 		arg.Rank,
 		arg.Type,
 		arg.Priority,
-		arg.Project,
+		arg.ProjectID,
 		arg.AssigneeID,
 		arg.DueAt,
 		arg.DueOn,
@@ -86,7 +86,7 @@ func (q *Queries) DeleteTask(ctx context.Context, arg DeleteTaskParams) (int64, 
 
 const listTasks = `-- name: ListTasks :many
 SELECT t.id, t.ticket_number, t.title, t.description, t.description_version, t.status_id, t.rank, t.type,
-    t.priority, t.project, t.assignee_id,
+    t.priority, t.project_id, (SELECT p.name FROM projects p WHERE p.id = t.project_id) AS project, t.assignee_id,
     ARRAY(SELECT l.name FROM task_labels tl JOIN labels l ON l.team_id = tl.team_id AND l.id = tl.label_id
           WHERE tl.team_id = t.team_id AND tl.task_id = t.id ORDER BY tl.position, l.id)::text[] AS labels,
     t.due_at, t.due_on, t.estimate,
@@ -121,6 +121,7 @@ type ListTasksRow struct {
 	Rank               string
 	Type               string
 	Priority           int32
+	ProjectID          pgtype.UUID
 	Project            pgtype.Text
 	AssigneeID         pgtype.UUID
 	Labels             []string
@@ -162,6 +163,7 @@ func (q *Queries) ListTasks(ctx context.Context, arg ListTasksParams) ([]ListTas
 			&i.Rank,
 			&i.Type,
 			&i.Priority,
+			&i.ProjectID,
 			&i.Project,
 			&i.AssigneeID,
 			&i.Labels,
@@ -292,7 +294,7 @@ WITH picked AS (
 )
 UPDATE tasks t SET
     title = $3, description = $4, status_id = $2::text, rank = $5,
-    type = $6, priority = $7, project = $8, assignee_id = $9,
+    type = $6, priority = $7, project_id = $8, assignee_id = $9,
     due_at = $10, due_on = $11, estimate = $12,
     parent_id = CASE WHEN $13::boolean THEN t.parent_id ELSE $14 END,
     started_at = coalesce(t.started_at, CASE WHEN (SELECT category FROM picked) = 'inProgress' THEN now() END),
@@ -311,7 +313,7 @@ type UpdateTaskParams struct {
 	Rank        string
 	Type        string
 	Priority    int32
-	Project     pgtype.Text
+	ProjectID   pgtype.UUID
 	AssigneeID  pgtype.UUID
 	DueAt       pgtype.Timestamptz
 	DueOn       pgtype.Date
@@ -331,7 +333,7 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) error {
 		arg.Rank,
 		arg.Type,
 		arg.Priority,
-		arg.Project,
+		arg.ProjectID,
 		arg.AssigneeID,
 		arg.DueAt,
 		arg.DueOn,
