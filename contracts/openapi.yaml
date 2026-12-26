@@ -387,14 +387,69 @@ paths:
         default: {$ref: '#/components/responses/Error'}
     delete:
       operationId: deleteTask
-      summary: Delete a task permanently and remove links to it
+      summary: Move a task to the trash, or delete it permanently
+      description: >-
+        The change feed sends a task in the trash as a deleted one, so an app that does not know the trash removes it. Edits
+        to it return 404. Its links to other tasks are hidden and come back when it is restored.
+      security: [{signIn: []}, {localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+        - name: permanent
+          in: query
+          description: Send true to delete a task that is already in the trash, with its history.
+          schema: {type: string, enum: ['true']}
+      responses:
+        '204':
+          description: In the trash, or deleted. Its ticket number is not used again.
+        '404': {$ref: '#/components/responses/Gone'}
+        '409':
+          description: A permanent delete of a task that is not in the trash, or the operation ID was used for a different item.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/tasks/trash:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+    get:
+      operationId: listTaskTrash
+      summary: List the tasks in the trash, newest first
+      description: The server does not empty the trash.
+      security: [{signIn: []}, {localDevice: []}]
+      responses:
+        '200':
+          description: The 200 tasks that were deleted last.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tasks, hasMore]
+                properties:
+                  tasks:
+                    type: array
+                    maxItems: 200
+                    items: {$ref: '#/components/schemas/Task'}
+                  hasMore: {type: boolean, description: Older ones appear after some of these are restored or deleted.}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/tasks/{task}/restore:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+      - name: task
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    post:
+      operationId: restoreTask
+      summary: Take a task out of the trash
+      description: >-
+        The change feed sends it again, and also the tasks that have it as their parent or blocker. It loses its own parent
+        if that is no longer a story.
       security: [{signIn: []}, {localDevice: []}]
       parameters:
         - $ref: '#/components/parameters/Operation'
       responses:
-        '204':
-          description: Deleted. Its ticket number is not used again.
-        '404': {$ref: '#/components/responses/Gone'}
+        '200': {$ref: '#/components/responses/Task'}
+        '404':
+          description: The task is not in the trash.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
         '409': {$ref: '#/components/responses/OperationInUse'}
         default: {$ref: '#/components/responses/Error'}
   /v1/teams/{team}/tasks/{task}/history:
@@ -410,7 +465,7 @@ paths:
       description: >-
         For the next page, send the seq of the last entry as before, while hasMore is true. Edits saved before the server
         kept history are missing, and so are moves within a column, pull request updates, and a parent or blocker that
-        disappeared because that task was deleted. Deleting a task deletes its history.
+        disappeared because that task was deleted. Deleting a task permanently deletes its history.
       security: [{signIn: []}, {localDevice: []}]
       parameters:
         - name: before
@@ -761,7 +816,7 @@ components:
     Task:
       type: object
       allOf: [{$ref: '#/components/schemas/TaskFields'}]
-      required: [id, ticketNumber, version, title, description, statusId, rank, type, priority, project, assigneeId, labels, dueAt, dueOn, estimate, parentId, blockedBy, createdBy, createdAt, updatedAt, startedAt, completedAt, canceledAt, pullRequests]
+      required: [id, ticketNumber, version, title, description, statusId, rank, type, priority, project, assigneeId, labels, dueAt, dueOn, estimate, parentId, blockedBy, createdBy, createdAt, updatedAt, startedAt, completedAt, canceledAt, trashedAt, pullRequests]
       properties:
         id: {type: string, format: uuid}
         ticketNumber: {type: integer, format: int64, minimum: 1, description: Show it after the team's ticketKey, as in PLAT-42.}
@@ -775,6 +830,7 @@ components:
           description: The first time the task was in an inProgress column. Null for tasks that started before the server kept it.
         completedAt: {type: [string, 'null'], format: date-time, description: Set by the server while the task is in a done column.}
         canceledAt: {type: [string, 'null'], format: date-time, description: Set by the server while the task is in a canceled column.}
+        trashedAt: {type: [string, 'null'], format: date-time, description: Set only in the list of tasks in the trash.}
         pullRequests:
           type: array
           description: >-
@@ -804,8 +860,8 @@ components:
         field:
           type: string
           description: >-
-            title, description, status, type, priority, project, assignee, labels, dueAt, dueOn, estimate, parent or
-            blockedBy. A new due date gives both dueOn and dueAt, so show only dueOn.
+            title, description, status, type, priority, project, assignee, labels, dueAt, dueOn, estimate, parent, blockedBy
+            or trashed, which is true or false. A new due date gives both dueOn and dueAt, so show only dueOn.
             More can be added, so ignore one you do not know.
         old: {}
         new: {}

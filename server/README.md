@@ -161,7 +161,9 @@ These routes use the same development credential. Every route checks that the ca
 | `GET /v1/teams/{team}/changes?after=<cursor>` | Up to 100 items changed since the cursor, each with its current content. |
 | `POST /v1/teams/{team}/tasks` | Create a task with an ID chosen by the client. The server assigns the ticket number. |
 | `PATCH /v1/teams/{team}/tasks/{task}` | Change the fields that are sent. |
-| `DELETE /v1/teams/{team}/tasks/{task}` | Delete a task and its history permanently. |
+| `DELETE /v1/teams/{team}/tasks/{task}` | Move a task to the trash. With `?permanent=true`, delete one that is in the trash, and its history. |
+| `GET /v1/teams/{team}/tasks/trash` | The 200 tasks deleted last, newest first. |
+| `POST /v1/teams/{team}/tasks/{task}/restore` | Take a task out of the trash. |
 | `GET /v1/teams/{team}/tasks/{task}/history?before=<seq>` | Who created the task and what each edit changed, 50 at a time, newest first. |
 
 Each write needs an `Idempotency-Key` header with a new UUID. Reuse it when retrying. A repeated operation returns the current item and changes nothing.
@@ -171,6 +173,8 @@ Edits to different fields are all kept. For the same field, the last write to re
 Only a story can have sub-items, one level deep. The server refuses a story with a parent, a parent that is not a story, and turning a story with sub-items into a task or bug. It checks this only when `type` or `parentId` changes, so tasks saved before the rule stay editable.
 
 To catch up, start at cursor 0, apply each page, save its `cursor` and continue while `hasMore` is true. An item without content was deleted. Changes are never pruned, so an old cursor always works. Add `kind`, as in `?after=40&kind=note`, to read only some kinds. Keep a separate cursor for each combination.
+
+In the change feed, a task in the trash looks deleted, so an app from before the trash does not show it as a normal card. Edits to it return `404`. Its links stay hidden until it is restored, and sub-items of a story in the trash stay on the board. The server does not empty the trash.
 
 A due date is a day, `dueOn`. Older apps send and read `dueAt`, a moment, and the server keeps the two together. `createdBy`, `startedAt`, `completedAt` and `canceledAt` are set by the server. Migration `00012` fills in `createdBy` and `dueOn` for older tasks. It cannot know when they started, so `startedAt` stays empty.
 
