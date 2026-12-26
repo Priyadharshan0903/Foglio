@@ -18,6 +18,7 @@ import (
 	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
 	legacy "github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/notes"
+	"github.com/Priyadharshan0903/Foglio/server/internal/modules/orgs"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/tasks"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/changefeed"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
@@ -85,9 +86,9 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	github := legacy.NewGitHub(pool, app, logger)
 	switch {
 	case localDev:
-		addTeamRoutes(legacy.NewLocalRouter(mux, pool, logger), pool, github)
+		addTeamRoutes(mux, pool, orgs.LocalDevice, github, logger)
 	case people != nil:
-		addTeamRoutes(legacy.NewRouter(mux, pool, people, logger), pool, github)
+		addTeamRoutes(mux, pool, people.Check, github, logger)
 	default:
 		logger.InfoContext(ctx, "team routes are off until sign-in is set up")
 	}
@@ -121,10 +122,12 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 }
 
 // addTeamRoutes connects every module. A new module is added here and in testkit.
-func addTeamRoutes(router *httpapi.Router, pool *pgxpool.Pool, github *legacy.GitHub) {
-	taskService := tasks.NewService(pool, legacy.PullRequests{})
-	legacy.RegisterWorkspaces(router, pool, github, taskService)
+func addTeamRoutes(mux *http.ServeMux, pool *pgxpool.Pool, signIn httpapi.SignIn, github *legacy.GitHub, logger *slog.Logger) {
+	orgService, taskService := orgs.NewService(pool), tasks.NewService(pool, legacy.PullRequests{})
+	router := &httpapi.Router{Mux: mux, SignIn: signIn, FindUser: orgService.FindUser, Logger: logger}
+	orgs.Register(router, orgService)
 	tasks.Register(router, taskService)
+	legacy.RegisterGitHub(router, pool, github, taskService)
 	notes.Register(router, notes.NewService(pool))
 	changefeed.Register(router, pool, map[string]changefeed.Loader{
 		tasks.Kind: changefeed.Items(taskService.Load),

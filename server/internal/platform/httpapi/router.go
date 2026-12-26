@@ -19,11 +19,13 @@ const (
 	ContentBody = 2 << 20
 )
 
+// SignIn finds out who sent a bearer token, which is empty when there was none.
+type SignIn func(ctx context.Context, token string) (signin.Person, error)
+
 // Router serves the routes that need a signed-in person.
 type Router struct {
-	Mux *http.ServeMux
-	// SignIn finds out who sent a bearer token, which is empty when there was none.
-	SignIn func(ctx context.Context, token string) (signin.Person, error)
+	Mux    *http.ServeMux
+	SignIn SignIn
 	// FindUser returns the person's user ID, or Forbidden when Foglio does not know them.
 	FindUser func(context.Context, signin.Person) (pgtype.UUID, error)
 	Logger   *slog.Logger

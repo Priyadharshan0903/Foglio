@@ -1,4 +1,4 @@
-package database_test
+package orgs_test
 
 import (
 	"encoding/json"
@@ -10,8 +10,9 @@ import (
 	"testing"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
-	"github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
-	platform "github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
+	legacy "github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
+	"github.com/Priyadharshan0903/Foglio/server/internal/modules/orgs"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
 	"github.com/Priyadharshan0903/Foglio/server/internal/testkit"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -57,8 +58,7 @@ func workspaceClient(t *testing.T, mux http.Handler) sendRequest {
 }
 
 func registerLocal(mux *http.ServeMux, pool *pgxpool.Pool) {
-	router := httpapi.NewLocalRouter(mux, pool, slog.Default())
-	testkit.AddTeamRoutes(router, pool, httpapi.NewGitHub(pool, nil, slog.Default()))
+	testkit.AddTeamRoutes(mux, pool, orgs.LocalDevice, legacy.NewGitHub(pool, nil, slog.Default()), slog.Default())
 }
 
 func TestWorkspaces(t *testing.T) {
@@ -66,7 +66,7 @@ func TestWorkspaces(t *testing.T) {
 	if err := testkit.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	mux := platform.New(db.New(pool).CheckSchema, slog.Default())
+	mux := httpapi.New(db.New(pool).CheckSchema, slog.Default())
 	const orgs = "/v1/orgs"
 	const redeem = "/v1/invites/accept"
 	const org = `{"organizationName":"Studio","teamName":"Platform","ticketKey":"plat"}`
@@ -144,7 +144,7 @@ func TestGeneratedTicketKeys(t *testing.T) {
 	if err := testkit.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	mux := platform.New(db.New(pool).CheckSchema, slog.Default())
+	mux := httpapi.New(db.New(pool).CheckSchema, slog.Default())
 	registerLocal(mux, pool)
 	send := workspaceClient(t, mux)
 	key := func(r workspaceResponse) string {
@@ -221,7 +221,7 @@ func TestOrganizationMembers(t *testing.T) {
 	if err := testkit.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	mux := platform.New(db.New(pool).CheckSchema, slog.Default())
+	mux := httpapi.New(db.New(pool).CheckSchema, slog.Default())
 	registerLocal(mux, pool)
 	send := workspaceClient(t, mux)
 	const create = `{"organizationName":"Studio","teamName":"Platform","ticketKey":"PLAT"}`
