@@ -1,4 +1,4 @@
-package database_test
+package github_test
 
 import (
 	"crypto"
@@ -25,7 +25,8 @@ import (
 	"time"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
-	"github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
+	"github.com/Priyadharshan0903/Foglio/server/internal/modules/github"
+	"github.com/Priyadharshan0903/Foglio/server/internal/testkit"
 )
 
 // fakeGitHub shares repositories 1...count of account "studio" as installation 70.
@@ -185,23 +186,23 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 
 type githubTeam struct {
 	*githubSender
-	github *fakeGitHub
-	org    string
+	fake     *fakeGitHub
+	settings string
 }
 
 func newGitHubTeam(t *testing.T) *githubTeam {
 	t.Helper()
 	f := newFakeGitHub(t)
-	s := newSyncTeamWith(t, f.client(t))
-	httpapi.RegisterGitHubConnect(s.mux.(*http.ServeMux), s.github)
-	httpapi.RegisterGitHubWebhook(s.mux.(*http.ServeMux), s.pool, webhookSecret, s.github, slog.Default())
-	return &githubTeam{&githubSender{syncTeam: s}, f, orgOf(t, s, s.path)}
+	s := testkit.NewTeamWith(t, f.client(t), slog.Default())
+	github.RegisterPages(s.Mux, s.GitHub)
+	github.RegisterWebhook(s.Mux, s.GitHub, webhookSecret)
+	return &githubTeam{&githubSender{Team: s}, f, settingsPath(t, s, s.Path)}
 }
 
-func orgOf(t *testing.T, s *syncTeam, path string) string {
+func settingsPath(t *testing.T, s *testkit.Team, path string) string {
 	t.Helper()
 	var org string
-	if err := s.pool.QueryRow(s.ctx, "SELECT org_id::text FROM teams WHERE id = $1", strings.TrimPrefix(path, "/v1/teams/")).Scan(&org); err != nil {
+	if err := s.Pool.QueryRow(s.Ctx, "SELECT org_id::text FROM teams WHERE id = $1", strings.TrimPrefix(path, "/v1/teams/")).Scan(&org); err != nil {
 		t.Fatal(err)
 	}
 	return "/v1/orgs/" + org + "/github"
@@ -212,25 +213,25 @@ func (g *githubTeam) browse(method, target string, form url.Values) *httptest.Re
 	req := httptest.NewRequest(method, target, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
-	g.mux.ServeHTTP(rec, req)
+	g.Mux.ServeHTTP(rec, req)
 	return rec
 }
 
 func (g *githubTeam) begin(t *testing.T, device, org string) (state string) {
 	t.Helper()
-	link := g.send(t, device, "POST", org+"/connect", "", 200)["url"].(string)
+	link := g.Send(t, device, "POST", org+"/connect", "", 200)["url"].(string)
 	u, _ := url.Parse(link)
 	if u.Path != "/login/oauth/authorize" || len(u.Query().Get("state")) < 40 {
 		t.Fatalf("unexpected sign-in link %s", link)
 	}
-	g.github.set(func(f *fakeGitHub) { f.challenge = u.Query().Get("code_challenge") })
+	g.fake.set(func(f *fakeGitHub) { f.challenge = u.Query().Get("code_challenge") })
 	return u.Query().Get("state")
 }
 
 func (g *githubTeam) pick(state string, installation int) *httptest.ResponseRecorder {
 	rec := g.browse("GET", fmt.Sprintf("/v1/github/setup?setup_action=install&installation_id=%d&state=%s", installation, state), nil)
 	if u, err := url.Parse(rec.Header().Get("Location")); err == nil && rec.Code == 303 {
-		g.github.set(func(f *fakeGitHub) { f.challenge = u.Query().Get("code_challenge") })
+		g.fake.set(func(f *fakeGitHub) { f.challenge = u.Query().Get("code_challenge") })
 	}
 	return rec
 }
@@ -273,7 +274,7 @@ func names(list any) string {
 func (g *githubTeam) shared(t *testing.T, device string) string {
 	t.Helper()
 	var out []string
-	for _, raw := range g.send(t, device, "GET", g.org, "", 200)["accounts"].([]any) {
+	for _, raw := range g.Send(t, device, "GET", g.settings, "", 200)["accounts"].([]any) {
 		account := raw.(object)
 		out = append(out, fmt.Sprintf("%s[%s]", account["name"], names(account["repositories"])))
 	}
@@ -282,13 +283,13 @@ func (g *githubTeam) shared(t *testing.T, device string) string {
 
 func TestConnectGitHub(t *testing.T) {
 	g := newGitHubTeam(t)
-	expect(t, g.send(t, "b", "GET", g.org, "", 200), object{"available": true, "accounts": []any{}})
+	testkit.Expect(t, g.Send(t, "b", "GET", g.settings, "", 200), object{"available": true, "accounts": []any{}})
 	for _, device := range []string{"b", "c"} {
-		g.send(t, device, "POST", g.org+"/connect", "", 403)
-		g.send(t, device, "POST", g.org+"/refresh", "", 403)
-		g.send(t, device, "DELETE", g.org+"/70", "", 403)
+		g.Send(t, device, "POST", g.settings+"/connect", "", 403)
+		g.Send(t, device, "POST", g.settings+"/refresh", "", 403)
+		g.Send(t, device, "DELETE", g.settings+"/70", "", 403)
 	}
-	g.send(t, "c", "GET", g.org, "", 403)
+	g.Send(t, "c", "GET", g.settings, "", 403)
 
 	refused := func(what string, rec *httptest.ResponseRecorder, status int) {
 		t.Helper()
@@ -300,8 +301,8 @@ func TestConnectGitHub(t *testing.T) {
 		return g.browse("GET", "/v1/github/callback?code="+code+"&state="+state, nil)
 	}
 	refused("unknown state", g.pick("made-up", 70), 400)
-	refused("no installation", g.pick(g.begin(t, "a", g.org), 0), 400)
-	first := g.begin(t, "a", g.org)
+	refused("no installation", g.pick(g.begin(t, "a", g.settings), 0), 400)
+	first := g.begin(t, "a", g.settings)
 	install := callback(first, "good")
 	refused("nothing installed yet", install, 303)
 	if link := install.Header().Get("Location"); !strings.Contains(link, "/apps/foglio-test/installations/new?state="+first) {
@@ -310,11 +311,11 @@ func TestConnectGitHub(t *testing.T) {
 	refused("unknown confirmation", g.browse("POST", "/v1/github/confirm", url.Values{"token": {"x"}}), 400)
 	try := func(what string, installation int, code string, status int, change, undo func(*fakeGitHub)) {
 		t.Helper()
-		state := g.begin(t, "a", g.org)
+		state := g.begin(t, "a", g.settings)
 		g.pick(state, installation)
-		g.github.set(change)
+		g.fake.set(change)
 		refused(what, callback(state, code), status)
-		g.github.set(undo)
+		g.fake.set(undo)
 	}
 	same := func(*fakeGitHub) {}
 	try("cancelled", 70, "", 400, same, same)
@@ -332,14 +333,14 @@ func TestConnectGitHub(t *testing.T) {
 	try("suspended", 70, "good", 400, func(f *fakeGitHub) { f.suspended = true }, func(f *fakeGitHub) { f.suspended = false })
 	try("GitHub down", 70, "good", 502, func(f *fakeGitHub) { f.down = true }, func(f *fakeGitHub) { f.down = false })
 
-	old := g.begin(t, "a", g.org)
-	if _, err := g.pool.Exec(g.ctx, "UPDATE github_connection_attempts SET expires_at = now() - interval '1 second'"); err != nil {
+	old := g.begin(t, "a", g.settings)
+	if _, err := g.Pool.Exec(g.Ctx, "UPDATE github_connection_attempts SET expires_at = now() - interval '1 second'"); err != nil {
 		t.Fatal(err)
 	}
 	refused("expired", g.pick(old, 70), 400)
 
 	// Approving is not enough: the page names the organization and asks.
-	state := g.begin(t, "a", g.org)
+	state := g.begin(t, "a", g.settings)
 	rec := g.pick(state, 70)
 	if link := rec.Header().Get("Location"); !strings.Contains(link, "code_challenge_method=S256") || !strings.Contains(link, url.QueryEscape("http://127.0.0.1:8788/v1/github/callback")) {
 		t.Fatalf("unexpected sign-in link %s", link)
@@ -373,83 +374,83 @@ func TestConnectGitHub(t *testing.T) {
 		t.Fatalf("%d saved, owner sees %q, member sees %q", saved, g.shared(t, "a"), g.shared(t, "b"))
 	}
 	var stored string
-	if err := g.pool.QueryRow(g.ctx, "SELECT coalesce(string_agg(a::text, ''), '') FROM github_connection_attempts a").Scan(&stored); err != nil || strings.Contains(stored, state) {
+	if err := g.Pool.QueryRow(g.Ctx, "SELECT coalesce(string_agg(a::text, ''), '') FROM github_connection_attempts a").Scan(&stored); err != nil || strings.Contains(stored, state) {
 		t.Fatalf("a link's secret is stored: %v", err)
 	}
 
 	// Someone who stopped being an owner while GitHub was open cannot finish.
-	form = g.approve(t, g.begin(t, "a", g.org))
-	if _, err := g.pool.Exec(g.ctx, "UPDATE org_members SET role = 'admin' WHERE role = 'owner'"); err != nil {
+	form = g.approve(t, g.begin(t, "a", g.settings))
+	if _, err := g.Pool.Exec(g.Ctx, "UPDATE org_members SET role = 'admin' WHERE role = 'owner'"); err != nil {
 		t.Fatal(err)
 	}
 	if rec := g.browse("POST", "/v1/github/confirm", form); rec.Code != 403 {
 		t.Fatalf("a former owner got %d", rec.Code)
 	}
-	g.send(t, "a", "DELETE", g.org+"/70", "", 403)
+	g.Send(t, "a", "DELETE", g.settings+"/70", "", 403)
 }
 
 func TestSharedRepositories(t *testing.T) {
 	g := newGitHubTeam(t)
-	otherOrg := orgOf(t, g.syncTeam, g.otherPath)
-	g.send(t, "a", "POST", g.path+"/tasks", newTask(1), 200)
-	g.send(t, "c", "POST", g.otherPath+"/tasks", newTask(1), 200)
+	otherOrg := settingsPath(t, g.Team, g.OtherPath)
+	g.Send(t, "a", "POST", g.Path+"/tasks", testkit.NewTask(1, ""), 200)
+	g.Send(t, "c", "POST", g.OtherPath+"/tasks", testkit.NewTask(1, ""), 200)
 	g.deliver(githubEvent{repository: 7, number: 5, second: 1, title: "PLAT-1"})
 	repo := func(path string, id int) string { return fmt.Sprintf("%s/repositories/%d", path, id) }
-	g.send(t, "a", "PUT", repo(g.path, 7), "", 404)
+	g.Send(t, "a", "PUT", repo(g.Path, 7), "", 404)
 
-	g.connect(t, "a", g.org)
-	g.send(t, "b", "PUT", repo(g.path, 7), "", 403)
-	g.send(t, "a", "PUT", repo(g.path, 9), "", 404)
-	g.send(t, "a", "PUT", g.path+"/repositories/x", "", 400)
-	g.send(t, "c", "PUT", repo(g.otherPath, 7), "", 404)
+	g.connect(t, "a", g.settings)
+	g.Send(t, "b", "PUT", repo(g.Path, 7), "", 403)
+	g.Send(t, "a", "PUT", repo(g.Path, 9), "", 404)
+	g.Send(t, "a", "PUT", g.Path+"/repositories/x", "", 400)
+	g.Send(t, "c", "PUT", repo(g.OtherPath, 7), "", 404)
 	for range 2 {
-		if got := names(g.send(t, "a", "PUT", repo(g.path, 7), "", 200)["repositories"]); got != "studio/repo7" {
+		if got := names(g.Send(t, "a", "PUT", repo(g.Path, 7), "", 200)["repositories"]); got != "studio/repo7" {
 			t.Fatalf("connected %q", got)
 		}
 	}
-	g.send(t, "a", "PUT", repo(g.path, 8), "", 200)
+	g.Send(t, "a", "PUT", repo(g.Path, 8), "", 200)
 	g.connect(t, "c", otherOrg)
-	g.send(t, "c", "PUT", repo(g.otherPath, 7), "", 200)
+	g.Send(t, "c", "PUT", repo(g.OtherPath, 7), "", 200)
 	links := func(path, device string) int {
 		t.Helper()
-		changes := g.send(t, device, "GET", path+"/changes", "", 200)["changes"].([]any)
+		changes := g.Send(t, device, "GET", path+"/changes", "", 200)["changes"].([]any)
 		return len(changes[0].(object)["task"].(object)["pullRequests"].([]any))
 	}
-	if links(g.path, "b") != 1 || links(g.otherPath, "c") != 1 {
+	if links(g.Path, "b") != 1 || links(g.OtherPath, "c") != 1 {
 		t.Fatal("the pull request is not linked in both teams")
 	}
 
 	// GitHub is asked for the current list, so what an event says does not matter.
-	g.github.set(func(f *fakeGitHub) { f.repos = []int{7, 9} })
+	g.fake.set(func(f *fakeGitHub) { f.repos = []int{7, 9} })
 	if code := g.access(t, "installation_repositories"); code != 204 {
 		t.Fatalf("event returned %d", code)
 	}
 	if got := g.shared(t, "a"); got != "studio[studio/repo7 studio/repo9]" {
 		t.Fatalf("shared %q", got)
 	}
-	if got := names(g.send(t, "a", "GET", g.path+"/repositories", "", 200)["repositories"]); got != "studio/repo7" {
+	if got := names(g.Send(t, "a", "GET", g.Path+"/repositories", "", 200)["repositories"]); got != "studio/repo7" {
 		t.Fatalf("the team still has %q", got)
 	}
-	g.github.set(func(f *fakeGitHub) { f.down = true })
-	g.send(t, "a", "POST", g.org+"/refresh", "", 502)
+	g.fake.set(func(f *fakeGitHub) { f.down = true })
+	g.Send(t, "a", "POST", g.settings+"/refresh", "", 502)
 	if g.access(t, "installation") != 502 || g.shared(t, "a") != "studio[studio/repo7 studio/repo9]" {
 		t.Fatal("an outage must not remove access")
 	}
-	g.github.set(func(f *fakeGitHub) { f.down, f.repos = false, []int{7} })
-	g.send(t, "a", "POST", g.org+"/refresh", "", 200)
+	g.fake.set(func(f *fakeGitHub) { f.down, f.repos = false, []int{7} })
+	g.Send(t, "a", "POST", g.settings+"/refresh", "", 200)
 
 	// Disconnecting one organization leaves the other alone.
-	g.send(t, "a", "DELETE", g.org+"/70", "", 204)
-	g.send(t, "a", "DELETE", g.org+"/70", "", 204)
-	if links(g.path, "b") != 0 || links(g.otherPath, "c") != 1 || g.shared(t, "a") != "" {
+	g.Send(t, "a", "DELETE", g.settings+"/70", "", 204)
+	g.Send(t, "a", "DELETE", g.settings+"/70", "", 204)
+	if links(g.Path, "b") != 0 || links(g.OtherPath, "c") != 1 || g.shared(t, "a") != "" {
 		t.Fatal("disconnecting removed the wrong pull requests")
 	}
-	g.github.set(func(f *fakeGitHub) { f.gone = true })
-	if code := g.access(t, "installation"); code != 204 || links(g.otherPath, "c") != 0 {
+	g.fake.set(func(f *fakeGitHub) { f.gone = true })
+	if code := g.access(t, "installation"); code != 204 || links(g.OtherPath, "c") != 0 {
 		t.Fatalf("uninstalling returned %d and kept pull requests", code)
 	}
 	var left int
-	if err := g.pool.QueryRow(g.ctx, "SELECT (SELECT count(*) FROM github_installations) + (SELECT count(*) FROM team_repositories)").Scan(&left); err != nil || left != 0 {
+	if err := g.Pool.QueryRow(g.Ctx, "SELECT (SELECT count(*) FROM github_installations) + (SELECT count(*) FROM team_repositories)").Scan(&left); err != nil || left != 0 {
 		t.Fatalf("%d rows left: %v", left, err)
 	}
 	g.access(t, "installation")
@@ -459,28 +460,28 @@ func TestSharedRepositories(t *testing.T) {
 // keep a repository that GitHub no longer shares.
 func TestConcurrentRepositoryAccess(t *testing.T) {
 	g := newGitHubTeam(t)
-	otherOrg := orgOf(t, g.syncTeam, g.otherPath)
-	g.connect(t, "a", g.org)
+	otherOrg := settingsPath(t, g.Team, g.OtherPath)
+	g.connect(t, "a", g.settings)
 	g.connect(t, "c", otherOrg)
-	g.send(t, "a", "POST", g.path+"/tasks", newTask(1), 200)
+	g.Send(t, "a", "POST", g.Path+"/tasks", testkit.NewTask(1, ""), 200)
 	for round := range 12 {
-		g.github.set(func(f *fakeGitHub) { f.repos = []int{7, 8} })
+		g.fake.set(func(f *fakeGitHub) { f.repos = []int{7, 8} })
 		g.access(t, "installation")
-		g.github.set(func(f *fakeGitHub) { f.repos = []int{9} })
+		g.fake.set(func(f *fakeGitHub) { f.repos = []int{9} })
 		var wg sync.WaitGroup
 		run := func(device, method, path string) {
 			wg.Go(func() {
-				if rec := g.do(device, method, path, "", ""); rec.Code >= 500 {
+				if rec := g.Do(device, method, path, "", ""); rec.Code >= 500 {
 					body, _ := io.ReadAll(rec.Body)
 					t.Errorf("%s %s returned %d: %s", method, path, rec.Code, body)
 				}
 			})
 		}
 		for _, id := range []string{"8", "7"} {
-			run("a", "PUT", g.path+"/repositories/"+id)
-			run("c", "PUT", g.otherPath+"/repositories/"+id)
+			run("a", "PUT", g.Path+"/repositories/"+id)
+			run("c", "PUT", g.OtherPath+"/repositories/"+id)
 		}
-		run("a", "POST", g.org+"/refresh")
+		run("a", "POST", g.settings+"/refresh")
 		run("c", "POST", otherOrg+"/refresh")
 		wg.Go(func() {
 			if code := g.deliver(githubEvent{repository: 7, number: 5, second: round + 1, title: "PLAT-1"}); code != 204 {
@@ -489,7 +490,7 @@ func TestConcurrentRepositoryAccess(t *testing.T) {
 		})
 		wg.Wait()
 		var kept int
-		if err := g.pool.QueryRow(g.ctx, "SELECT count(*) FROM team_repositories").Scan(&kept); err != nil || kept != 0 {
+		if err := g.Pool.QueryRow(g.Ctx, "SELECT count(*) FROM team_repositories").Scan(&kept); err != nil || kept != 0 {
 			t.Fatalf("round %d kept %d repositories: %v", round, kept, err)
 		}
 	}
@@ -497,9 +498,9 @@ func TestConcurrentRepositoryAccess(t *testing.T) {
 
 func TestImportPullRequests(t *testing.T) {
 	g := newGitHubTeam(t)
-	g.connect(t, "a", g.org)
+	g.connect(t, "a", g.settings)
 	for i := 1; i <= 3; i++ {
-		g.send(t, "a", "POST", g.path+"/tasks", newTask(i), 200)
+		g.Send(t, "a", "POST", g.Path+"/tasks", testkit.NewTask(i, ""), 200)
 	}
 	pull := func(number int, title, state, at string, merged any) object {
 		return object{"number": number, "title": title, "body": nil, "html_url": fmt.Sprintf("https://github.com/studio/repo7/pull/%d", number),
@@ -510,7 +511,7 @@ func TestImportPullRequests(t *testing.T) {
 		return object{"id": id, "state": state, "submitted_at": "2026-01-01T08:00:" + at + "Z", "user": object{"id": user}}
 	}
 	reviews := func(n int) string { return fmt.Sprintf("/repos/studio/repo7/pulls/%d/reviews", n) }
-	g.github.set(func(f *fakeGitHub) {
+	g.fake.set(func(f *fakeGitHub) {
 		f.pulls = []object{pull(1, "PLAT-1 open", "open", "01", nil), pull(2, "PLAT-2 merged", "closed", "02", "2026-01-01T09:00:02Z"), pull(3, "Other", "open", "03", nil)}
 		f.reviews = map[string][]object{
 			reviews(1): {review(11, 1, "CHANGES_REQUESTED", "01"), review(12, 1, "COMMENTED", "02"), review(13, 1, "APPROVED", "03"),
@@ -520,11 +521,11 @@ func TestImportPullRequests(t *testing.T) {
 	})
 	// An event that is newer than GitHub's answer wins.
 	g.deliver(githubEvent{repository: 7, number: 2, second: 1, title: "PLAT-3 renamed"})
-	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
+	g.Send(t, "a", "PUT", g.Path+"/repositories/7", "", 200)
 	links := func() string {
 		t.Helper()
 		var out []string
-		for _, raw := range g.send(t, "b", "GET", g.path+"/changes", "", 200)["changes"].([]any) {
+		for _, raw := range g.Send(t, "b", "GET", g.Path+"/changes", "", 200)["changes"].([]any) {
 			item := raw.(object)["task"].(object)
 			for _, p := range item["pullRequests"].([]any) {
 				out = append(out, fmt.Sprintf("%v:%v:%v:%v", item["ticketNumber"], p.(object)["number"], p.(object)["state"], p.(object)["review"]))
@@ -537,29 +538,29 @@ func TestImportPullRequests(t *testing.T) {
 		t.Fatalf("imported %q", got)
 	}
 	// Without its reviews a pull request is still saved, and connecting again picks up what was missed.
-	g.send(t, "a", "DELETE", g.path+"/repositories/7", "", 204)
-	g.github.set(func(f *fakeGitHub) {
+	g.Send(t, "a", "DELETE", g.Path+"/repositories/7", "", 204)
+	g.fake.set(func(f *fakeGitHub) {
 		f.pulls = append(f.pulls, pull(4, "PLAT-2 late", "open", "04", nil))
 	})
-	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
+	g.Send(t, "a", "PUT", g.Path+"/repositories/7", "", 200)
 	if got := links(); got != "1:1:open:approved 2:4:open:none 3:2:open:none" {
 		t.Fatalf("after a failed import: %q", got)
 	}
-	g.github.set(func(f *fakeGitHub) { f.reviews[reviews(4)] = []object{review(41, 1, "APPROVED", "05")} })
-	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
+	g.fake.set(func(f *fakeGitHub) { f.reviews[reviews(4)] = []object{review(41, 1, "APPROVED", "05")} })
+	g.Send(t, "a", "PUT", g.Path+"/repositories/7", "", 200)
 	if got := links(); got != "1:1:open:approved 2:4:open:approved 3:2:open:none" {
 		t.Fatalf("after connecting again: %q", got)
 	}
 	// GitHub's answer has the current name, even when the saved one is old.
 	var name string
-	if err := g.pool.QueryRow(g.ctx, "SELECT repository FROM github_pull_requests WHERE repository_id = 7 AND number = 4").Scan(&name); err != nil || name != "studio/renamed" {
+	if err := g.Pool.QueryRow(g.Ctx, "SELECT repository FROM github_pull_requests WHERE repository_id = 7 AND number = 4").Scan(&name); err != nil || name != "studio/renamed" {
 		t.Fatalf("the pull request belongs to %q: %v", name, err)
 	}
 	// After a rename, another repository can take the old name. Its pull requests must not be saved as this one's.
 	other := pull(9, "PLAT-3 elsewhere", "open", "09", nil)
 	other["base"] = object{"repo": object{"id": 9, "full_name": "studio/repo7"}}
-	g.github.set(func(f *fakeGitHub) { f.pulls, f.reviews[reviews(9)] = []object{other}, []object{} })
-	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
+	g.fake.set(func(f *fakeGitHub) { f.pulls, f.reviews[reviews(9)] = []object{other}, []object{} })
+	g.Send(t, "a", "PUT", g.Path+"/repositories/7", "", 200)
 	if got := links(); got != "1:1:open:approved 2:4:open:approved 3:2:open:none" {
 		t.Fatalf("another repository's pull requests were imported: %q", got)
 	}
@@ -567,18 +568,18 @@ func TestImportPullRequests(t *testing.T) {
 
 func TestManyRepositories(t *testing.T) {
 	g := newGitHubTeam(t)
-	g.github.set(func(f *fakeGitHub) {
+	g.fake.set(func(f *fakeGitHub) {
 		f.repos = nil
 		for i := range 250 {
 			f.repos = append(f.repos, i+1)
 		}
 	})
-	g.connect(t, "a", g.org)
+	g.connect(t, "a", g.settings)
 	if n := len(strings.Fields(g.shared(t, "a"))); n != 250 {
 		t.Fatalf("%d repositories, want 250", n)
 	}
 	share := func(n int) {
-		g.github.set(func(f *fakeGitHub) {
+		g.fake.set(func(f *fakeGitHub) {
 			f.repos = nil
 			for i := range n {
 				f.repos = append(f.repos, i+1)
@@ -586,15 +587,15 @@ func TestManyRepositories(t *testing.T) {
 		})
 	}
 	share(1000)
-	g.connect(t, "a", g.org)
+	g.connect(t, "a", g.settings)
 	if n := len(strings.Fields(g.shared(t, "a"))); n != 1000 {
 		t.Fatalf("%d repositories, want 1000", n)
 	}
 	share(1001)
-	if problem := g.send(t, "a", "POST", g.org+"/refresh", "", 400)["message"].(string); !strings.Contains(problem, "1,000") {
+	if problem := g.Send(t, "a", "POST", g.settings+"/refresh", "", 400)["message"].(string); !strings.Contains(problem, "1,000") {
 		t.Fatalf("refreshing too many repositories says %q", problem)
 	}
-	state := g.begin(t, "a", g.org)
+	state := g.begin(t, "a", g.settings)
 	g.pick(state, 70)
 	if rec := g.browse("GET", "/v1/github/callback?code=good&state="+state, nil); rec.Code != 400 || !strings.Contains(rec.Body.String(), "1,000") {
 		t.Fatalf("too many repositories returned %d: %s", rec.Code, rec.Body)
@@ -603,8 +604,8 @@ func TestManyRepositories(t *testing.T) {
 
 func TestGitHubConnectionDrops(t *testing.T) {
 	g := newGitHubTeam(t)
-	drop := func(n int) { g.github.set(func(f *fakeGitHub) { f.dropped = n }) }
-	form := g.approve(t, g.begin(t, "a", g.org))
+	drop := func(n int) { g.fake.set(func(f *fakeGitHub) { f.dropped = n }) }
+	form := g.approve(t, g.begin(t, "a", g.settings))
 	drop(99)
 	rec := g.browse("POST", "/v1/github/confirm", form)
 	if match := confirmToken.FindStringSubmatch(rec.Body.String()); rec.Code != 502 || match == nil || match[1] != form.Get("token") || !strings.Contains(rec.Body.String(), "Try again</button>") {
@@ -615,8 +616,8 @@ func TestGitHubConnectionDrops(t *testing.T) {
 		t.Fatalf("one dropped connection gave %d: %s", rec.Code, rec.Body)
 	}
 	// Trying again cannot help once the app is gone.
-	form = g.approve(t, g.begin(t, "a", g.org))
-	g.github.set(func(f *fakeGitHub) { f.gone = true })
+	form = g.approve(t, g.begin(t, "a", g.settings))
+	g.fake.set(func(f *fakeGitHub) { f.gone = true })
 	if rec := g.browse("POST", "/v1/github/confirm", form); rec.Code != 400 || confirmToken.MatchString(rec.Body.String()) || !strings.Contains(rec.Body.String(), "isn’t sharing") {
 		t.Fatalf("an app removed before Connect gave %d: %s", rec.Code, rec.Body)
 	}
@@ -624,8 +625,8 @@ func TestGitHubConnectionDrops(t *testing.T) {
 
 func TestConnectPersonalAccount(t *testing.T) {
 	g := newGitHubTeam(t)
-	g.github.set(func(f *fakeGitHub) { f.personal, f.role = true, "" })
-	g.connect(t, "a", g.org)
+	g.fake.set(func(f *fakeGitHub) { f.personal, f.role = true, "" })
+	g.connect(t, "a", g.settings)
 	if got := g.shared(t, "a"); got != "studio[studio/repo7 studio/repo8]" {
 		t.Fatalf("shared %q", got)
 	}
@@ -633,7 +634,7 @@ func TestConnectPersonalAccount(t *testing.T) {
 
 func TestConnectInstalledApp(t *testing.T) {
 	g := newGitHubTeam(t)
-	g.github.set(func(f *fakeGitHub) { f.installed = []int{70, 71} })
+	g.fake.set(func(f *fakeGitHub) { f.installed = []int{70, 71} })
 	choices := func(state string) string {
 		t.Helper()
 		rec := g.browse("GET", "/v1/github/callback?code=good&state="+state, nil)
@@ -642,7 +643,7 @@ func TestConnectInstalledApp(t *testing.T) {
 		}
 		return html.UnescapeString(rec.Body.String())
 	}
-	state := g.begin(t, "a", g.org)
+	state := g.begin(t, "a", g.settings)
 	page := choices(state)
 	for _, want := range []string{"/v1/github/setup?installation_id=70&state=" + state, "/v1/github/setup?installation_id=71&state=" + state, "/apps/foglio-test/installations/new?state=" + state} {
 		if !strings.Contains(page, want) {
@@ -653,13 +654,13 @@ func TestConnectInstalledApp(t *testing.T) {
 		t.Fatalf("confirm returned %d: %s", rec.Code, rec.Body)
 	}
 	// An account that is already connected is not offered again.
-	state = g.begin(t, "a", g.org)
+	state = g.begin(t, "a", g.settings)
 	rec := g.browse("GET", "/v1/github/callback?code=good&state="+state, nil)
 	if body := rec.Body.String(); rec.Code != 200 || strings.Contains(body, "account70") || !strings.Contains(body, "account71") {
 		t.Fatalf("adding an account returned %d: %s", rec.Code, body)
 	}
-	g.github.set(func(f *fakeGitHub) { f.installed = []int{70} })
-	rec = g.browse("GET", "/v1/github/callback?code=good&state="+g.begin(t, "a", g.org), nil)
+	g.fake.set(func(f *fakeGitHub) { f.installed = []int{70} })
+	rec = g.browse("GET", "/v1/github/callback?code=good&state="+g.begin(t, "a", g.settings), nil)
 	if rec.Code != 303 || !strings.Contains(rec.Header().Get("Location"), "/installations/new?") {
 		t.Fatalf("no account left returned %d", rec.Code)
 	}
@@ -667,9 +668,9 @@ func TestConnectInstalledApp(t *testing.T) {
 
 func TestCatchUp(t *testing.T) {
 	g := newGitHubTeam(t)
-	g.connect(t, "a", g.org)
+	g.connect(t, "a", g.settings)
 	for i := 1; i <= 3; i++ {
-		g.send(t, "a", "POST", g.path+"/tasks", newTask(i), 200)
+		g.Send(t, "a", "POST", g.Path+"/tasks", testkit.NewTask(i, ""), 200)
 	}
 	at := func(ago time.Duration) string { return time.Now().Add(-ago).UTC().Format(time.RFC3339) }
 	pull := func(number int, title, state string, ago time.Duration) object {
@@ -678,7 +679,7 @@ func TestCatchUp(t *testing.T) {
 	}
 	reviews := func(n int) string { return fmt.Sprintf("/repos/studio/repo7/pulls/%d/reviews", n) }
 	set := func(list ...object) {
-		g.github.set(func(f *fakeGitHub) {
+		g.fake.set(func(f *fakeGitHub) {
 			f.pulls, f.reviews = list, map[string][]object{reviews(1): {}, reviews(2): {}}
 		})
 	}
@@ -686,13 +687,13 @@ func TestCatchUp(t *testing.T) {
 	// run catches up as if the last round was long ago, and returns the changed tasks.
 	run := func() string {
 		t.Helper()
-		if _, err := g.pool.Exec(g.ctx, "UPDATE github_installation_repositories SET pulls_tried_at = now() - interval '1 hour'"); err != nil {
+		if _, err := g.Pool.Exec(g.Ctx, "UPDATE github_installation_repositories SET pulls_tried_at = now() - interval '1 hour'"); err != nil {
 			t.Fatal(err)
 		}
-		if err := g.syncTeam.github.CatchUp(g.ctx); err != nil {
+		if err := g.GitHub.CatchUp(g.Ctx); err != nil {
 			t.Fatal(err)
 		}
-		page := g.send(t, "b", "GET", fmt.Sprintf("%s/changes?after=%.0f", g.path, cursor), "", 200)
+		page := g.Send(t, "b", "GET", fmt.Sprintf("%s/changes?after=%.0f", g.Path, cursor), "", 200)
 		cursor = page["cursor"].(float64)
 		var out []string
 		for _, raw := range page["changes"].([]any) {
@@ -713,7 +714,7 @@ func TestCatchUp(t *testing.T) {
 		}
 	}
 	lists := func() (n int) {
-		g.github.set(func(f *fakeGitHub) { n = f.lists })
+		g.fake.set(func(f *fakeGitHub) { n = f.lists })
 		return n
 	}
 	set(pull(1, "PLAT-1 first", "open", time.Hour))
@@ -721,7 +722,7 @@ func TestCatchUp(t *testing.T) {
 	if lists() != 0 {
 		t.Fatal("a repository no team uses was checked")
 	}
-	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
+	g.Send(t, "a", "PUT", g.Path+"/repositories/7", "", 200)
 	want("connecting", "1:1-open-none")
 
 	set(pull(1, "PLAT-2 renamed", "open", 0))
@@ -731,7 +732,7 @@ func TestCatchUp(t *testing.T) {
 	// A round that cannot read the reviews saves the rest, and the next one asks for them again.
 	for _, sql := range []string{"UPDATE github_installation_repositories SET pulls_checked_at = now() - interval '1 day' WHERE repository_id = 7",
 		"UPDATE github_pull_requests SET updated_at = now() - interval '4 hours'"} {
-		if _, err := g.pool.Exec(g.ctx, sql); err != nil {
+		if _, err := g.Pool.Exec(g.Ctx, sql); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -739,9 +740,9 @@ func TestCatchUp(t *testing.T) {
 		return []object{{"id": id, "state": "APPROVED", "submitted_at": at(time.Hour), "user": object{"id": 1}}}
 	}
 	set(pull(1, "PLAT-2 renamed", "closed", 3*time.Hour))
-	g.github.set(func(f *fakeGitHub) { f.reviews = nil })
+	g.fake.set(func(f *fakeGitHub) { f.reviews = nil })
 	want("reviews unavailable", "2:1-closed-none")
-	g.github.set(func(f *fakeGitHub) { f.reviews = map[string][]object{reviews(1): approved(1)} })
+	g.fake.set(func(f *fakeGitHub) { f.reviews = map[string][]object{reviews(1): approved(1)} })
 	want("the next round", "2:1-closed-approved")
 
 	set(pull(2, "PLAT-3 long before the last round", "open", 24*time.Hour))
@@ -750,26 +751,26 @@ func TestCatchUp(t *testing.T) {
 	// A pull request linked by URL needs its reviews too, although it names no ticket.
 	set(pull(2, "Untracked", "open", 0))
 	want("no ticket", "")
-	g.send(t, "a", "POST", g.path+"/tasks/"+testID(3)+"/pull-requests", `{"url":"https://github.com/studio/repo7/pull/2"}`, 200)
-	g.github.set(func(f *fakeGitHub) { f.reviews[reviews(2)] = approved(2) })
+	g.Send(t, "a", "POST", g.Path+"/tasks/"+testkit.ID(3)+"/pull-requests", `{"url":"https://github.com/studio/repo7/pull/2"}`, 200)
+	g.fake.set(func(f *fakeGitHub) { f.reviews[reviews(2)] = approved(2) })
 	want("a manual link", "3:2-open-approved")
 
 	// If another repository took the old name, nothing is saved and the account is checked again.
 	other := pull(3, "PLAT-1 elsewhere", "open", 0)
 	other["base"] = object{"repo": object{"id": 9, "full_name": "studio/repo7"}}
 	set(other)
-	g.github.set(func(f *fakeGitHub) { f.repos, f.reviews[reviews(3)] = []int{7}, []object{} })
+	g.fake.set(func(f *fakeGitHub) { f.repos, f.reviews[reviews(3)] = []int{7}, []object{} })
 	want("another repository", "")
 	if got := g.shared(t, "a"); got != "studio[studio/repo7]" {
 		t.Fatalf("the account was not checked again: %s", got)
 	}
 
 	before := lists()
-	if err := g.syncTeam.github.CatchUp(g.ctx); err != nil || lists() != before {
+	if err := g.GitHub.CatchUp(g.Ctx); err != nil || lists() != before {
 		t.Fatalf("a repository was checked twice in a row, %v", err)
 	}
 	// Losing access without an event removes the pull requests.
-	g.github.set(func(f *fakeGitHub) { f.gone = true })
+	g.fake.set(func(f *fakeGitHub) { f.gone = true })
 	want("uninstalled", "2: 3:")
 	if got := g.shared(t, "a"); got != "" {
 		t.Fatalf("still shares %s", got)
@@ -778,19 +779,19 @@ func TestCatchUp(t *testing.T) {
 
 func TestCatchUpSpreadsFullChecks(t *testing.T) {
 	g := newGitHubTeam(t)
-	g.github.set(func(f *fakeGitHub) { f.repos = []int{7, 8, 9} })
-	g.connect(t, "a", g.org)
+	g.fake.set(func(f *fakeGitHub) { f.repos = []int{7, 8, 9} })
+	g.connect(t, "a", g.settings)
 	for id := 7; id <= 9; id++ {
-		g.send(t, "a", "PUT", fmt.Sprintf("%s/repositories/%d", g.path, id), "", 200)
+		g.Send(t, "a", "PUT", fmt.Sprintf("%s/repositories/%d", g.Path, id), "", 200)
 	}
-	g.github.set(func(f *fakeGitHub) { f.busy = true })
+	g.fake.set(func(f *fakeGitHub) { f.busy = true })
 	for round, want := range []int{100, 200, 300, 300} {
-		if err := g.syncTeam.github.CatchUp(g.ctx); err != nil {
+		if err := g.GitHub.CatchUp(g.Ctx); err != nil {
 			t.Fatal(err)
 		}
 		var asked, checked int
-		g.github.set(func(f *fakeGitHub) { asked = f.asked })
-		if err := g.pool.QueryRow(g.ctx, "SELECT count(pulls_checked_at) FROM github_installation_repositories").Scan(&checked); err != nil || asked != want || checked != want/100 {
+		g.fake.set(func(f *fakeGitHub) { asked = f.asked })
+		if err := g.Pool.QueryRow(g.Ctx, "SELECT count(pulls_checked_at) FROM github_installation_repositories").Scan(&checked); err != nil || asked != want || checked != want/100 {
 			t.Fatalf("round %d: %d review lists and %d repositories, want %d and %d: %v", round+1, asked, checked, want, want/100, err)
 		}
 	}
@@ -799,14 +800,14 @@ func TestCatchUpSpreadsFullChecks(t *testing.T) {
 // The connection is already saved by then, so a database error must not report that it failed.
 func TestConnectWithoutFullCheck(t *testing.T) {
 	g := newGitHubTeam(t)
-	g.connect(t, "a", g.org)
-	if _, err := g.pool.Exec(g.ctx, "ALTER TABLE github_installation_repositories RENAME COLUMN pulls_checked_at TO unavailable"); err != nil {
+	g.connect(t, "a", g.settings)
+	if _, err := g.Pool.Exec(g.Ctx, "ALTER TABLE github_installation_repositories RENAME COLUMN pulls_checked_at TO unavailable"); err != nil {
 		t.Fatal(err)
 	}
-	g.github.set(func(f *fakeGitHub) { f.busy = true })
-	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
+	g.fake.set(func(f *fakeGitHub) { f.busy = true })
+	g.Send(t, "a", "PUT", g.Path+"/repositories/7", "", 200)
 	var saved int
-	if err := g.pool.QueryRow(g.ctx, "SELECT count(*) FROM github_pull_requests").Scan(&saved); err != nil || saved != 100 {
+	if err := g.Pool.QueryRow(g.Ctx, "SELECT count(*) FROM github_pull_requests").Scan(&saved); err != nil || saved != 100 {
 		t.Fatalf("the import saved %d pull requests: %v", saved, err)
 	}
 }

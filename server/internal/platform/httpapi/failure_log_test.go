@@ -1,4 +1,4 @@
-package database_test
+package httpapi_test
 
 import (
 	"bytes"
@@ -31,7 +31,7 @@ func TestFailureLog(t *testing.T) {
 		return rec
 	}
 
-	if rec := send("POST", s.Path+"/notes", newNote(1, `,"title":"private-title","body":"private-body"`)); rec.Code != 500 {
+	if rec := send("POST", s.Path+"/notes", testkit.NewNote(1, `,"title":"private-title","body":"private-body"`)); rec.Code != 500 {
 		t.Fatalf("got %d: %s", rec.Code, rec.Body)
 	}
 	for _, want := range []string{`"cause":"database error 23514: `, "refuses_everything", `"route":"POST /v1/teams/{team}/notes","status":500`, `"request_id":"`} {

@@ -18,7 +18,7 @@ import (
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/database"
 	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
-	legacy "github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
+	"github.com/Priyadharshan0903/Foglio/server/internal/modules/github"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/notes"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/orgs"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/tasks"
@@ -94,7 +94,7 @@ type Object = map[string]any
 type Team struct {
 	Ctx                    context.Context
 	Pool                   *pgxpool.Pool
-	GitHub                 *legacy.GitHub
+	GitHub                 *github.Service
 	Mux                    *http.ServeMux
 	Org, Path, OtherPath   string
 	UserA, UserB, Outsider string
@@ -114,8 +114,8 @@ func NewTeamWith(t *testing.T, app *githubapp.Client, logger *slog.Logger) *Team
 	if err := Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	s := &Team{Ctx: ctx, Pool: pool, GitHub: legacy.NewGitHub(pool, app, logger), Mux: http.NewServeMux()}
-	AddTeamRoutes(s.Mux, pool, orgs.LocalDevice, s.GitHub, logger)
+	s := &Team{Ctx: ctx, Pool: pool, Mux: http.NewServeMux()}
+	s.GitHub = AddTeamRoutes(s.Mux, pool, orgs.LocalDevice, app, logger)
 
 	const create = `{"organizationName":"Studio","teamName":"Platform","ticketKey":"PLAT"}`
 	first, other := s.Send(t, "a", "POST", "/v1/orgs", create, 200), s.Send(t, "c", "POST", "/v1/orgs", create, 200)
@@ -138,17 +138,19 @@ func NewTeamWith(t *testing.T, app *githubapp.Client, logger *slog.Logger) *Team
 }
 
 // AddTeamRoutes connects every module, like the real server does.
-func AddTeamRoutes(mux *http.ServeMux, pool *pgxpool.Pool, signIn httpapi.SignIn, github *legacy.GitHub, logger *slog.Logger) {
-	orgService, taskService := orgs.NewService(pool), tasks.NewService(pool, legacy.PullRequests{})
+func AddTeamRoutes(mux *http.ServeMux, pool *pgxpool.Pool, signIn httpapi.SignIn, app *githubapp.Client, logger *slog.Logger) *github.Service {
+	orgService, taskService := orgs.NewService(pool), tasks.NewService(pool, github.PullRequests{})
+	githubService := github.NewService(pool, app, taskService, logger)
 	router := &httpapi.Router{Mux: mux, SignIn: signIn, FindUser: orgService.FindUser, Logger: logger}
 	orgs.Register(router, orgService)
 	tasks.Register(router, taskService)
-	legacy.RegisterGitHub(router, pool, github, taskService)
+	github.Register(router, githubService)
 	notes.Register(router, notes.NewService(pool))
 	changefeed.Register(router, pool, map[string]changefeed.Loader{
 		tasks.Kind: changefeed.Items(taskService.Load),
 		notes.Kind: changefeed.Items(notes.Load),
 	})
+	return githubService
 }
 
 // ID is a readable UUID for an item in a test.

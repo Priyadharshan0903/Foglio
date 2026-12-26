@@ -16,7 +16,7 @@ import (
 	"github.com/Priyadharshan0903/Foglio/server/internal/database"
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
 	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
-	legacy "github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
+	"github.com/Priyadharshan0903/Foglio/server/internal/modules/github"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/notes"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/orgs"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/tasks"
@@ -83,20 +83,21 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		return fmt.Errorf("listen: %w", err)
 	}
 	mux := httpapi.New(db.New(pool).CheckSchema, logger)
-	github := legacy.NewGitHub(pool, app, logger)
+	taskService := tasks.NewService(pool, github.PullRequests{})
+	githubService := github.NewService(pool, app, taskService, logger)
 	switch {
 	case localDev:
-		addTeamRoutes(mux, pool, orgs.LocalDevice, github, logger)
+		addTeamRoutes(mux, pool, orgs.LocalDevice, taskService, githubService, logger)
 	case people != nil:
-		addTeamRoutes(mux, pool, people.Check, github, logger)
+		addTeamRoutes(mux, pool, people.Check, taskService, githubService, logger)
 	default:
 		logger.InfoContext(ctx, "team routes are off until sign-in is set up")
 	}
 	if app != nil && (localDev || people != nil) {
-		legacy.RegisterGitHubConnect(mux, github)
+		github.RegisterPages(mux, githubService)
 	}
 	if webhookSecret != "" {
-		legacy.RegisterGitHubWebhook(mux, pool, webhookSecret, github, logger)
+		github.RegisterWebhook(mux, githubService, webhookSecret)
 	}
 	server := &http.Server{
 		Handler:           httpapi.Observe(mux, logger),
@@ -107,7 +108,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		MaxHeaderBytes:    32 << 10,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 	}
-	go github.KeepUp(ctx)
+	go githubService.KeepUp(ctx)
 	logger.InfoContext(ctx, "team API listening", "address", listener.Addr().String())
 	result := make(chan error, 1)
 	go func() { result <- server.Serve(listener) }()
@@ -122,12 +123,12 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 }
 
 // addTeamRoutes connects every module. A new module is added here and in testkit.
-func addTeamRoutes(mux *http.ServeMux, pool *pgxpool.Pool, signIn httpapi.SignIn, github *legacy.GitHub, logger *slog.Logger) {
-	orgService, taskService := orgs.NewService(pool), tasks.NewService(pool, legacy.PullRequests{})
+func addTeamRoutes(mux *http.ServeMux, pool *pgxpool.Pool, signIn httpapi.SignIn, taskService *tasks.Service, githubService *github.Service, logger *slog.Logger) {
+	orgService := orgs.NewService(pool)
 	router := &httpapi.Router{Mux: mux, SignIn: signIn, FindUser: orgService.FindUser, Logger: logger}
 	orgs.Register(router, orgService)
 	tasks.Register(router, taskService)
-	legacy.RegisterGitHub(router, pool, github, taskService)
+	github.Register(router, githubService)
 	notes.Register(router, notes.NewService(pool))
 	changefeed.Register(router, pool, map[string]changefeed.Loader{
 		tasks.Kind: changefeed.Items(taskService.Load),

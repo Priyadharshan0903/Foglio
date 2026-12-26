@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	legacy "github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
 	"github.com/Priyadharshan0903/Foglio/server/internal/signin"
 	"github.com/Priyadharshan0903/Foglio/server/internal/signin/signintest"
 	"github.com/Priyadharshan0903/Foglio/server/internal/testkit"
@@ -25,7 +24,7 @@ func TestSignIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	testkit.AddTeamRoutes(mux, pool, people.Check, legacy.NewGitHub(pool, nil, slog.Default()), slog.Default())
+	testkit.AddTeamRoutes(mux, pool, people.Check, nil, slog.Default())
 	type person struct{ ID, Name, Email string }
 	type answer struct {
 		person

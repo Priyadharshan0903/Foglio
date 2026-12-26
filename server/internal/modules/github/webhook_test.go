@@ -1,4 +1,4 @@
-package database_test
+package github_test
 
 import (
 	"bytes"
@@ -13,9 +13,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
+	"github.com/Priyadharshan0903/Foglio/server/internal/modules/github"
 	"github.com/Priyadharshan0903/Foglio/server/internal/testkit"
 )
+
+type object = testkit.Object
 
 const webhookSecret = "a-test-secret-with-at-least-32-characters"
 
@@ -38,7 +40,7 @@ func TestGitHubWebhook(t *testing.T) {
 	}
 	var logs bytes.Buffer
 	mux := http.NewServeMux()
-	httpapi.RegisterGitHubWebhook(mux, pool, webhookSecret, httpapi.NewGitHub(pool, nil, slog.Default()), slog.New(slog.NewJSONHandler(&logs, nil)))
+	github.RegisterWebhook(mux, github.NewService(pool, nil, nil, slog.New(slog.NewJSONHandler(&logs, nil))), webhookSecret)
 	deliver := func(delivery, event, contentType, body string) *httptest.ResponseRecorder {
 		mac := hmac.New(sha256.New, []byte(webhookSecret))
 		mac.Write([]byte(body))

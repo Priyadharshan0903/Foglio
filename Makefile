@@ -70,7 +70,7 @@ server-check:
 server-lint:
 	@./scripts/backend.sh lint
 
-# For one test: make server-test ARGS="-run TestNotes ./internal/database"
+# For one test: make server-test ARGS="-run TestNotes ./internal/modules/notes"
 server-test:
 	@./scripts/backend.sh test $(ARGS)
 
