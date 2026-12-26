@@ -38,7 +38,7 @@ struct TaskStatusManager: View {
                 Text(editingID == nil ? "Add a status" : editing.hasColors ? "Edit status" : "Rename status").font(Theme.font(.heading, .semibold)).accessibilityAddTraits(.isHeader)
                 HStack(spacing: 8) {
                     TextField("Status name", text: $name).font(Theme.font(.body)).focused($naming).inputField(focused: naming).onSubmit(save)
-                    if editing.hasColors { colorField }
+                    if editing.hasColors { MarkColorField(color: $color, theme: theme) }
                     if editingID == nil {
                         ThemedDropdown(title: "Category", theme: theme, value: category.label, symbol: category.symbol,
                                        field: true, options: editing.categories.map { value in
@@ -108,18 +108,5 @@ struct TaskStatusManager: View {
             working = false
             if error == nil { finish() }
         }
-    }
-
-    private var colorField: some View {
-        let chosen = Mark.allCases.first { $0.code == color }
-        return ThemedDropdown(title: "Color", theme: theme, value: color == nil ? "Auto color" : chosen?.name ?? "Custom",
-                              image: color.map { Self.swatch($0) }, field: true, placeholder: color == nil,
-                              options: [DropdownOption("Automatic", selected: color == nil) { color = nil }] + Mark.allCases.map { mark in
-            DropdownOption(mark.name, image: Self.swatch(mark.code), selected: mark == chosen) { color = mark.code }
-        }).frame(width: Theme.scaled(128))
-    }
-    private static func swatch(_ code: String) -> NSImage {
-        let color = NSColor(TaskBoardStatus(id: "", name: "", category: .todo, color: code).vivid(.light))
-        return NSImage(size: NSSize(width: 12, height: 12), flipped: false) { box in color.setFill(); NSBezierPath(ovalIn: box).fill(); return true }
     }
 }

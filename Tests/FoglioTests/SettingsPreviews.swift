@@ -173,6 +173,37 @@ func renderSettingsPreviewsIfRequested() {
         render("status-delete-" + mode.rawValue, width: 400, height: 260,
                content: TaskStatusDeletion(status: team.statuses.first { $0.id == "canceled" }!, store: team, theme: state.theme, editing: session.statusEditing))
     }
+    let lead = OrganizationMember(userId: UUID(), role: "member", joinedAt: Date(), isCurrentUser: false, name: "Maya Chen", email: "maya@north.example")
+    server.people = [lead]
+    ready = false
+    Task {
+        for (name, mark) in [("Design", Mark.violet), ("Offline", .teal), ("Release", .amber)] { _ = await session.save(TeamLabel.self, id: nil, fields: ["name": name, "color": mark.code]) }
+        _ = await session.save(TeamLabel.self, id: nil, fields: ["name": "Research"])
+        _ = await session.save(TeamProject.self, id: nil, fields: ["name": "Member directory", "description": "Find anyone in the organization by name or team.", "status": "started",
+                                                                    "leadId": lead.id.uuidString, "startOn": "2026-03-02", "targetOn": "2026-04-17"])
+        _ = await session.save(TeamProject.self, id: nil, fields: ["name": "Handbook", "status": "planned"])
+        for (label, names) in [("Search team members", ["Design", "Research"]), ("Keep working offline", ["Offline"]), ("Refresh the download page", ["Release", "Design"])] {
+            guard var task = team.tasks.first(where: { $0.label == label }) else { continue }
+            task.labels = names; task.project = "Member directory"
+            team.update(task)
+        }
+        await session.syncTasks(); await session.loadPeople(); ready = true
+    }
+    while !ready { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    for mode in [ThemeMode.dark, .light] {
+        state.themeMode = mode; state.taskLayout = .board; state.section = .tasks; state.taskProject = "Member directory"
+        for (name, width) in [("", CGFloat(1280)), ("-narrow", 760)] {
+            render("project-page\(name)-" + mode.rawValue, width: width, height: 560, content: MainWindowView(state: state, store: team, calendar: calendar).environment(session))
+        }
+        state.taskProject = nil
+        let project = team.plan.project(named: "Member directory")!
+        render("project-form-" + mode.rawValue, width: 520, height: 600, content: TeamProjectForm(session: session, theme: state.theme, project: project))
+        render("project-new-" + mode.rawValue, width: 520, height: 480, content: TeamProjectForm(session: session, theme: state.theme))
+        render("labels-" + mode.rawValue, width: 520, height: 560, content: TeamLabelManager(session: session, theme: state.theme, editing: team.plan.labels[1]))
+        state.section = .settings
+        render("label-settings-" + mode.rawValue, width: 900, height: 620, content: SettingsView(state: state, store: team, initialPane: .workflow).environment(\.theme, state.theme).environment(session))
+        state.section = .tasks
+    }
     state.taskLayout = .board
     let people = [("Maya Chen", "maya@north.example"), ("Ben Ortiz", "ben@north.example"), ("Ben Ortiz", "ben.o@north.example"),
                   ("Amber Lind", "amber@north.example"), ("Ruben Marsh", "ruben@north.example"), (nil, nil), ("Dana Kaur", "dana@north.example")].enumerated().map {

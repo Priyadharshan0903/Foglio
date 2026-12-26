@@ -97,9 +97,18 @@ struct TeamTaskFields: Codable, Equatable {
             if self[keyPath: path] == base[keyPath: path] { result[keyPath: path] = server[keyPath: path] }
         }
         take(\.title); take(\.description); take(\.statusId); take(\.rank); take(\.type); take(\.priority)
-        take(\.assigneeId); take(\.project); take(\.labels); take(\.dueAt); take(\.estimate); take(\.parentId)
-        for (_, path) in Self.links { take(path) }
+        take(\.assigneeId); take(\.project); take(\.dueAt); take(\.estimate); take(\.parentId)
+        result.labels = Self.merged(labels, with: server.labels, base: base.labels)
+        for (_, path) in Self.links { result[keyPath: path] = Self.merged(self[keyPath: path], with: server[keyPath: path], base: base[keyPath: path]) }
         return result
+    }
+
+    /// Two people can add to one list at once, and a label can get a new name meanwhile.
+    private static func merged<Item: Hashable>(_ mine: [Item], with theirs: [Item], base: [Item]) -> [Item] {
+        guard mine != base else { return theirs }
+        let removed = Set(base).subtracting(mine), added = mine.filter { !base.contains($0) && !theirs.contains($0) }
+        let result = theirs.filter { !removed.contains($0) } + added
+        return Set(result) == Set(mine) ? mine : result
     }
 
     /// This edit without the fields that depend on other tasks or on who is on the team.
@@ -155,22 +164,31 @@ struct TeamChanges: Decodable {
         /// Without a task, it was deleted.
         case task(UUID, TeamTask?)
         case statuses([TaskBoardStatus])
+        /// One label or project, to put in the team's lists.
+        case plan((inout TeamPlan) -> Void)
         /// A kind from a newer server.
         case other
 
-        private enum CodingKeys: CodingKey { case kind, id, task, status }
+        private enum CodingKeys: CodingKey { case kind, id, task, status, label, project }
 
         init(from decoder: Decoder) throws {
             let values = try decoder.container(keyedBy: CodingKeys.self)
             switch try values.decode(String.self, forKey: .kind) {
             case "task": self = .task(try values.decode(UUID.self, forKey: .id), try values.decodeIfPresent(TeamTask.self, forKey: .task))
             case "status": self = .statuses(try values.decode(TeamStatuses.self, forKey: .status).list)
+            case TeamLabel.kind: self = try Self.plan(TeamLabel.self, values, .label)
+            case TeamProject.kind: self = try Self.plan(TeamProject.self, values, .project)
             default: self = .other
             }
         }
+
+        private static func plan<Item: TeamPlanItem>(_ type: Item.Type, _ values: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys) throws -> Change {
+            let id = try values.decode(UUID.self, forKey: .id), item = try values.decodeIfPresent(Item.self, forKey: key)
+            return .plan { $0.set(id, item) }
+        }
     }
     /// What this reads. Notes and comments have their own sync.
-    static let kinds = ["task", "status"]
+    static let kinds = ["task", "status", TeamLabel.kind, TeamProject.kind]
     let changes: [Change]
     let cursor: Int
     let hasMore: Bool
@@ -193,6 +211,7 @@ struct TeamChanges: Decodable {
 protocol TeamTaskAPI {
     func statuses(team: UUID) async throws -> [TaskBoardStatus]
     func members(team: UUID) async throws -> [OrganizationMember]
+    func plan(team: UUID) async throws -> TeamPlan
     func changes(team: UUID, after cursor: Int) async throws -> TeamChanges
     func createTask(team: UUID, id: UUID, fields: [String: Any]) async throws -> TeamTask
     func updateTask(team: UUID, id: UUID, fields: [String: Any]) async throws -> TeamTask
