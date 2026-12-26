@@ -25,7 +25,7 @@ MainActor.assumeIsolated { canceledStatusTests(); waitingStatusTests() }
 MainActor.assumeIsolated { taskOrderingTests() }
 taskDragFeedbackTests()
 MainActor.assumeIsolated { taskDragScrollTests() }
-MainActor.assumeIsolated { taskEditorTests() }
+MainActor.assumeIsolated { taskEditorTests(); personFieldTests() }
 MainActor.assumeIsolated { taskCompletionTests() }
 MainActor.assumeIsolated { attachmentTests() }
 sourceModeTests()
@@ -64,6 +64,7 @@ Task { @MainActor in
     await webSignInTests()
     await teamTaskSyncTests()
     await teamStatusTests()
+    await teamAssigneeTests()
     await workspaceTests()
     await signInTests()
     await memberTests()

@@ -124,10 +124,10 @@ func renderPagePreviewsIfRequested() {
         samplePage("sample-group-\(grouping.rawValue)")
     }
     state.taskGrouping = .none
-    var chosen = TaskFilter(); chosen.people = ["Jonah"]; chosen.kinds = [.bug, .subBug]
+    var chosen = TaskFilter(); chosen.people = [.name("Jonah")]; chosen.kinds = [.bug, .subBug]
     render("sample-filters", width: 1000, height: 150, VStack(spacing: 0) {
         ForEach([ThemeMode.light, .dark]) { mode in
-            TaskFilterBar(state: state, tasks: sampleStore.tasks, filter: .constant(chosen), active: true, more: [], clear: {}) { _ in }
+            TaskFilterBar(state: state, store: store, tasks: sampleStore.tasks, filter: .constant(chosen), active: true, more: [], clear: {}) { _ in }
                 .frame(height: 74, alignment: .top).background(mode.theme.page).environment(\.theme, mode.theme)
         }
     })

@@ -269,3 +269,71 @@ func taskEditorTests() {
         state.closeTask(); settle()
     }
 }
+
+/// Everything about choosing a person that needs no server.
+@MainActor
+func personFieldTests() {
+    Check.suite("Choosing a person — order, keyboard and no match") {
+        let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("foglio-people-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = Store(root: root, teamKey: "PLAT"); store.load()
+        let names = ["Mara Lind", "Tamar Ode", "Olga Marsh", "Ann-Marie Voss", "Zoë Marek", "Élodie Brun", "Zoë Marek"]
+        let people = names.enumerated().map { TeamPerson(id: UUID(), name: $1, email: "p\($0)@north.example", isCurrentUser: $1 == "Zoë Marek" && $0 == 4) }
+        _ = store.setPeople(people)
+        var chosen: Assignee?
+        @MainActor func panel(_ selection: Assignee) -> DropdownPanel {
+            DropdownPanel(title: "Assignee", theme: .light, search: "Find a person", bestFirst: true, noMatches: "Nobody on this team matches",
+                          options: PersonField.options(store: store, selection: selection) { chosen = $0 }, close: {})
+        }
+        let all = panel(.nobody)
+        Check.equal(all.options.map(\.title), ["Zoë Marek", "Ann-Marie Voss", "Élodie Brun", "Mara Lind", "Olga Marsh", "Tamar Ode", "Zoë Marek", "Unassigned"],
+                    "you are first, then everyone by name, and unassigned is last")
+        Check.equal(all.rows(matching: "mar").map(\.title), ["Mara Lind", "Zoë Marek", "Ann-Marie Voss", "Olga Marsh", "Zoë Marek", "Tamar Ode"],
+                    "names that start with the text come first, then later words, then the rest")
+        Check.equal(all.rows(matching: "elo").map(\.title), ["Élodie Brun"], "accents do not matter")
+        Check.equal(all.rows(matching: "zoë m").map(\.hint), ["p4@north.example", "p6@north.example"], "an email tells two people with one name apart")
+        Check.expect(all.rows(matching: "mara").first?.hint == nil, "other people have none")
+        Check.expect(all.rows(matching: "bob").isEmpty && all.rows(matching: "unass").isEmpty, "other text gives nobody to choose")
+
+        @MainActor func press(_ keys: [UInt16], typing text: String = "", selection: Assignee = .nobody) -> Assignee? {
+            chosen = nil
+            let host = NSHostingView(rootView: panel(selection))
+            let window = KeyWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 420), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false; window.contentView = host
+            window.makeKeyAndOrderFront(nil)
+            @MainActor func wait() { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.15)) }
+            for _ in 0..<10 where !(window.firstResponder is NSTextView) { wait() }
+            wait()
+            if !text.isEmpty { (window.firstResponder as? NSTextView)?.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)); wait() }
+            for key in keys {
+                let characters = [36: "\r", 125: "\u{F701}", 126: "\u{F700}"][key]!
+                window.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                                                  characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: key)!)
+                wait()
+            }
+            window.orderOut(nil); window.contentView = nil; window.close()
+            return chosen
+        }
+        let enter: UInt16 = 36, down: UInt16 = 125, up: UInt16 = 126
+        // Without an active app, the first window of the run does not focus its field.
+        _ = press([])
+        Check.equal(press([enter]), .person(people[4].id), "with nobody assigned, Return picks the first person and not Unassigned")
+        Check.equal(press([enter], selection: .person(people[0].id)), .person(people[0].id), "the current assignee is highlighted")
+        Check.equal(press([enter], selection: .name("Benny")), .person(people[4].id), "an old typed name highlights the first person")
+        Check.equal(press([down, down, enter]), .person(people[5].id), "the arrow keys move through the list")
+        Check.equal(press([up, enter]), .nobody, "and up from the top reaches Unassigned")
+        Check.equal(press([down, enter], typing: "mar"), .person(people[4].id), "arrows work among the matches")
+        Check.equal(press([enter], typing: "mar"), .person(people[0].id), "Return picks the best match")
+        Check.equal(press([enter], typing: "bob"), nil, "without a match Return does nothing")
+
+        store.addTask(TaskItem(label: "Typed", assignee: "Benny"))
+        openAndSave(store.tasks[0], in: store)
+        Check.equal(store.tasks[0].assignedTo, .name("Benny"), "saving a task keeps an old typed name")
+    }
+}
+
+/// A test runs without an active app, and only a key window sends keys to its text field.
+private final class KeyWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var canBecomeKey: Bool { true }
+}

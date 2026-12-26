@@ -20,6 +20,13 @@ final class FakeTeamServer: TeamTaskAPI {
     var statusReads = 0
     private let columnsChanged = UUID()
 
+    var people: [OrganizationMember] = []
+    var memberReads = 0
+    func members(team: UUID) async throws -> [OrganizationMember] {
+        memberReads += 1
+        return people
+    }
+
     /// Tells every Mac at once. An older server only changes `columns`.
     func announceColumns() { record(columnsChanged) }
     func statuses(team: UUID) async throws -> [TaskBoardStatus] {
@@ -62,6 +69,9 @@ final class FakeTeamServer: TeamTaskAPI {
         try TeamChanges.decoder.decode(T.self, from: JSONSerialization.data(withJSONObject: value))
     }
     private func check(_ task: [String: Any], id: UUID) throws {
+        if let person = task["assigneeId"] as? String, person != tasks[id]?["assigneeId"] as? String, !people.contains(where: { $0.id.uuidString == person }) {
+            throw WorkspaceError(inputRejected: true, status: 400, message: "Choose an assignee from this team.")
+        }
         let title = task["title"] as? String ?? ""
         let linked = (task["blockedBy"] as? [String] ?? []) + [task["parentId"] as? String].compactMap { $0 }
         guard !title.trimmingCharacters(in: .whitespaces).isEmpty, title.count <= 500, columns.contains(where: { $0["id"] as? String == task["statusId"] as? String }),
@@ -117,6 +127,7 @@ final class UnreliableTeamAPI: TeamTaskAPI {
     var loseNextResponse = false
     var writes = 0
     var beforeWrite: (() async -> Void)?
+    var me: UUID?
     init(_ server: TeamTaskAPI) { self.server = server }
 
     private func write<T>(_ body: () async throws -> T) async throws -> T {
@@ -130,6 +141,12 @@ final class UnreliableTeamAPI: TeamTaskAPI {
     func statuses(team: UUID) async throws -> [TaskBoardStatus] {
         if offline { throw URLError(.cannotConnectToHost) }
         return try await server.statuses(team: team)
+    }
+    func members(team: UUID) async throws -> [OrganizationMember] {
+        if offline { throw URLError(.cannotConnectToHost) }
+        return try await server.members(team: team).map {
+            OrganizationMember(userId: $0.userId, role: $0.role, joinedAt: $0.joinedAt, isCurrentUser: $0.userId == me, name: $0.name, email: $0.email)
+        }
     }
     func changes(team: UUID, after: Int) async throws -> TeamChanges {
         if offline { throw URLError(.cannotConnectToHost) }

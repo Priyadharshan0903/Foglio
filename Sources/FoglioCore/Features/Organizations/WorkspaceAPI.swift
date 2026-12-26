@@ -157,8 +157,16 @@ final class LocalWorkspaceAPI: NSObject, WorkspaceAPI, URLSessionTaskDelegate {
     }
 
     func members(organization: UUID) async throws -> [OrganizationMember] {
+        try await members(at: "orgs/\(organization)/members")
+    }
+
+    func members(team: UUID) async throws -> [OrganizationMember] {
+        try await members(at: "teams/\(team)/members")
+    }
+
+    private func members(at path: String) async throws -> [OrganizationMember] {
         struct Directory: Decodable { let members: [OrganizationMember] }
-        return try TeamChanges.decoder.decode(Directory.self, from: await send("GET", "orgs/\(organization)/members")).members
+        return try TeamChanges.decoder.decode(Directory.self, from: await send("GET", path)).members
     }
 
     func changeRole(organization: UUID, member: UUID, to role: String) async throws {
