@@ -25,6 +25,8 @@ struct CommentsSection: View {
                     Text("\(count)").font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted)
                         .accessibilityLabel(count == 1 ? "1 comment" : "\(count) comments")
                 }
+                Spacer(minLength: 0)
+                FollowButton(taskID: taskID, session: session, comments: comments)
             }.frame(minHeight: Theme.Size.control)
             if let problem = comments.problem(on: taskID) {
                 NoticeBar(problem) { Button("Try again") { Task { await comments.load(taskID) } } }

@@ -64,7 +64,7 @@ final class TeamTaskSync {
     /// The last confirmed version of the tasks that were deleted here since the team was opened, for undo.
     private var undoable: [UUID: Confirmed] = [:]
     private var stopped = false
-    private var running = false
+    private(set) var running = false
     private var url: URL { store.root.appendingPathComponent("team-sync.json") }
 
     init(store: Store, team: WorkspaceTeam, api: TeamTaskAPI, renamed: @escaping (String, String) -> Void = { _, _ in }) {
