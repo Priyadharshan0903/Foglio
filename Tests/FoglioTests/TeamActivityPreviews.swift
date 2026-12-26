@@ -33,10 +33,9 @@ func renderInboxPreviews(session: WorkspaceSession, api: FixtureWorkspaceAPI, ca
     wait { await session.refreshInbox() }
     window("")
     session.usePersonal(); state.section = .inbox
-    inbox.refuses = true
-    wait { await session.inbox.markAllRead() }
-    inbox.refuses = false
+    api.offline = true
     window("-problem")
+    api.offline = false
 }
 
 /// A discussion between fictional people, on its own and inside the task's editor.
