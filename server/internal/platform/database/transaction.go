@@ -14,5 +14,5 @@ import (
 func Transaction(ctx context.Context, pool *pgxpool.Pool, do func(context.Context, *db.Queries) error) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return do(ctx, db.New(tx)) })
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return do(ctx, New(tx)) })
 }

@@ -52,7 +52,7 @@ func (s *Service) KeepUp(ctx context.Context) {
 // one at a time, so those it does not reach are first in the next round.
 func (s *Service) CatchUp(ctx context.Context) error {
 	for repositories, reviews := 0, 0; repositories < roundRepositories && reviews < roundReviews; repositories++ {
-		r, err := db.New(s.pool).ClaimRepositoryToCheck(ctx)
+		r, err := database.New(s.pool).ClaimRepositoryToCheck(ctx)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -84,7 +84,7 @@ func (s *Service) catchUp(ctx context.Context, r db.ClaimRepositoryToCheckRow) (
 	if err != nil {
 		return asked, err
 	}
-	return asked, db.New(s.pool).FinishRepositoryCheck(ctx, db.FinishRepositoryCheckParams{InstallationID: r.InstallationID, RepositoryID: r.RepositoryID,
+	return asked, database.New(s.pool).FinishRepositoryCheck(ctx, db.FinishRepositoryCheckParams{InstallationID: r.InstallationID, RepositoryID: r.RepositoryID,
 		CheckedAt: pgtype.Timestamptz{Time: started, Valid: true}, Previous: r.PullsCheckedAt})
 }
 

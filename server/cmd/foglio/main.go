@@ -19,7 +19,6 @@ import (
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/tasks"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/changefeed"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database"
-	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database/db"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/githubapp"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/logging"
@@ -82,7 +81,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	mux := httpapi.New(db.New(pool).CheckSchema, logger)
+	mux := httpapi.New(database.New(pool).CheckSchema, logger)
 	taskService := tasks.NewService(pool, github.PullRequests{})
 	githubService := github.NewService(pool, app, taskService, logger)
 	switch {

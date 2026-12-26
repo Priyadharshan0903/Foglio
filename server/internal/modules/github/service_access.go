@@ -98,7 +98,7 @@ func (s *Service) AccessChanged(ctx context.Context, installation int64) error {
 	if s.app == nil {
 		return nil
 	}
-	known, err := db.New(s.pool).HasInstallation(ctx, installation)
+	known, err := database.New(s.pool).HasInstallation(ctx, installation)
 	if err != nil || !known {
 		return err
 	}

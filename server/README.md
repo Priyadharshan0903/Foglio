@@ -35,7 +35,7 @@ The server writes one JSON line per request with its route, status, time in mill
 docker compose -f compose.yaml -f compose.dev.yaml logs api | grep <request-id>
 ```
 
-A failure has a `cause`, such as `database error 40P01: deadlock detected`. It never contains what people wrote, so an error that Foglio does not recognize shows only its Go type. URLs are left out because they can hold a sign-in code. Passing health checks are not logged.
+A failure has a `cause`, which starts with the query that failed, such as `UpdateNote: database error 40P01: deadlock detected`. It never contains what people wrote, so an error that Foglio does not recognize shows only its Go type. URLs are left out because they can hold a sign-in code. Passing health checks are not logged.
 
 ## Tests and schema changes
 

@@ -60,7 +60,7 @@ func (s *Service) Connect(ctx context.Context, org, user pgtype.UUID) (url strin
 // ChooseAccount returns GitHub's sign-in address again. The installation ID can be made
 // up, so GitHub is asked who this person is before it is used.
 func (s *Service) ChooseAccount(ctx context.Context, state string, installation int64) (url string, err error) {
-	verifier, err := db.New(s.pool).SetConnectionInstallation(ctx, db.SetConnectionInstallationParams{StateHash: tokenHash(state),
+	verifier, err := database.New(s.pool).SetConnectionInstallation(ctx, db.SetConnectionInstallationParams{StateHash: tokenHash(state),
 		InstallationID: pgtype.Int8{Int64: installation, Valid: true}})
 	if err != nil {
 		return "", ifMissing(err, errExpired)
@@ -70,7 +70,7 @@ func (s *Service) ChooseAccount(ctx context.Context, state string, installation 
 
 // Approve checks that the person who came back from GitHub owns the account they chose.
 func (s *Service) Approve(ctx context.Context, state, code string) (Approval, error) {
-	q, hash := db.New(s.pool), tokenHash(state)
+	q, hash := database.New(s.pool), tokenHash(state)
 	attempt, err := q.FindConnection(ctx, hash)
 	if err != nil {
 		return Approval{}, ifMissing(err, errExpired)
@@ -117,7 +117,7 @@ func (s *Service) accounts(ctx context.Context, state, token string, org pgtype.
 	if err != nil {
 		return Approval{}, s.unreachable(ctx, err)
 	}
-	connected, err := db.New(s.pool).ListInstallations(ctx, org)
+	connected, err := database.New(s.pool).ListInstallations(ctx, org)
 	if err != nil {
 		return Approval{}, err
 	}
@@ -131,7 +131,7 @@ func (s *Service) accounts(ctx context.Context, state, token string, org pgtype.
 // could not be reached, because nothing was used up yet.
 func (s *Service) Confirm(ctx context.Context, token string) error {
 	hash := tokenHash(token)
-	id, err := db.New(s.pool).FindConfirmation(ctx, hash)
+	id, err := database.New(s.pool).FindConfirmation(ctx, hash)
 	if err != nil {
 		return ifMissing(err, errExpired)
 	}

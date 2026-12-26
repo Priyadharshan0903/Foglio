@@ -75,7 +75,7 @@ func (s *Service) ConnectRepository(ctx context.Context, team, user pgtype.UUID,
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	if added == 1 {
-		if err := db.New(s.pool).CheckRepositoryFully(ctx, id); err != nil {
+		if err := database.New(s.pool).CheckRepositoryFully(ctx, id); err != nil {
 			s.logger.WarnContext(ctx, "github full check could not be requested", "repository", id, logging.Cause(err))
 		}
 	}

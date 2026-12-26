@@ -35,7 +35,7 @@ func LocalDevice(_ context.Context, token string) (signin.Person, error) {
 func (s *Service) FindUser(ctx context.Context, person signin.Person) (pgtype.UUID, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	user, err := findUser(ctx, db.New(s.pool), person)
+	user, err := findUser(ctx, database.New(s.pool), person)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return user, httpapi.Forbidden
 	}
