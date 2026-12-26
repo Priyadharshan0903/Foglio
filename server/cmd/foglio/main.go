@@ -130,8 +130,9 @@ func addTeamRoutes(mux *http.ServeMux, pool *pgxpool.Pool, signIn httpapi.SignIn
 	github.Register(router, githubService)
 	notes.Register(router, notes.NewService(pool))
 	changefeed.Register(router, pool, map[string]changefeed.Loader{
-		tasks.Kind: changefeed.Items(taskService.Load),
-		notes.Kind: changefeed.Items(notes.Load),
+		tasks.Kind:       changefeed.Items(taskService.Load),
+		tasks.StatusKind: changefeed.Items(tasks.LoadStatuses),
+		notes.Kind:       changefeed.Items(notes.Load),
 	})
 }
 

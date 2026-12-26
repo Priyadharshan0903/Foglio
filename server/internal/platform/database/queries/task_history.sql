@@ -28,3 +28,8 @@ SELECT EXISTS (SELECT 1 FROM tasks WHERE team_id = $1 AND id = $2);
 DELETE FROM task_events e USING changes c
 WHERE c.team_id = sqlc.arg(team_id) AND c.kind = 'task' AND c.entity_id = sqlc.arg(task_id)
   AND e.team_id = c.team_id AND e.seq = c.seq;
+
+-- name: AddEventToTasks :exec
+-- The same event for each of these changes.
+INSERT INTO task_events (team_id, seq, field, old_value, new_value)
+SELECT sqlc.arg(team_id), unnest(sqlc.arg(seqs)::bigint[]), sqlc.arg(field), sqlc.arg(old_value)::jsonb, sqlc.arg(new_value)::jsonb;
