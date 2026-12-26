@@ -212,7 +212,7 @@ final class WorkspaceSession {
             return nil
         } catch {
             guard directory?.organization == organization else { return nil }
-            return await explainMembers(error)
+            return await explainAccess(error)
         }
     }
 
@@ -226,12 +226,12 @@ final class WorkspaceSession {
             } else {
                 try await api.removeMember(organization: organization, member: member.id)
             }
-        } catch { problem = await explainMembers(error) }
+        } catch { problem = await explainAccess(error) }
         let reload = await loadMembers(of: organization)
         return problem ?? reload
     }
 
-    private func explainMembers(_ error: Error) async -> String {
+    private func explainAccess(_ error: Error) async -> String {
         if sessionEnded(error) { return SignIn.Problem.ended.message }
         // The reader's own role may have changed, or they may have been removed.
         if (error as? WorkspaceError)?.status == 403 { await refresh() }
@@ -257,6 +257,20 @@ final class WorkspaceSession {
                 connection = .offline
                 syncProblem = "Can’t reach the server. Changes are saved here and will be sent later."
             }
+        }
+    }
+
+    /// `nil` when another team was opened before the server answered. Members load as well,
+    /// because the history has only their IDs.
+    func history(of task: UUID, before: Int? = nil) async -> Result<TaskHistory, WorkspaceError>? {
+        guard let team = activeTeam?.id, let organization = activeOrganization?.id else { return nil }
+        if members(of: organization) == nil { _ = await loadMembers(of: organization) }
+        do {
+            let page = try await api.history(team: team, task: task, before: before)
+            return team == activeTeam?.id ? .success(page) : nil
+        } catch {
+            guard team == activeTeam?.id, !Task.isCancelled else { return nil }
+            return .failure(WorkspaceError(message: await explainAccess(error)))
         }
     }
 

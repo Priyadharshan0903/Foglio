@@ -34,6 +34,7 @@ protocol WorkspaceAPI: TeamTaskAPI {
     func members(organization: UUID) async throws -> [OrganizationMember]
     func changeRole(organization: UUID, member: UUID, to role: String) async throws
     func removeMember(organization: UUID, member: UUID) async throws
+    func history(team: UUID, task: UUID, before: Int?) async throws -> TaskHistory
     func repositories(team: UUID) async throws -> [TeamRepository]
     func connect(team: UUID, repository: Int) async throws -> [TeamRepository]
     func disconnect(team: UUID, repository: Int) async throws
@@ -200,6 +201,11 @@ final class LocalWorkspaceAPI: NSObject, WorkspaceAPI, URLSessionTaskDelegate {
 
     func unlinkPullRequest(team: UUID, task: UUID, _ pullRequest: TaskPullRequest) async throws {
         _ = try await write("DELETE", "teams/\(team)/tasks/\(task)/pull-requests/\(pullRequest.repositoryId)/\(pullRequest.number)", nil)
+    }
+
+    func history(team: UUID, task: UUID, before: Int?) async throws -> TaskHistory {
+        let data = try await send("GET", "teams/\(team)/tasks/\(task)/history", query: before.map { [URLQueryItem(name: "before", value: String($0))] } ?? [])
+        return try TeamChanges.decoder.decode(TaskHistory.self, from: data)
     }
 
     private struct Repositories: Decodable { let repositories: [TeamRepository] }
