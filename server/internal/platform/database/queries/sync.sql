@@ -28,6 +28,20 @@ INSERT INTO changes (team_id, seq, kind, entity_id, op_id, actor_id)
 SELECT id, last_seq, sqlc.arg(kind)::text, sqlc.arg(entity_id)::uuid, sqlc.narg(op_id)::uuid, sqlc.arg(actor_id)::uuid FROM next
 RETURNING seq;
 
+-- name: RecordChanges :many
+-- RecordChange for several items of one kind. They have no operation of their own.
+WITH items AS (
+    SELECT DISTINCT unnest(sqlc.arg(ids)::uuid[]) AS id
+), numbered AS (
+    SELECT id, row_number() OVER (ORDER BY id) AS place FROM items
+), next AS (
+    UPDATE teams SET last_seq = last_seq + (SELECT count(*) FROM items) WHERE id = sqlc.arg(team_id) RETURNING id, last_seq
+)
+INSERT INTO changes (team_id, seq, kind, entity_id, actor_id)
+SELECT next.id, next.last_seq - (SELECT count(*) FROM items) + numbered.place, sqlc.arg(kind)::text, numbered.id, sqlc.arg(actor_id)::uuid
+FROM next CROSS JOIN numbered
+RETURNING entity_id, seq;
+
 -- name: ListChanges :many
 -- Only the latest change of each item, because the response carries its current state.
 SELECT c.seq, c.kind, c.entity_id FROM changes c

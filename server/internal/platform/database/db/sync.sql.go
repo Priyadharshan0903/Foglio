@@ -150,6 +150,58 @@ func (q *Queries) RecordChange(ctx context.Context, arg RecordChangeParams) (int
 	return seq, err
 }
 
+const recordChanges = `-- name: RecordChanges :many
+WITH items AS (
+    SELECT DISTINCT unnest($1::uuid[]) AS id
+), numbered AS (
+    SELECT id, row_number() OVER (ORDER BY id) AS place FROM items
+), next AS (
+    UPDATE teams SET last_seq = last_seq + (SELECT count(*) FROM items) WHERE id = $2 RETURNING id, last_seq
+)
+INSERT INTO changes (team_id, seq, kind, entity_id, actor_id)
+SELECT next.id, next.last_seq - (SELECT count(*) FROM items) + numbered.place, $3::text, numbered.id, $4::uuid
+FROM next CROSS JOIN numbered
+RETURNING entity_id, seq
+`
+
+type RecordChangesParams struct {
+	Ids     []pgtype.UUID
+	TeamID  pgtype.UUID
+	Kind    string
+	ActorID pgtype.UUID
+}
+
+type RecordChangesRow struct {
+	EntityID pgtype.UUID
+	Seq      int64
+}
+
+// RecordChange for several items of one kind. They have no operation of their own.
+func (q *Queries) RecordChanges(ctx context.Context, arg RecordChangesParams) ([]RecordChangesRow, error) {
+	rows, err := q.db.Query(ctx, recordChanges,
+		arg.Ids,
+		arg.TeamID,
+		arg.Kind,
+		arg.ActorID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecordChangesRow{}
+	for rows.Next() {
+		var i RecordChangesRow
+		if err := rows.Scan(&i.EntityID, &i.Seq); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const teamSeq = `-- name: TeamSeq :one
 SELECT t.last_seq FROM teams t JOIN team_members m ON m.team_id = t.id
 WHERE t.id = $1 AND m.user_id = $2
