@@ -157,6 +157,21 @@ func renderSettingsPreviewsIfRequested() {
             render("team-statuses-\(name)-" + mode.rawValue, width: width, height: 640,
                    content: MainWindowView(state: state, store: team, calendar: calendar).environment(session))
         }
+        for role in ["owner", "member"] {
+            let reader = FixtureWorkspaceAPI(); reader.organizations[0] = Organization(id: UUID(), name: "North Studio", role: role, teams: [reader.first])
+            let other = WorkspaceSession(state: state, personal: store, defaults: defaults, api: reader)
+            Task { await other.perform(.list, selecting: reader.first.id) }
+            while other.activeTeam == nil || other.store.statuses.isEmpty { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            state.section = .settings
+            render("status-settings-\(role)-" + mode.rawValue, width: 900, height: 460,
+                   content: SettingsView(state: state, store: team, initialPane: .workflow).environment(\.theme, state.theme).environment(other))
+            state.section = .tasks
+        }
+        render("status-manager-" + mode.rawValue, width: 600, height: 620, content: TaskStatusManager(store: team, theme: state.theme, editing: session.statusEditing))
+        render("status-manager-edit-" + mode.rawValue, width: 600, height: 620,
+               content: TaskStatusManager(store: team, theme: state.theme, editing: session.statusEditing, renaming: team.statuses.first { $0.id == "review" }))
+        render("status-delete-" + mode.rawValue, width: 400, height: 260,
+               content: TaskStatusDeletion(status: team.statuses.first { $0.id == "canceled" }!, store: team, theme: state.theme, editing: session.statusEditing))
     }
     state.taskLayout = .board
     let people = [("Maya Chen", "maya@north.example"), ("Ben Ortiz", "ben@north.example"), ("Ben Ortiz", "ben.o@north.example"),
