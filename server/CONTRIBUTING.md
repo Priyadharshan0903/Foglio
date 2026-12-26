@@ -153,7 +153,7 @@ Follow [Effective Go](https://go.dev/doc/effective_go) and [Go Code Review Comme
 
 - Use `database.Transaction`, which stops after five seconds. For a query on its own, use `database.New(pool)`. For a team's items, call `changefeed.Begin` first and `Record` last. They check access, take the lock, spot a repeated `Idempotency-Key` and tell other Macs. A new kind of item also needs a loader where `cmd/foglio` registers the change feed. Without one, the feed fails.
 - A change and its row in `changes` or `org_member_events` are saved together or not at all.
-- Lock in this order: GitHub installation, repository, then teams by ID. A different order can leave two requests waiting for each other forever.
+- Lock in this order: GitHub installation, repository, project, then teams by ID. A different order can leave two requests waiting for each other forever.
 - Never call another service while holding a transaction. Finish it first.
 
 ## HTTP API
