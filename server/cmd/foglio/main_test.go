@@ -2,8 +2,12 @@ package main
 
 import (
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	legacy "github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
 )
 
 func TestRejectInvalidConfig(t *testing.T) {
@@ -48,6 +52,29 @@ func TestSignInFromEnv(t *testing.T) {
 		people, err := signInFromEnv(c.localDev)
 		if (people != nil) != c.on || (err != nil) != c.fails {
 			t.Errorf("%s: got %v, %v", c.name, people != nil, err)
+		}
+	}
+}
+
+// Module tests connect the routes themselves, so this catches one missing from the real server.
+func TestTeamRoutes(t *testing.T) {
+	mux := http.NewServeMux()
+	addTeamRoutes(legacy.NewLocalRouter(mux, nil, slog.Default()), nil, legacy.NewGitHub(nil, nil, slog.Default()))
+	for _, route := range []string{
+		"GET /v1/me", "GET /v1/orgs", "POST /v1/orgs", "POST /v1/orgs/{org}/teams", "GET /v1/orgs/{org}/members",
+		"PATCH /v1/orgs/{org}/members/{user}", "DELETE /v1/orgs/{org}/members/{user}", "GET /v1/orgs/{org}/github",
+		"POST /v1/orgs/{org}/github/connect", "POST /v1/orgs/{org}/github/refresh", "DELETE /v1/orgs/{org}/github/{installation}",
+		"POST /v1/teams/{team}/invites", "POST /v1/invites/accept", "GET /v1/teams/{team}/statuses", "GET /v1/teams/{team}/changes",
+		"POST /v1/teams/{team}/tasks", "PATCH /v1/teams/{team}/tasks/{task}", "DELETE /v1/teams/{team}/tasks/{task}",
+		"POST /v1/teams/{team}/tasks/{task}/pull-requests", "DELETE /v1/teams/{team}/tasks/{task}/pull-requests/{repository}/{number}",
+		"GET /v1/teams/{team}/repositories", "PUT /v1/teams/{team}/repositories/{repository}", "DELETE /v1/teams/{team}/repositories/{repository}",
+		"POST /v1/teams/{team}/notes", "PATCH /v1/teams/{team}/notes/{note}", "DELETE /v1/teams/{team}/notes/{note}",
+	} {
+		method, path, _ := strings.Cut(route, " ")
+		rec, req := httptest.NewRecorder(), httptest.NewRequest(method, strings.NewReplacer("{", "", "}", "").Replace(path), nil)
+		mux.ServeHTTP(rec, req)
+		if req.Pattern != route || rec.Code != http.StatusUnauthorized {
+			t.Errorf("%s answered %d on %q, want 401 without a credential", route, rec.Code, req.Pattern)
 		}
 	}
 }

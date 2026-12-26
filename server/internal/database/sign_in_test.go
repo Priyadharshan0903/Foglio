@@ -12,10 +12,11 @@ import (
 	"github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
 	"github.com/Priyadharshan0903/Foglio/server/internal/signin"
 	"github.com/Priyadharshan0903/Foglio/server/internal/signin/signintest"
+	"github.com/Priyadharshan0903/Foglio/server/internal/testkit"
 )
 
 func TestSignIn(t *testing.T) {
-	ctx, pool := testDatabase(t)
+	ctx, pool := testkit.Database(t)
 	if err := database.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +26,7 @@ func TestSignIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	httpapi.RegisterWorkspaces(mux, pool, httpapi.NewGitHub(pool, nil, slog.Default()), people, slog.Default())
+	httpapi.RegisterWorkspaces(httpapi.NewRouter(mux, pool, people, slog.Default()), pool, httpapi.NewGitHub(pool, nil, slog.Default()))
 	type person struct{ ID, Name, Email string }
 	type answer struct {
 		person

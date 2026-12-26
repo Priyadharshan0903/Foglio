@@ -25,7 +25,7 @@ const localIssuer = "foglio-local-dev"
 func localDevice(_ context.Context, token string) (signin.Person, error) {
 	secret, err := hex.DecodeString(token)
 	if err != nil || len(secret) != 32 {
-		return signin.Person{}, &apiError{401, "A local device credential is required."}
+		return signin.Person{}, newError(401, "A local device credential is required.")
 	}
 	hash := sha256.Sum256(secret)
 	return signin.Person{Issuer: localIssuer, Subject: hex.EncodeToString(hash[:])}, nil

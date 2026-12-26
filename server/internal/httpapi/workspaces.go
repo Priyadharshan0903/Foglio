@@ -1,14 +1,11 @@
 package httpapi
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -17,8 +14,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/Priyadharshan0903/Foglio/server/internal/database"
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
-	"github.com/Priyadharshan0903/Foglio/server/internal/platform/logging"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
 	"github.com/Priyadharshan0903/Foglio/server/internal/signin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -44,21 +42,8 @@ type memberships struct {
 	SelectedTeamID *pgtype.UUID   `json:"selectedTeamId,omitempty"`
 }
 
-type apiError struct {
-	status  int
-	Message string `json:"message"`
-}
-
-func (e *apiError) Error() string { return e.Message }
-
-// SafeText lets the log show the message, which never holds anything private.
-func (e *apiError) SafeText() string { return e.Message }
-
 var (
-	unexpected    = &apiError{500, "Foglio could not complete this request. Refresh and try again."}
-	forbidden     = &apiError{403, "You don’t have permission to manage this workspace."}
-	invalidInvite = &apiError{400, "This invite code is invalid, expired or already used."}
-	badInput      = &apiError{400, "Check the fields and try again."}
+	invalidInvite = newError(400, "This invite code is invalid, expired or already used.")
 	ticketKey     = regexp.MustCompile(`^[A-Z][A-Z0-9]{0,11}$`)
 )
 
@@ -68,44 +53,32 @@ type operation func(*http.Request, *db.Queries, pgtype.UUID) (any, error)
 // not happen while the transaction holds locks.
 type afterCommit func(context.Context) (any, error)
 
-// RegisterLocalWorkspaces is only for the loopback development stack. A random
-// installation secret stands in for sign-in.
-func RegisterLocalWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, github *GitHub, logger *slog.Logger) {
-	registerWorkspaces(mux, pool, github, localDevice, logger)
+// NewLocalRouter is only for the loopback development stack. A random installation secret
+// stands in for sign-in.
+func NewLocalRouter(mux *http.ServeMux, pool *pgxpool.Pool, logger *slog.Logger) *httpapi.Router {
+	return newRouter(mux, pool, localDevice, logger)
 }
 
-// RegisterWorkspaces serves the team routes to people who signed in. It refuses device keys.
-func RegisterWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, github *GitHub, people *signin.Verifier, logger *slog.Logger) {
-	registerWorkspaces(mux, pool, github, people.Check, logger)
+// NewRouter serves people who signed in. It refuses device keys.
+func NewRouter(mux *http.ServeMux, pool *pgxpool.Pool, people *signin.Verifier, logger *slog.Logger) *httpapi.Router {
+	return newRouter(mux, pool, people.Check, logger)
 }
 
-// Never accept a client-supplied user ID. Each body is read before the transaction
-// starts, so a slow upload holds no locks.
-func registerWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, github *GitHub, who authenticate, logger *slog.Logger) {
+func newRouter(mux *http.ServeMux, pool *pgxpool.Pool, who authenticate, logger *slog.Logger) *httpapi.Router {
+	return &httpapi.Router{Mux: mux, SignIn: who, Logger: logger, FindUser: func(ctx context.Context, person signin.Person) (pgtype.UUID, error) {
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		user, err := findUser(ctx, db.New(pool), person, "")
+		return user, orNotFound(err, forbidden)
+	}}
+}
+
+// RegisterWorkspaces adds the routes of every feature that is not a module yet. Each one
+// runs in a single transaction.
+func RegisterWorkspaces(router *httpapi.Router, pool *pgxpool.Pool, github *GitHub) {
 	handleUpTo := func(maxBody int64, route string, op operation) {
-		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Cache-Control", "no-store")
-			w.Header().Set("Content-Type", "application/json")
-			token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-			if !ok {
-				token = ""
-			}
-			person, err := who(r.Context(), token)
-			if err != nil {
-				writeError(r.Context(), w, err, logger)
-				return
-			}
-			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
-			if err != nil {
-				writeError(r.Context(), w, badInput, logger)
-				return
-			}
-			r.Body = io.NopCloser(bytes.NewReader(body))
-			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-			defer cancel()
-			var response any
-			err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-				q := db.New(tx)
+		router.HandlePerson(route, maxBody, func(r *http.Request, person signin.Person) (response any, err error) {
+			err = database.Transaction(r.Context(), pool, func(ctx context.Context, q *db.Queries) error {
 				user, err := findUser(ctx, q, person, route)
 				if errors.Is(err, pgx.ErrNoRows) {
 					if route == "GET /v1/orgs" {
@@ -123,20 +96,12 @@ func registerWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, github *GitHub, 
 			if next, ok := response.(afterCommit); ok && err == nil {
 				ctx, cancel := context.WithTimeout(r.Context(), githubTimeout)
 				defer cancel()
-				response, err = next(ctx)
+				return next(ctx)
 			}
-			if err != nil {
-				writeError(r.Context(), w, err, logger)
-				return
-			}
-			if response == nil {
-				w.WriteHeader(http.StatusNoContent)
-				return
-			}
-			json.NewEncoder(w).Encode(response)
+			return response, err
 		})
 	}
-	handle := func(route string, op operation) { handleUpTo(4096, route, op) }
+	handle := func(route string, op operation) { handleUpTo(httpapi.SmallBody, route, op) }
 	handle("GET /v1/me", showProfile)
 	handle("GET /v1/orgs", func(r *http.Request, q *db.Queries, user pgtype.UUID) (any, error) {
 		return list(r.Context(), q, user, nil)
@@ -154,42 +119,14 @@ func registerWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, github *GitHub, 
 	handle("POST /v1/invites/accept", accept)
 	handle("GET /v1/teams/{team}/statuses", listStatuses)
 	handle("GET /v1/teams/{team}/changes", listChanges)
-	handleUpTo(maxContentBody, "POST /v1/teams/{team}/tasks", createTask)
-	handleUpTo(maxContentBody, "PATCH /v1/teams/{team}/tasks/{task}", updateTask)
+	handleUpTo(httpapi.ContentBody, "POST /v1/teams/{team}/tasks", createTask)
+	handleUpTo(httpapi.ContentBody, "PATCH /v1/teams/{team}/tasks/{task}", updateTask)
 	handle("DELETE /v1/teams/{team}/tasks/{task}", deleteTask)
 	handle("POST /v1/teams/{team}/tasks/{task}/pull-requests", linkPullRequest)
 	handle("DELETE /v1/teams/{team}/tasks/{task}/pull-requests/{repository}/{number}", unlinkPullRequest)
 	handle("GET /v1/teams/{team}/repositories", listRepositories)
 	handle("PUT /v1/teams/{team}/repositories/{repository}", github.connectRepository)
 	handle("DELETE /v1/teams/{team}/repositories/{repository}", disconnectRepository)
-	handleUpTo(maxContentBody, "POST /v1/teams/{team}/notes", createNote)
-	handleUpTo(maxContentBody, "PATCH /v1/teams/{team}/notes/{note}", updateNote)
-	handle("DELETE /v1/teams/{team}/notes/{note}", deleteNote)
-}
-
-// writeError answers with the problem. Only an unexpected one is logged, with its cause.
-func writeError(ctx context.Context, w http.ResponseWriter, err error, logger *slog.Logger) {
-	var problem *apiError
-	if errors.Is(err, signin.ErrInvalid) {
-		logger.InfoContext(ctx, "sign-in refused", "reason", err)
-		problem = &apiError{401, "Your session has ended. Sign in again."}
-	} else if errors.Is(err, signin.ErrUnavailable) {
-		logger.WarnContext(ctx, "sign-in could not be checked", "reason", err)
-		problem = &apiError{503, "Foglio can’t check your sign-in right now. Try again soon."}
-	} else if !errors.As(err, &problem) {
-		if errors.Is(ctx.Err(), context.Canceled) {
-			logger.InfoContext(ctx, "the client left before the answer", logging.Cause(err))
-		} else {
-			logger.ErrorContext(ctx, "request failed", logging.Cause(err))
-		}
-		problem = unexpected
-	}
-	writeProblem(w, problem)
-}
-
-func writeProblem(w http.ResponseWriter, problem *apiError) {
-	w.WriteHeader(problem.status)
-	json.NewEncoder(w).Encode(problem)
 }
 
 func list(ctx context.Context, q *db.Queries, user pgtype.UUID, selected *pgtype.UUID) (memberships, error) {
@@ -210,12 +147,6 @@ func list(ctx context.Context, q *db.Queries, user pgtype.UUID, selected *pgtype
 		result.Organizations = append(result.Organizations, organization{o.ID, o.Name, o.Role, append([]team{}, byOrg[o.ID]...)})
 	}
 	return result, nil
-}
-
-func read(r *http.Request, dest any) bool {
-	d := json.NewDecoder(r.Body)
-	d.DisallowUnknownFields()
-	return d.Decode(dest) == nil && d.Decode(new(any)) == io.EOF
 }
 
 func validName(s string) bool {
@@ -287,7 +218,7 @@ func create(r *http.Request, q *db.Queries, user pgtype.UUID) (any, error) {
 		return nil, forbidden
 	}
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-		return nil, &apiError{409, "That ticket key is already in use in this organization."}
+		return nil, newError(409, "That ticket key is already in use in this organization.")
 	}
 	if err != nil {
 		return nil, err
@@ -345,7 +276,7 @@ func join(ctx context.Context, q *db.Queries, user, org, id pgtype.UUID) (any, e
 		return nil, err
 	}
 	if n == 0 {
-		return nil, &apiError{409, "You’re already on this team. Choose it in the sidebar."}
+		return nil, newError(409, "You’re already on this team. Choose it in the sidebar.")
 	}
 	return list(ctx, q, user, &id)
 }

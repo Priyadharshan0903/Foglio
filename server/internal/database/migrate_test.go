@@ -1,71 +1,18 @@
 package database_test
 
 import (
-	"context"
 	"errors"
-	"fmt"
-	"os"
 	"testing"
-	"time"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/database"
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
-	"github.com/jackc/pgx/v5"
+	"github.com/Priyadharshan0903/Foglio/server/internal/testkit"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Each run gets a private schema. Never fall back to the serving database. A missing
-// database is a failure, because a skipped test looks like a passing one.
-func testDatabase(t *testing.T) (context.Context, *pgxpool.Pool) {
-	t.Helper()
-	dsn := os.Getenv("TEST_DATABASE_URL")
-	if dsn == "" {
-		if testing.Short() {
-			t.Skip("needs PostgreSQL")
-		}
-		t.Fatal("run make server-test, or set TEST_DATABASE_URL to a disposable PostgreSQL database")
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	t.Cleanup(cancel)
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatal("invalid TEST_DATABASE_URL")
-	}
-	schema := fmt.Sprintf("foglio_test_%d", time.Now().UnixNano())
-	cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
-		_, err := conn.Exec(ctx, "SET search_path TO "+schema)
-		return err
-	}
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	exec := func(sql string, args ...any) {
-		t.Helper()
-		if _, err := pool.Exec(ctx, sql, args...); err != nil {
-			t.Fatal(err)
-		}
-	}
-	exec("CREATE SCHEMA " + schema)
-	t.Cleanup(func() {
-		cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
-		defer stop()
-		if _, err := pool.Exec(cleanup, "DROP SCHEMA "+schema+" CASCADE"); err != nil {
-			t.Error(err)
-		}
-	})
-	var current string
-	if err := pool.QueryRow(ctx, "SELECT current_schema()").Scan(&current); err != nil || current != schema {
-		t.Fatalf("cannot isolate the test schema: %v", err)
-	}
-	return ctx, pool
-}
-
 func TestTeamFoundation(t *testing.T) {
-	ctx, pool := testDatabase(t)
+	ctx, pool := testkit.Database(t)
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if _, err := pool.Exec(ctx, sql, args...); err != nil {

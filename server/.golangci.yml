@@ -56,6 +56,14 @@ linters:
           deny:
             - pkg: github.com/Priyadharshan0903/Foglio/server/internal/modules
               desc: Platform code knows nothing about Foglio's features. Pass in what it needs.
+            - pkg: github.com/Priyadharshan0903/Foglio/server/internal/httpapi
+              desc: Platform code knows nothing about Foglio's features. Pass in what it needs.
+        modules:
+          list-mode: lax
+          files: ["!$test", "**/internal/modules/**"]
+          deny:
+            - pkg: github.com/Priyadharshan0903/Foglio/server/internal/httpapi
+              desc: A module must not depend on code that has not moved yet.
         # Until these packages move into internal/platform.
         shared:
           list-mode: lax
@@ -123,7 +131,7 @@ linters:
     # Files made by sqlc.
     generated: strict
     rules:
-      - path: _test\.go
+      - path: (_test\.go|internal/testkit/)
         linters: [errcheck, forbidigo, funlen, gosec, noctx]
       # A setup tool that runs once in the contributor's own terminal.
       - path: cmd/github-app/

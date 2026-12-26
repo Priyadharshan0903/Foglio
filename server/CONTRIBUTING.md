@@ -53,7 +53,7 @@ server/
     testkit/             shared test helpers
 ```
 
-> **We are still moving to this.** Today the modules are files in `internal/httpapi`, the shared packages are directly in `internal`, and the API tests are in `internal/database`. Modules move one at a time, starting with notes. Put a new feature in `internal/modules`. Do not move old code in the same pull request as a feature.
+> **We are still moving to this.** [`internal/modules/notes`](internal/modules/notes) is done, so copy its shape. The other features are still in `internal/httpapi` with their API tests in `internal/database`, and move one at a time. Until then `database`, `signin`, `githubapp` and `webpage` stay directly in `internal`. Put a new feature in `internal/modules`. Do not move old code in the same pull request as a feature.
 
 Inside a module:
 
@@ -78,8 +78,9 @@ The linter checks rule 1, and Go refuses circular imports. Rule 2 is checked in 
 
 ## How a request moves through the code
 
-**handler → service → generated queries**
+**router → handler → service → generated queries**
 
+- The **router** checks who is calling, limits the body, and turns the result or error into an answer.
 - The **handler** knows about HTTP. It reads and checks the shape of the input, calls the service once, and writes the answer. It has no rules and no SQL.
 - The **service** knows about Foglio. It checks permissions, applies the rules and owns the transaction. It takes a `context.Context` and plain values, and never an `*http.Request`, so a background job can use it too.
 - The **queries** come from sqlc. Do not wrap them in a repository layer or an interface.
@@ -150,6 +151,7 @@ Follow [Effective Go](https://go.dev/doc/effective_go) and [Go Code Review Comme
 
 **Transactions**
 
+- Use `database.Transaction`, which stops after five seconds. For a team's items, call `changefeed.Begin` first and `Record` last. They check access, take the lock, spot a repeated `Idempotency-Key` and tell other Macs.
 - A change and its row in `changes` or `org_member_events` are saved together or not at all.
 - Lock in this order: GitHub installation, repository, then teams by ID. A different order can leave two requests waiting for each other forever.
 - Never call another service while holding a transaction. Finish it first.
@@ -185,7 +187,7 @@ Follow [Effective Go](https://go.dev/doc/effective_go) and [Go Code Review Comme
 
 ## Tests
 
-- Test through the API against a real PostgreSQL. Do not mock the database.
+- Test through the API against a real PostgreSQL. `testkit.NewTeam(t)` gives you a running API with two teammates and an outsider. Do not mock the database.
 - Use a fake only for something outside our control, such as GitHub or the sign-in provider.
 - For each feature, cover the normal case, each refusal, someone from another team, a repeated `Idempotency-Key`, and two people at the same time when order matters.
 - A migration that changes existing rows has a test that starts with old rows.

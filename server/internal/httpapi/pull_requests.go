@@ -146,7 +146,7 @@ func linkPullRequest(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, er
 	}
 	name, number, ok := parsePullRequestURL(input.URL)
 	if !ok {
-		return nil, &apiError{400, "Paste a link to a pull request on github.com."}
+		return nil, newError(400, "Paste a link to a pull request on github.com.")
 	}
 	ctx := r.Context()
 	if err := requireMember(ctx, q, teamID, actor); err != nil {
@@ -154,12 +154,12 @@ func linkPullRequest(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, er
 	}
 	found, err := q.FindPullRequest(ctx, db.FindPullRequestParams{TeamID: teamID, Repository: name, Number: number})
 	if err != nil {
-		return nil, orNotFound(err, &apiError{404, "Foglio has no such pull request in this team’s repositories."})
+		return nil, orNotFound(err, newError(404, "Foglio has no such pull request in this team’s repositories."))
 	}
 	if err := q.LockRepository(ctx, found.RepositoryID); err != nil {
 		return nil, err
 	}
-	w, replayed, err := beginWrite(r, q, actor, taskID, "task")
+	w, replayed, err := beginWrite(r, q, actor, taskID)
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +171,7 @@ func linkPullRequest(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, er
 		RepositoryID: found.RepositoryID, Number: found.Number, ChangedBy: actor}); err != nil {
 		return nil, invalidReference(err)
 	}
-	if err := w.record(ctx); err != nil {
+	if err := w.Record(ctx); err != nil {
 		return nil, err
 	}
 	return w.task(ctx)
@@ -184,11 +184,11 @@ func unlinkPullRequest(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, 
 	if taskID.Scan(r.PathValue("task")) != nil || repoErr != nil || numberErr != nil || r.ContentLength != 0 {
 		return nil, badInput
 	}
-	w, replayed, err := beginWrite(r, q, actor, taskID, "task")
+	w, replayed, err := beginWrite(r, q, actor, taskID)
 	if err != nil || replayed {
 		return nil, err
 	}
-	n, err := q.UnlinkPullRequest(r.Context(), db.UnlinkPullRequestParams{ActorID: actor, TeamID: w.team, TaskID: taskID,
+	n, err := q.UnlinkPullRequest(r.Context(), db.UnlinkPullRequestParams{ActorID: actor, TeamID: w.Team, TaskID: taskID,
 		RepositoryID: repositoryID, Number: number})
 	if err != nil {
 		return nil, err
@@ -196,7 +196,7 @@ func unlinkPullRequest(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, 
 	if n == 0 {
 		return nil, itemGone
 	}
-	return nil, w.record(r.Context())
+	return nil, w.Record(r.Context())
 }
 
 func requireMember(ctx context.Context, q *db.Queries, teamID, actor pgtype.UUID) error {

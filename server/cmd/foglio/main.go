@@ -16,7 +16,9 @@ import (
 	"github.com/Priyadharshan0903/Foglio/server/internal/database"
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
 	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
-	"github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
+	legacy "github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
+	"github.com/Priyadharshan0903/Foglio/server/internal/modules/notes"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/logging"
 	"github.com/Priyadharshan0903/Foglio/server/internal/signin"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -77,24 +79,24 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	handler := httpapi.New(db.New(pool).CheckSchema, logger)
-	github := httpapi.NewGitHub(pool, app, logger)
+	mux := httpapi.New(db.New(pool).CheckSchema, logger)
+	github := legacy.NewGitHub(pool, app, logger)
 	switch {
 	case localDev:
-		httpapi.RegisterLocalWorkspaces(handler, pool, github, logger)
+		addTeamRoutes(legacy.NewLocalRouter(mux, pool, logger), pool, github)
 	case people != nil:
-		httpapi.RegisterWorkspaces(handler, pool, github, people, logger)
+		addTeamRoutes(legacy.NewRouter(mux, pool, people, logger), pool, github)
 	default:
 		logger.InfoContext(ctx, "team routes are off until sign-in is set up")
 	}
 	if app != nil && (localDev || people != nil) {
-		httpapi.RegisterGitHubConnect(handler, github)
+		legacy.RegisterGitHubConnect(mux, github)
 	}
 	if webhookSecret != "" {
-		httpapi.RegisterGitHubWebhook(handler, pool, webhookSecret, github, logger)
+		legacy.RegisterGitHubWebhook(mux, pool, webhookSecret, github, logger)
 	}
 	server := &http.Server{
-		Handler:           httpapi.Observe(handler, logger),
+		Handler:           httpapi.Observe(mux, logger),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -114,6 +116,12 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		defer cancel()
 		return server.Shutdown(shutdownCtx)
 	}
+}
+
+// addTeamRoutes connects every module. A new module is added here and in testkit.
+func addTeamRoutes(router *httpapi.Router, pool *pgxpool.Pool, github *legacy.GitHub) {
+	legacy.RegisterWorkspaces(router, pool, github)
+	notes.Register(router, notes.NewService(pool))
 }
 
 // signInFromEnv returns nil when sign-in is not set up. Local development accepts any

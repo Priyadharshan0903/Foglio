@@ -45,7 +45,7 @@ func RegisterGitHubWebhook(mux *http.ServeMux, pool *pgxpool.Pool, secret string
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxWebhookBytes))
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			writeError(r.Context(), w, &apiError{413, "This delivery is too large."}, logger)
+			writeError(r.Context(), w, newError(413, "This delivery is too large."), logger)
 			return
 		}
 		if err != nil {
@@ -53,7 +53,7 @@ func RegisterGitHubWebhook(mux *http.ServeMux, pool *pgxpool.Pool, secret string
 			return
 		}
 		if !validSignature(secret, r.Header.Get("X-Hub-Signature-256"), body) {
-			writeError(r.Context(), w, &apiError{401, "The webhook signature is missing or invalid."}, logger)
+			writeError(r.Context(), w, newError(401, "The webhook signature is missing or invalid."), logger)
 			return
 		}
 		name := r.Header.Get("X-GitHub-Event")
@@ -66,7 +66,7 @@ func RegisterGitHubWebhook(mux *http.ServeMux, pool *pgxpool.Pool, secret string
 			return
 		}
 		if media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || media != "application/json" {
-			writeError(r.Context(), w, &apiError{415, "Set the webhook content type to application/json."}, logger)
+			writeError(r.Context(), w, newError(415, "Set the webhook content type to application/json."), logger)
 			return
 		}
 		var delivery pgtype.UUID

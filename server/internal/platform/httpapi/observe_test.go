@@ -25,10 +25,10 @@ func TestObserve(t *testing.T) {
 	}, logger)
 	mux.HandleFunc("GET /items/{item}", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("{}")) })
 	mux.HandleFunc("GET /fails", func(w http.ResponseWriter, r *http.Request) {
-		writeError(r.Context(), w, logging.While("load item", errors.New("private")), logger)
+		WriteError(r.Context(), w, logging.While("load item", errors.New("private")), logger)
 	})
 	mux.HandleFunc("GET /refused", func(w http.ResponseWriter, r *http.Request) {
-		writeError(r.Context(), w, forbidden, logger)
+		WriteError(r.Context(), w, Forbidden, logger)
 	})
 	mux.HandleFunc("GET /panics", func(http.ResponseWriter, *http.Request) { panic("private") })
 	mux.HandleFunc("GET /index", func(_ http.ResponseWriter, r *http.Request) {
@@ -83,7 +83,7 @@ func TestObserve(t *testing.T) {
 			t.Errorf("%s: every line needs the request ID and nothing private: %s", c.name, logs.String())
 		}
 		var problem struct{ Message string }
-		if c.status == 500 && (json.Unmarshal(rec.Body.Bytes(), &problem) != nil || problem.Message != unexpected.Message) {
+		if c.status == 500 && (json.Unmarshal(rec.Body.Bytes(), &problem) != nil || problem.Message != Unexpected.Message) {
 			t.Errorf("%s: unexpected answer %s", c.name, rec.Body)
 		}
 	}
