@@ -16,7 +16,8 @@ SELECT t.id, t.ticket_number, t.title, t.description, t.description_version, t.s
           ORDER BY r.related_id)::uuid[] AS relates_to,
     ARRAY(SELECT r.related_id FROM task_relations r JOIN tasks o ON o.team_id = r.team_id AND o.id = r.related_id
           WHERE r.team_id = t.team_id AND r.task_id = t.id AND r.kind = 'duplicates' AND o.trashed_at IS NULL
-          ORDER BY r.related_id)::uuid[] AS duplicates
+          ORDER BY r.related_id)::uuid[] AS duplicates,
+    t.cycle_id
 FROM tasks t LEFT JOIN projects pj ON pj.id = t.project_id
 WHERE t.team_id = sqlc.arg(team_id) AND t.id = ANY(sqlc.arg(ids)::uuid[]) AND (t.trashed_at IS NOT NULL) = sqlc.arg(trashed)::boolean;
 
@@ -27,10 +28,10 @@ WITH ticket AS (
     SELECT s.category FROM statuses s WHERE s.team_id = sqlc.arg(team_id) AND s.id = sqlc.arg(status_id)::text
 )
 INSERT INTO tasks (team_id, id, ticket_number, title, description, status_id, rank, type, priority,
-    project_id, assignee_id, due_at, due_on, estimate, parent_id, created_by, started_at, completed_at, canceled_at)
+    project_id, assignee_id, due_at, due_on, estimate, parent_id, created_by, cycle_id, started_at, completed_at, canceled_at)
 SELECT sqlc.arg(team_id), sqlc.arg(id), last_number, sqlc.arg(title), sqlc.arg(description), sqlc.arg(status_id)::text,
     sqlc.arg(rank), sqlc.arg(type), sqlc.arg(priority), sqlc.narg(project_id), sqlc.narg(assignee_id),
-    sqlc.narg(due_at), sqlc.narg(due_on), sqlc.narg(estimate), sqlc.narg(parent_id), sqlc.arg(created_by),
+    sqlc.narg(due_at), sqlc.narg(due_on), sqlc.narg(estimate), sqlc.narg(parent_id), sqlc.arg(created_by), sqlc.narg(cycle_id),
     CASE WHEN (SELECT category FROM picked) = 'inProgress' THEN now() END,
     CASE WHEN (SELECT category FROM picked) = 'done' THEN now() END,
     CASE WHEN (SELECT category FROM picked) = 'canceled' THEN now() END
@@ -44,7 +45,7 @@ WITH picked AS (
 UPDATE tasks t SET
     title = sqlc.arg(title), description = sqlc.arg(description), status_id = sqlc.arg(status_id)::text, rank = sqlc.arg(rank),
     type = sqlc.arg(type), priority = sqlc.arg(priority), project_id = sqlc.narg(project_id), assignee_id = sqlc.narg(assignee_id),
-    due_at = sqlc.narg(due_at), due_on = sqlc.narg(due_on), estimate = sqlc.narg(estimate),
+    due_at = sqlc.narg(due_at), due_on = sqlc.narg(due_on), estimate = sqlc.narg(estimate), cycle_id = sqlc.narg(cycle_id),
     parent_id = CASE WHEN sqlc.arg(keep_parent)::boolean THEN t.parent_id ELSE sqlc.narg(parent_id) END,
     started_at = coalesce(t.started_at, CASE WHEN (SELECT category FROM picked) = 'inProgress' THEN now() END),
     completed_at = CASE WHEN (SELECT category FROM picked) = 'done' THEN coalesce(t.completed_at, now()) END,

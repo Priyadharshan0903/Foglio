@@ -18,10 +18,10 @@ WITH ticket AS (
     SELECT s.category FROM statuses s WHERE s.team_id = $1 AND s.id = $2::text
 )
 INSERT INTO tasks (team_id, id, ticket_number, title, description, status_id, rank, type, priority,
-    project_id, assignee_id, due_at, due_on, estimate, parent_id, created_by, started_at, completed_at, canceled_at)
+    project_id, assignee_id, due_at, due_on, estimate, parent_id, created_by, cycle_id, started_at, completed_at, canceled_at)
 SELECT $1, $3, last_number, $4, $5, $2::text,
     $6, $7, $8, $9, $10,
-    $11, $12, $13, $14, $15,
+    $11, $12, $13, $14, $15, $16,
     CASE WHEN (SELECT category FROM picked) = 'inProgress' THEN now() END,
     CASE WHEN (SELECT category FROM picked) = 'done' THEN now() END,
     CASE WHEN (SELECT category FROM picked) = 'canceled' THEN now() END
@@ -44,6 +44,7 @@ type CreateTaskParams struct {
 	Estimate    pgtype.Int4
 	ParentID    pgtype.UUID
 	CreatedBy   pgtype.UUID
+	CycleID     pgtype.UUID
 }
 
 func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) error {
@@ -63,6 +64,7 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) error {
 		arg.Estimate,
 		arg.ParentID,
 		arg.CreatedBy,
+		arg.CycleID,
 	)
 	return err
 }
@@ -100,7 +102,8 @@ SELECT t.id, t.ticket_number, t.title, t.description, t.description_version, t.s
           ORDER BY r.related_id)::uuid[] AS relates_to,
     ARRAY(SELECT r.related_id FROM task_relations r JOIN tasks o ON o.team_id = r.team_id AND o.id = r.related_id
           WHERE r.team_id = t.team_id AND r.task_id = t.id AND r.kind = 'duplicates' AND o.trashed_at IS NULL
-          ORDER BY r.related_id)::uuid[] AS duplicates
+          ORDER BY r.related_id)::uuid[] AS duplicates,
+    t.cycle_id
 FROM tasks t LEFT JOIN projects pj ON pj.id = t.project_id
 WHERE t.team_id = $1 AND t.id = ANY($2::uuid[]) AND (t.trashed_at IS NOT NULL) = $3::boolean
 `
@@ -140,6 +143,7 @@ type ListTasksRow struct {
 	BlockedBy          []pgtype.UUID
 	RelatesTo          []pgtype.UUID
 	Duplicates         []pgtype.UUID
+	CycleID            pgtype.UUID
 }
 
 // A task never shows a parent or related task that is in the trash. The link is kept, so it is
@@ -182,6 +186,7 @@ func (q *Queries) ListTasks(ctx context.Context, arg ListTasksParams) ([]ListTas
 			&i.BlockedBy,
 			&i.RelatesTo,
 			&i.Duplicates,
+			&i.CycleID,
 		); err != nil {
 			return nil, err
 		}
@@ -295,14 +300,14 @@ WITH picked AS (
 UPDATE tasks t SET
     title = $3, description = $4, status_id = $2::text, rank = $5,
     type = $6, priority = $7, project_id = $8, assignee_id = $9,
-    due_at = $10, due_on = $11, estimate = $12,
-    parent_id = CASE WHEN $13::boolean THEN t.parent_id ELSE $14 END,
+    due_at = $10, due_on = $11, estimate = $12, cycle_id = $13,
+    parent_id = CASE WHEN $14::boolean THEN t.parent_id ELSE $15 END,
     started_at = coalesce(t.started_at, CASE WHEN (SELECT category FROM picked) = 'inProgress' THEN now() END),
     completed_at = CASE WHEN (SELECT category FROM picked) = 'done' THEN coalesce(t.completed_at, now()) END,
     canceled_at = CASE WHEN (SELECT category FROM picked) = 'canceled' THEN coalesce(t.canceled_at, now()) END,
     description_version = CASE WHEN t.description = $4 THEN t.description_version ELSE t.version + 1 END,
     version = t.version + 1, updated_at = now()
-WHERE t.team_id = $1 AND t.id = $15
+WHERE t.team_id = $1 AND t.id = $16
 `
 
 type UpdateTaskParams struct {
@@ -318,6 +323,7 @@ type UpdateTaskParams struct {
 	DueAt       pgtype.Timestamptz
 	DueOn       pgtype.Date
 	Estimate    pgtype.Int4
+	CycleID     pgtype.UUID
 	KeepParent  bool
 	ParentID    pgtype.UUID
 	ID          pgtype.UUID
@@ -338,6 +344,7 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) error {
 		arg.DueAt,
 		arg.DueOn,
 		arg.Estimate,
+		arg.CycleID,
 		arg.KeepParent,
 		arg.ParentID,
 		arg.ID,

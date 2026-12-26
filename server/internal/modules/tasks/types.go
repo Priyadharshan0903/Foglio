@@ -32,6 +32,7 @@ type Fields struct {
 	DueAt       *time.Time    `json:"dueAt"`
 	DueOn       *pgtype.Date  `json:"dueOn"`
 	Estimate    *int32        `json:"estimate"`
+	CycleID     *pgtype.UUID  `json:"cycleId"`
 	ParentID    *pgtype.UUID  `json:"parentId"`
 	BlockedBy   []pgtype.UUID `json:"blockedBy"`
 	RelatesTo   []pgtype.UUID `json:"relatesTo"`

@@ -73,7 +73,7 @@ func (s *Service) insert(ctx context.Context, w changefeed.Write, f Fields) erro
 	if err := w.Queries.CreateTask(ctx, db.CreateTaskParams{TeamID: w.Team, ID: w.Item, Title: *f.Title, Description: *f.Description,
 		StatusID: *f.StatusID, Rank: *f.Rank, Type: *f.Type, Priority: *f.Priority, ProjectID: project,
 		AssigneeID: database.UUID(f.AssigneeID), DueAt: database.Time(f.DueAt), DueOn: database.Date(f.DueOn), Estimate: database.Int(f.Estimate),
-		ParentID: database.UUID(f.ParentID), CreatedBy: w.Actor}); err != nil {
+		CycleID: database.UUID(f.CycleID), ParentID: database.UUID(f.ParentID), CreatedBy: w.Actor}); err != nil {
 		return invalidReference(err)
 	}
 	if err := saveLabels(ctx, w, nil, f.Labels); err != nil {
@@ -158,7 +158,7 @@ func (s *Service) update(ctx context.Context, w changefeed.Write, current *Task,
 	if err := w.Queries.UpdateTask(ctx, db.UpdateTaskParams{TeamID: w.Team, ID: w.Item, Title: *f.Title, Description: *f.Description,
 		StatusID: *f.StatusID, Rank: *f.Rank, Type: *f.Type, Priority: *f.Priority, ProjectID: project,
 		AssigneeID: database.UUID(f.AssigneeID), DueAt: database.Time(f.DueAt), DueOn: database.Date(f.DueOn), Estimate: database.Int(f.Estimate),
-		ParentID: database.UUID(f.ParentID), KeepParent: sameParent && *f.Type != "story"}); err != nil {
+		CycleID: database.UUID(f.CycleID), ParentID: database.UUID(f.ParentID), KeepParent: sameParent && *f.Type != "story"}); err != nil {
 		return invalidReference(err)
 	}
 	if err := saveLabels(ctx, w, before.labels, f.Labels); err != nil {
@@ -213,7 +213,7 @@ func checkParent(ctx context.Context, w changefeed.Write, f Fields) error {
 	}
 }
 
-// invalidReference turns a missing status, parent or blocker into a client error.
+// invalidReference turns a missing status, cycle, parent or blocker into a client error.
 func invalidReference(err error) error {
 	if database.IsInvalidReference(err) {
 		return httpapi.BadInput
@@ -262,7 +262,7 @@ func (s *Service) load(ctx context.Context, q *db.Queries, team pgtype.UUID, ids
 			descriptionVersion: row.DescriptionVersion, PullRequests: append([]PullRequest{}, linked[row.ID]...),
 			Fields: Fields{Title: &row.Title, Description: &row.Description, StatusID: &row.StatusID, Rank: &row.Rank,
 				Type: &row.Type, Priority: &row.Priority, Project: database.TextOrNil(row.Project), AssigneeID: database.UUIDOrNil(row.AssigneeID),
-				Labels: append([]string{}, row.Labels...), DueAt: database.TimeOrNil(row.DueAt), DueOn: database.DateOrNil(row.DueOn), ParentID: database.UUIDOrNil(row.ParentID),
+				Labels: append([]string{}, row.Labels...), DueAt: database.TimeOrNil(row.DueAt), DueOn: database.DateOrNil(row.DueOn), CycleID: database.UUIDOrNil(row.CycleID), ParentID: database.UUIDOrNil(row.ParentID),
 				BlockedBy: append([]pgtype.UUID{}, row.BlockedBy...), RelatesTo: append([]pgtype.UUID{}, row.RelatesTo...),
 				Duplicates: append([]pgtype.UUID{}, row.Duplicates...)}}
 		if row.Estimate.Valid {
