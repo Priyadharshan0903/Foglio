@@ -16,7 +16,8 @@ func (h handler) create(r *http.Request, user pgtype.UUID) (any, error) {
 	input := struct {
 		ID pgtype.UUID `json:"id"`
 		Fields
-	}{Fields: Fields{Description: &description, Type: &plain, Priority: &priority, Labels: []string{}, BlockedBy: []pgtype.UUID{}}}
+	}{Fields: Fields{Description: &description, Type: &plain, Priority: &priority, Labels: []string{},
+		BlockedBy: []pgtype.UUID{}, RelatesTo: []pgtype.UUID{}, Duplicates: []pgtype.UUID{}}}
 	if !httpapi.Read(r, &input) || !input.ID.Valid {
 		return nil, httpapi.BadInput
 	}

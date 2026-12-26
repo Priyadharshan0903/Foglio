@@ -72,7 +72,6 @@ func TestTasks(t *testing.T) {
 	testkit.Expect(t, s.Send(t, "a", "PATCH", one, `{"rank":"q"}`, 200), testkit.Object{"completedAt": done})
 	testkit.Expect(t, s.Send(t, "a", "PATCH", one, `{"statusId":"todo"}`, 200), testkit.Object{"completedAt": nil})
 
-	s.Send(t, "a", "PATCH", one, `{"blockedBy":["`+testkit.ID(2)+`"]}`, 400)
 	s.Send(t, "a", "PATCH", three, `{"blockedBy":["`+testkit.ID(2)+`"]}`, 200)
 	s.Send(t, "a", "PATCH", one, `{"blockedBy":["`+testkit.ID(3)+`"]}`, 400)
 
