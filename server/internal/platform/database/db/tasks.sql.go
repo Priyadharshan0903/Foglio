@@ -11,24 +11,30 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const addBlockers = `-- name: AddBlockers :exec
+const addBlockers = `-- name: AddBlockers :execrows
 INSERT INTO task_blocks (team_id, task_id, blocked_by)
-SELECT $1, $2, unnest($3::uuid[])
+SELECT t.team_id, $1, t.id FROM tasks t
+WHERE t.team_id = $2 AND t.id = ANY($3::uuid[]) AND t.trashed_at IS NULL
 `
 
 type AddBlockersParams struct {
-	TeamID    pgtype.UUID
 	TaskID    pgtype.UUID
+	TeamID    pgtype.UUID
 	BlockedBy []pgtype.UUID
 }
 
-func (q *Queries) AddBlockers(ctx context.Context, arg AddBlockersParams) error {
-	_, err := q.db.Exec(ctx, addBlockers, arg.TeamID, arg.TaskID, arg.BlockedBy)
-	return err
+func (q *Queries) AddBlockers(ctx context.Context, arg AddBlockersParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addBlockers, arg.TaskID, arg.TeamID, arg.BlockedBy)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const clearBlockers = `-- name: ClearBlockers :exec
-DELETE FROM task_blocks WHERE team_id = $1 AND task_id = $2
+DELETE FROM task_blocks b USING tasks o
+WHERE b.team_id = $1 AND b.task_id = $2
+  AND o.team_id = b.team_id AND o.id = b.blocked_by AND o.trashed_at IS NULL
 `
 
 type ClearBlockersParams struct {
@@ -36,6 +42,7 @@ type ClearBlockersParams struct {
 	TaskID pgtype.UUID
 }
 
+// A blocker in the trash is not shown, so leaving it out of an edit does not remove it.
 func (q *Queries) ClearBlockers(ctx context.Context, arg ClearBlockersParams) error {
 	_, err := q.db.Exec(ctx, clearBlockers, arg.TeamID, arg.TaskID)
 	return err
@@ -100,7 +107,7 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) error {
 }
 
 const deleteTask = `-- name: DeleteTask :execrows
-DELETE FROM tasks WHERE team_id = $1 AND id = $2
+DELETE FROM tasks WHERE team_id = $1 AND id = $2 AND trashed_at IS NOT NULL
 `
 
 type DeleteTaskParams struct {
@@ -177,16 +184,19 @@ func (q *Queries) ListStatuses(ctx context.Context, teamID pgtype.UUID) ([]ListS
 
 const listTasks = `-- name: ListTasks :many
 SELECT t.id, t.ticket_number, t.title, t.description, t.description_version, t.status_id, t.rank, t.type,
-    t.priority, t.project, t.assignee_id, t.labels, t.due_at, t.due_on, t.estimate, t.parent_id, t.version,
-    t.created_by, t.created_at, t.updated_at, t.started_at, t.completed_at, t.canceled_at,
-    ARRAY(SELECT b.blocked_by FROM task_blocks b
-          WHERE b.team_id = t.team_id AND b.task_id = t.id ORDER BY b.blocked_by)::uuid[] AS blocked_by
-FROM tasks t WHERE t.team_id = $1 AND t.id = ANY($2::uuid[])
+    t.priority, t.project, t.assignee_id, t.labels, t.due_at, t.due_on, t.estimate,
+    (SELECT p.id FROM tasks p WHERE p.team_id = t.team_id AND p.id = t.parent_id AND p.trashed_at IS NULL) AS parent_id,
+    t.version, t.created_by, t.created_at, t.updated_at, t.started_at, t.completed_at, t.canceled_at, t.trashed_at,
+    ARRAY(SELECT b.blocked_by FROM task_blocks b JOIN tasks o ON o.team_id = b.team_id AND o.id = b.blocked_by
+          WHERE b.team_id = t.team_id AND b.task_id = t.id AND o.trashed_at IS NULL ORDER BY b.blocked_by)::uuid[] AS blocked_by
+FROM tasks t
+WHERE t.team_id = $1 AND t.id = ANY($2::uuid[]) AND (t.trashed_at IS NOT NULL) = $3::boolean
 `
 
 type ListTasksParams struct {
-	TeamID pgtype.UUID
-	Ids    []pgtype.UUID
+	TeamID  pgtype.UUID
+	Ids     []pgtype.UUID
+	Trashed bool
 }
 
 type ListTasksRow struct {
@@ -213,11 +223,14 @@ type ListTasksRow struct {
 	StartedAt          pgtype.Timestamptz
 	CompletedAt        pgtype.Timestamptz
 	CanceledAt         pgtype.Timestamptz
+	TrashedAt          pgtype.Timestamptz
 	BlockedBy          []pgtype.UUID
 }
 
+// A task never shows a parent or blocker that is in the trash. The link is kept, so it is
+// back when that task is restored.
 func (q *Queries) ListTasks(ctx context.Context, arg ListTasksParams) ([]ListTasksRow, error) {
-	rows, err := q.db.Query(ctx, listTasks, arg.TeamID, arg.Ids)
+	rows, err := q.db.Query(ctx, listTasks, arg.TeamID, arg.Ids, arg.Trashed)
 	if err != nil {
 		return nil, err
 	}
@@ -249,6 +262,7 @@ func (q *Queries) ListTasks(ctx context.Context, arg ListTasksParams) ([]ListTas
 			&i.StartedAt,
 			&i.CompletedAt,
 			&i.CanceledAt,
+			&i.TrashedAt,
 			&i.BlockedBy,
 		); err != nil {
 			return nil, err
@@ -261,9 +275,73 @@ func (q *Queries) ListTasks(ctx context.Context, arg ListTasksParams) ([]ListTas
 	return items, nil
 }
 
+const listTasksShowing = `-- name: ListTasksShowing :many
+SELECT t.id FROM tasks t WHERE t.team_id = $1 AND t.parent_id = $2
+UNION
+SELECT b.task_id FROM task_blocks b WHERE b.team_id = $1 AND b.blocked_by = $2
+`
+
+type ListTasksShowingParams struct {
+	TeamID pgtype.UUID
+	ID     pgtype.UUID
+}
+
+// Tasks that show this one as their parent or blocker.
+func (q *Queries) ListTasksShowing(ctx context.Context, arg ListTasksShowingParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listTasksShowing, arg.TeamID, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTrash = `-- name: ListTrash :many
+SELECT id FROM tasks WHERE team_id = $1 AND trashed_at IS NOT NULL
+ORDER BY trashed_at DESC, id LIMIT $2
+`
+
+type ListTrashParams struct {
+	TeamID   pgtype.UUID
+	PageSize int32
+}
+
+func (q *Queries) ListTrash(ctx context.Context, arg ListTrashParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listTrash, arg.TeamID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const parentRules = `-- name: ParentRules :one
-SELECT coalesce((SELECT p.type FROM tasks p WHERE p.team_id = $1 AND p.id = $2), '')::text AS parent_type,
-    EXISTS (SELECT 1 FROM tasks c WHERE c.team_id = $1 AND c.parent_id = $3) AS has_sub_items
+SELECT coalesce((SELECT p.type FROM tasks p
+        WHERE p.team_id = $1 AND p.id = $2 AND p.trashed_at IS NULL), '')::text AS parent_type,
+    EXISTS (SELECT 1 FROM tasks c
+        WHERE c.team_id = $1 AND c.parent_id = $3 AND c.trashed_at IS NULL) AS has_sub_items
 `
 
 type ParentRulesParams struct {
@@ -285,6 +363,45 @@ func (q *Queries) ParentRules(ctx context.Context, arg ParentRulesParams) (Paren
 	return i, err
 }
 
+const restoreTask = `-- name: RestoreTask :execrows
+UPDATE tasks t SET trashed_at = NULL, version = t.version + 1, updated_at = now(),
+    parent_id = CASE WHEN EXISTS (SELECT 1 FROM tasks p
+        WHERE p.team_id = t.team_id AND p.id = t.parent_id AND p.type = 'story') THEN t.parent_id END
+WHERE t.team_id = $1 AND t.id = $2 AND t.trashed_at IS NOT NULL
+`
+
+type RestoreTaskParams struct {
+	TeamID pgtype.UUID
+	ID     pgtype.UUID
+}
+
+// The parent can have become a task or bug in the meantime, and then it cannot have sub-items.
+func (q *Queries) RestoreTask(ctx context.Context, arg RestoreTaskParams) (int64, error) {
+	result, err := q.db.Exec(ctx, restoreTask, arg.TeamID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const trashTask = `-- name: TrashTask :execrows
+UPDATE tasks SET trashed_at = now(), version = version + 1, updated_at = now()
+WHERE team_id = $1 AND id = $2 AND trashed_at IS NULL
+`
+
+type TrashTaskParams struct {
+	TeamID pgtype.UUID
+	ID     pgtype.UUID
+}
+
+func (q *Queries) TrashTask(ctx context.Context, arg TrashTaskParams) (int64, error) {
+	result, err := q.db.Exec(ctx, trashTask, arg.TeamID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const updateTask = `-- name: UpdateTask :exec
 WITH picked AS (
     SELECT s.category FROM statuses s WHERE s.team_id = $1 AND s.id = $2::text
@@ -293,13 +410,13 @@ UPDATE tasks t SET
     title = $3, description = $4, status_id = $2::text, rank = $5,
     type = $6, priority = $7, project = $8, assignee_id = $9,
     labels = $10::text[], due_at = $11, due_on = $12, estimate = $13,
-    parent_id = $14,
+    parent_id = CASE WHEN $14::boolean THEN t.parent_id ELSE $15 END,
     started_at = coalesce(t.started_at, CASE WHEN (SELECT category FROM picked) = 'inProgress' THEN now() END),
     completed_at = CASE WHEN (SELECT category FROM picked) = 'done' THEN coalesce(t.completed_at, now()) END,
     canceled_at = CASE WHEN (SELECT category FROM picked) = 'canceled' THEN coalesce(t.canceled_at, now()) END,
     description_version = CASE WHEN t.description = $4 THEN t.description_version ELSE t.version + 1 END,
     version = t.version + 1, updated_at = now()
-WHERE t.team_id = $1 AND t.id = $15
+WHERE t.team_id = $1 AND t.id = $16
 `
 
 type UpdateTaskParams struct {
@@ -316,6 +433,7 @@ type UpdateTaskParams struct {
 	DueAt       pgtype.Timestamptz
 	DueOn       pgtype.Date
 	Estimate    pgtype.Int4
+	KeepParent  bool
 	ParentID    pgtype.UUID
 	ID          pgtype.UUID
 }
@@ -336,6 +454,7 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) error {
 		arg.DueAt,
 		arg.DueOn,
 		arg.Estimate,
+		arg.KeepParent,
 		arg.ParentID,
 		arg.ID,
 	)

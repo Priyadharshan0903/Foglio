@@ -142,6 +142,10 @@ func saveHistory(ctx context.Context, w changefeed.Write, change int64, before, 
 			return err
 		}
 	}
+	return e.save(ctx, w, change)
+}
+
+func (e *events) save(ctx context.Context, w changefeed.Write, change int64) error {
 	if len(e.fields) == 0 {
 		return nil
 	}

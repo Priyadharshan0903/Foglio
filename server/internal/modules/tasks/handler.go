@@ -55,6 +55,8 @@ func (h handler) update(r *http.Request, user pgtype.UUID) (any, error) {
 	})
 }
 
+// delete moves a task to the trash unless it asks for more, because an app from before the
+// trash sends the same request and expects only that the task is gone.
 func (h handler) delete(r *http.Request, user pgtype.UUID) (any, error) {
 	op, err := operation(r, user)
 	if err != nil {
@@ -63,7 +65,33 @@ func (h handler) delete(r *http.Request, user pgtype.UUID) (any, error) {
 	if r.ContentLength != 0 {
 		return nil, httpapi.BadInput
 	}
-	return nil, h.service.Delete(r.Context(), op)
+	switch r.URL.Query().Get("permanent") {
+	case "":
+		return nil, h.service.MoveToTrash(r.Context(), op)
+	case "true":
+		return nil, h.service.Delete(r.Context(), op)
+	default:
+		return nil, httpapi.BadInput
+	}
+}
+
+func (h handler) trash(r *http.Request, user pgtype.UUID) (any, error) {
+	var team pgtype.UUID
+	if team.Scan(r.PathValue("team")) != nil {
+		return nil, httpapi.BadInput
+	}
+	return h.service.Trash(r.Context(), team, user)
+}
+
+func (h handler) restore(r *http.Request, user pgtype.UUID) (any, error) {
+	op, err := operation(r, user)
+	if err != nil {
+		return nil, err
+	}
+	if r.ContentLength != 0 {
+		return nil, httpapi.BadInput
+	}
+	return h.service.Restore(r.Context(), op)
 }
 
 // history pages by the change number of the last entry, so new edits do not shift a page.

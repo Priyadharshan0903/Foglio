@@ -114,6 +114,7 @@ type Task struct {
 	StartedAt    *time.Time    `json:"startedAt"`
 	CompletedAt  *time.Time    `json:"completedAt"`
 	CanceledAt   *time.Time    `json:"canceledAt"`
+	TrashedAt    *time.Time    `json:"trashedAt"`
 	PullRequests []PullRequest `json:"pullRequests"`
 
 	descriptionVersion int64

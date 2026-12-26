@@ -73,6 +73,20 @@ func (w Write) RecordNumber(ctx context.Context) (int64, error) {
 	return w.Queries.RecordChange(ctx, db.RecordChangeParams{TeamID: w.Team, Kind: w.Kind, EntityID: w.Item, OpID: w.ID, ActorID: w.Actor})
 }
 
+// RecordItems makes other Macs fetch several items of one kind that this change also
+// affects. It returns the number of each item's change. The caller holds the team's lock.
+func RecordItems(ctx context.Context, q *db.Queries, team, actor pgtype.UUID, kind string, ids []pgtype.UUID) (map[pgtype.UUID]int64, error) {
+	numbers := make(map[pgtype.UUID]int64, len(ids))
+	if len(ids) == 0 {
+		return numbers, nil
+	}
+	rows, err := q.RecordChanges(ctx, db.RecordChangesParams{Ids: ids, TeamID: team, Kind: kind, ActorID: actor})
+	for _, row := range rows {
+		numbers[row.EntityID] = row.Seq
+	}
+	return numbers, err
+}
+
 // CheckNew also refuses the ID of a deleted item, so a late create cannot bring it back.
 func (w Write) CheckNew(ctx context.Context) error {
 	used, err := w.Queries.WasRecorded(ctx, db.WasRecordedParams{TeamID: w.Team, Kind: w.Kind, EntityID: w.Item})

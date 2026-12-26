@@ -125,6 +125,8 @@ func (s *Service) Update(ctx context.Context, op changefeed.Operation, edit Edit
 	return task, err
 }
 
+// update keeps a parent that is in the trash, because the edit could not show it. A story
+// cannot have one, so becoming a story clears it.
 func update(ctx context.Context, w changefeed.Write, current *Task, edit Edit) error {
 	f, description, assignee := current.Fields, *current.Description, database.UUID(current.AssigneeID)
 	kind, parent := *current.Type, database.UUID(current.ParentID)
@@ -150,7 +152,8 @@ func update(ctx context.Context, w changefeed.Write, current *Task, edit Edit) e
 			return err
 		}
 	}
-	if *f.Type != kind || database.UUID(f.ParentID) != parent {
+	sameParent := database.UUID(f.ParentID) == parent
+	if *f.Type != kind || !sameParent {
 		if err := checkParent(ctx, w, f); err != nil {
 			return err
 		}
@@ -158,7 +161,7 @@ func update(ctx context.Context, w changefeed.Write, current *Task, edit Edit) e
 	if err := w.Queries.UpdateTask(ctx, db.UpdateTaskParams{TeamID: w.Team, ID: w.Item, Title: *f.Title, Description: *f.Description,
 		StatusID: *f.StatusID, Rank: *f.Rank, Type: *f.Type, Priority: *f.Priority, Project: database.Text(f.Project),
 		AssigneeID: database.UUID(f.AssigneeID), Labels: f.Labels, DueAt: database.Time(f.DueAt), DueOn: database.Date(f.DueOn), Estimate: database.Int(f.Estimate),
-		ParentID: database.UUID(f.ParentID)}); err != nil {
+		ParentID: database.UUID(f.ParentID), KeepParent: sameParent && *f.Type != "story"}); err != nil {
 		return invalidReference(err)
 	}
 	return saveRelations(ctx, w, f)
@@ -179,7 +182,7 @@ func checkAssignee(ctx context.Context, w changefeed.Write, id *pgtype.UUID) err
 
 // checkParent allows sub-items only under a story, one level deep. It runs only when the
 // type or parent changes, because older libraries hold other combinations and those must
-// stay editable. A parent that does not exist is left to the foreign key.
+// stay editable.
 func checkParent(ctx context.Context, w changefeed.Write, f Fields) error {
 	story := *f.Type == "story"
 	if story && f.ParentID != nil {
@@ -192,10 +195,14 @@ func checkParent(ctx context.Context, w changefeed.Write, f Fields) error {
 	if rules.HasSubItems && !story {
 		return errHasSubItems
 	}
-	if rules.ParentType != "" && rules.ParentType != "story" {
+	switch {
+	case f.ParentID == nil || rules.ParentType == "story":
+		return nil
+	case rules.ParentType == "":
+		return httpapi.BadInput
+	default:
 		return errNotAStory
 	}
-	return nil
 }
 
 // saveRelations saves the blockers and refuses a cycle. The team lock keeps two edits from
@@ -204,8 +211,12 @@ func saveRelations(ctx context.Context, w changefeed.Write, f Fields) error {
 	if err := w.Queries.ClearBlockers(ctx, db.ClearBlockersParams{TeamID: w.Team, TaskID: w.Item}); err != nil {
 		return err
 	}
-	if err := w.Queries.AddBlockers(ctx, db.AddBlockersParams{TeamID: w.Team, TaskID: w.Item, BlockedBy: f.BlockedBy}); err != nil {
+	added, err := w.Queries.AddBlockers(ctx, db.AddBlockersParams{TeamID: w.Team, TaskID: w.Item, BlockedBy: f.BlockedBy})
+	if err != nil {
 		return invalidReference(err)
+	}
+	if added != int64(len(f.BlockedBy)) {
+		return httpapi.BadInput
 	}
 	circular, err := w.Queries.HasRelationCycle(ctx, db.HasRelationCycleParams{TeamID: w.Team, ID: w.Item})
 	if err != nil {
@@ -225,26 +236,6 @@ func invalidReference(err error) error {
 	return err
 }
 
-func (s *Service) Delete(ctx context.Context, op changefeed.Operation) error {
-	return database.Transaction(ctx, s.pool, func(ctx context.Context, q *db.Queries) error {
-		w, replayed, err := changefeed.Begin(ctx, q, op)
-		if err != nil || replayed {
-			return err
-		}
-		deleted, err := q.DeleteTask(ctx, db.DeleteTaskParams{TeamID: w.Team, ID: w.Item})
-		if err != nil {
-			return err
-		}
-		if deleted == 0 {
-			return changefeed.ErrItemGone
-		}
-		if err := q.DeleteTaskEvents(ctx, db.DeleteTaskEventsParams{TeamID: w.Team, TaskID: w.Item}); err != nil {
-			return err
-		}
-		return w.Record(ctx)
-	})
-}
-
 // Find returns one task as it is inside the caller's transaction. The caller has already
 // checked access.
 func (s *Service) Find(ctx context.Context, q *db.Queries, team, id pgtype.UUID) (*Task, error) {
@@ -259,13 +250,18 @@ func (s *Service) Find(ctx context.Context, q *db.Queries, team, id pgtype.UUID)
 }
 
 // Load finds tasks for the team's changes. The caller has already checked access. A
-// deleted task is missing from the result.
+// deleted task is missing from the result, and so is one in the trash: a Mac that does not
+// know about the trash must not show it as a normal card.
 func (s *Service) Load(ctx context.Context, q *db.Queries, team pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]*Task, error) {
+	return s.load(ctx, q, team, ids, false)
+}
+
+func (s *Service) load(ctx context.Context, q *db.Queries, team pgtype.UUID, ids []pgtype.UUID, trashed bool) (map[pgtype.UUID]*Task, error) {
 	tasks := make(map[pgtype.UUID]*Task, len(ids))
 	if len(ids) == 0 {
 		return tasks, nil
 	}
-	rows, err := q.ListTasks(ctx, db.ListTasksParams{TeamID: team, Ids: ids})
+	rows, err := q.ListTasks(ctx, db.ListTasksParams{TeamID: team, Ids: ids, Trashed: trashed})
 	if err != nil {
 		return nil, err
 	}
@@ -277,6 +273,7 @@ func (s *Service) Load(ctx context.Context, q *db.Queries, team pgtype.UUID, ids
 		t := &Task{ID: row.ID, TicketNumber: row.TicketNumber, Version: row.Version,
 			CreatedBy: database.UUIDOrNil(row.CreatedBy), CreatedAt: row.CreatedAt.Time.UTC(), UpdatedAt: row.UpdatedAt.Time.UTC(),
 			StartedAt: database.TimeOrNil(row.StartedAt), CompletedAt: database.TimeOrNil(row.CompletedAt), CanceledAt: database.TimeOrNil(row.CanceledAt),
+			TrashedAt:          database.TimeOrNil(row.TrashedAt),
 			descriptionVersion: row.DescriptionVersion, PullRequests: append([]PullRequest{}, linked[row.ID]...),
 			Fields: Fields{Title: &row.Title, Description: &row.Description, StatusID: &row.StatusID, Rank: &row.Rank,
 				Type: &row.Type, Priority: &row.Priority, Project: database.TextOrNil(row.Project), AssigneeID: database.UUIDOrNil(row.AssigneeID),
@@ -293,15 +290,6 @@ func (s *Service) Load(ctx context.Context, q *db.Queries, team pgtype.UUID, ids
 // RecordChanges makes other Macs fetch tasks whose card looks different because of
 // something outside the task, such as a pull request. The caller holds the team's lock.
 func RecordChanges(ctx context.Context, q *db.Queries, team, actor pgtype.UUID, ids []pgtype.UUID) error {
-	seen := map[pgtype.UUID]bool{}
-	for _, id := range ids {
-		if seen[id] {
-			continue
-		}
-		seen[id] = true
-		if _, err := q.RecordChange(ctx, db.RecordChangeParams{TeamID: team, Kind: Kind, EntityID: id, ActorID: actor}); err != nil {
-			return err
-		}
-	}
-	return nil
+	_, err := changefeed.RecordItems(ctx, q, team, actor, Kind, ids)
+	return err
 }
