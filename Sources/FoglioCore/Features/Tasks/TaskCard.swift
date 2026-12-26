@@ -56,7 +56,7 @@ struct TaskCard: View {
         if tagged || !assignee.isEmpty {
             HStack(alignment: .bottom, spacing: 8) {
                 FlowLayout(spacing: 6, lineSpacing: 6) {
-                    ForEach(labels, id: \.self) { ColorTag(text: $0, name: $0) }
+                    ForEach(labels, id: \.self) { ColorTag(text: $0, color: store.plan.color(ofLabel: $0, theme)) }
                     DueLabel(task: task, chip: true)
                     if !children.isEmpty { progress(of: children) }
                     if files > 0 { attachments(files) }
@@ -149,12 +149,11 @@ struct WidthLimit: Layout {
 /// A label with a dot in its own color, which it keeps everywhere.
 struct ColorTag: View {
     let text: String
-    /// What the color is taken from.
-    let name: String
+    let color: Color
     @Environment(\.theme) private var theme
     var body: some View {
         HStack(spacing: 5) {
-            Circle().fill(Mark.named(name).vivid(theme)).frame(width: 5.5, height: 5.5)
+            Circle().fill(color).frame(width: 5.5, height: 5.5)
             Text(text).foregroundStyle(theme.text.opacity(0.85))
         }
         .modifier(CardPill()).help(text)

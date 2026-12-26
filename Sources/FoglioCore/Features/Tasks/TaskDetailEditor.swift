@@ -353,7 +353,7 @@ struct TaskDetailEditor: View {
     }
     private var projectField: some View {
         suggestions("Project", symbol: .layers, placeholder: "No project", selection: $project,
-                    values: store.tasks.compactMap(\.project)) { ProjectMark.image($0, store: store) }
+                    values: store.tasks.compactMap(\.project) + store.plan.projects.filter { !$0.status.isClosed }.map(\.name)) { ProjectMark.image($0, store: store) }
     }
     private var dueField: some View {
         ThemedDatePicker(selection: Binding(
@@ -387,13 +387,13 @@ struct TaskDetailEditor: View {
     }
 
     private var labelPicker: some View {
-        let choices = Set(store.tasks.flatMap { $0.labels ?? [] } + labelValues).sorted()
+        let choices = Set(store.tasks.flatMap { $0.labels ?? [] } + store.plan.labels.map(\.name) + labelValues).sorted()
         return ThemedDropdown(title: "Labels", theme: theme, value: labelValues.isEmpty ? "Add labels" : labelValues.joined(separator: ", "),
                               field: true, placeholder: labelValues.isEmpty, search: "Find or add labels",
-                              add: { labels = (labelValues + [$0]).joined(separator: ", ") }, multiple: true,
+                              add: { labels = (labelValues + [store.plan.label(named: $0)?.name ?? $0]).joined(separator: ", ") }, multiple: true,
                               options: choices.map { name in
             let selected = labelValues.contains(name)
-            return DropdownOption(name, .tag, selected: selected) {
+            return DropdownOption(name, .tag, image: store.isTeam ? MarkColorField.swatch(store.plan.color(ofLabel: name, theme)) : nil, selected: selected) {
                 labels = (selected ? labelValues.filter { $0 != name } : labelValues + [name]).joined(separator: ", ")
             }
         })
