@@ -1,0 +1,99 @@
+package tasks
+
+import (
+	"context"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/Priyadharshan0903/Foglio/server/internal/database"
+	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+const maxDescription = 262_144
+
+var rank = regexp.MustCompile(`^[0-9A-Za-z]{1,64}$`)
+
+// Fields are what a client can edit. Pointers tell a JSON null from a value.
+type Fields struct {
+	Title       *string       `json:"title"`
+	Description *string       `json:"description"`
+	StatusID    *string       `json:"statusId"`
+	Rank        *string       `json:"rank"`
+	Type        *string       `json:"type"`
+	Priority    *int32        `json:"priority"`
+	Project     *string       `json:"project"`
+	AssigneeID  *pgtype.UUID  `json:"assigneeId"`
+	Labels      []string      `json:"labels"`
+	DueAt       *time.Time    `json:"dueAt"`
+	Estimate    *int32        `json:"estimate"`
+	ParentID    *pgtype.UUID  `json:"parentId"`
+	BlockedBy   []pgtype.UUID `json:"blockedBy"`
+}
+
+func (f *Fields) valid() bool {
+	if !database.ValidText(f.Title, 500) || strings.TrimSpace(*f.Title) == "" || !database.ValidText(f.Description, maxDescription) ||
+		!database.ValidText(f.StatusID, 80) || f.Rank == nil || !rank.MatchString(*f.Rank) || !database.ValidOptionalText(f.Project, 120) ||
+		f.Type == nil || (*f.Type != "story" && *f.Type != "task" && *f.Type != "bug") ||
+		f.Priority == nil || *f.Priority < 0 || *f.Priority > 4 || (f.Estimate != nil && *f.Estimate < 0) ||
+		f.Labels == nil || len(f.Labels) > 20 || f.BlockedBy == nil || len(f.BlockedBy) > 20 {
+		return false
+	}
+	for _, label := range f.Labels {
+		if !database.ValidText(&label, 80) {
+			return false
+		}
+	}
+	seen := map[pgtype.UUID]bool{}
+	for _, id := range f.BlockedBy {
+		if !id.Valid || seen[id] {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
+}
+
+type Task struct {
+	ID           pgtype.UUID `json:"id"`
+	TicketNumber int64       `json:"ticketNumber"`
+	Version      int64       `json:"version"`
+	Fields
+	CreatedAt    time.Time     `json:"createdAt"`
+	UpdatedAt    time.Time     `json:"updatedAt"`
+	CompletedAt  *time.Time    `json:"completedAt"`
+	PullRequests []PullRequest `json:"pullRequests"`
+
+	descriptionVersion int64
+}
+
+type Status struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Category string `json:"category"`
+}
+
+// PullRequest is what a task's card shows about a pull request.
+type PullRequest struct {
+	RepositoryID int64  `json:"repositoryId"`
+	Repository   string `json:"repository"`
+	Number       int64  `json:"number"`
+	Title        string `json:"title"`
+	URL          string `json:"url"`
+	State        string `json:"state"`
+	Review       string `json:"review"`
+	Manual       bool   `json:"manual"`
+}
+
+// PullRequests is what tasks need from GitHub. It is passed in, because the GitHub code
+// also uses this package.
+type PullRequests interface {
+	// LinkNewTask finds pull requests that named the ticket before the task existed.
+	LinkNewTask(ctx context.Context, q *db.Queries, team, task pgtype.UUID) error
+	ForTasks(ctx context.Context, q *db.Queries, team pgtype.UUID, tasks []pgtype.UUID) (map[pgtype.UUID][]PullRequest, error)
+}
+
+// Edit changes the fields it wants to and leaves the rest. It returns the version the
+// person was looking at, which is needed only when the description changes.
+type Edit func(*Fields) (baseVersion *int64, err error)

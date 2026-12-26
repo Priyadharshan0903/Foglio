@@ -16,6 +16,7 @@ import (
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/database"
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
+	"github.com/Priyadharshan0903/Foglio/server/internal/modules/tasks"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
 	"github.com/Priyadharshan0903/Foglio/server/internal/signin"
 	"github.com/jackc/pgx/v5"
@@ -75,9 +76,9 @@ func newRouter(mux *http.ServeMux, pool *pgxpool.Pool, who authenticate, logger 
 
 // RegisterWorkspaces adds the routes of every feature that is not a module yet. Each one
 // runs in a single transaction.
-func RegisterWorkspaces(router *httpapi.Router, pool *pgxpool.Pool, github *GitHub) {
-	handleUpTo := func(maxBody int64, route string, op operation) {
-		router.HandlePerson(route, maxBody, func(r *http.Request, person signin.Person) (response any, err error) {
+func RegisterWorkspaces(router *httpapi.Router, pool *pgxpool.Pool, github *GitHub, taskService *tasks.Service) {
+	handle := func(route string, op operation) {
+		router.HandlePerson(route, httpapi.SmallBody, func(r *http.Request, person signin.Person) (response any, err error) {
 			err = database.Transaction(r.Context(), pool, func(ctx context.Context, q *db.Queries) error {
 				user, err := findUser(ctx, q, person, route)
 				if errors.Is(err, pgx.ErrNoRows) {
@@ -101,7 +102,6 @@ func RegisterWorkspaces(router *httpapi.Router, pool *pgxpool.Pool, github *GitH
 			return response, err
 		})
 	}
-	handle := func(route string, op operation) { handleUpTo(httpapi.SmallBody, route, op) }
 	handle("GET /v1/me", showProfile)
 	handle("GET /v1/orgs", func(r *http.Request, q *db.Queries, user pgtype.UUID) (any, error) {
 		return list(r.Context(), q, user, nil)
@@ -117,13 +117,8 @@ func RegisterWorkspaces(router *httpapi.Router, pool *pgxpool.Pool, github *GitH
 	handle("DELETE /v1/orgs/{org}/github/{installation}", github.disconnect)
 	handle("POST /v1/teams/{team}/invites", invite)
 	handle("POST /v1/invites/accept", accept)
-	handle("GET /v1/teams/{team}/statuses", listStatuses)
-	handle("GET /v1/teams/{team}/changes", listChanges)
-	handleUpTo(httpapi.ContentBody, "POST /v1/teams/{team}/tasks", createTask)
-	handleUpTo(httpapi.ContentBody, "PATCH /v1/teams/{team}/tasks/{task}", updateTask)
-	handle("DELETE /v1/teams/{team}/tasks/{task}", deleteTask)
-	handle("POST /v1/teams/{team}/tasks/{task}/pull-requests", linkPullRequest)
-	handle("DELETE /v1/teams/{team}/tasks/{task}/pull-requests/{repository}/{number}", unlinkPullRequest)
+	handle("POST /v1/teams/{team}/tasks/{task}/pull-requests", links{taskService}.add)
+	handle("DELETE /v1/teams/{team}/tasks/{task}/pull-requests/{repository}/{number}", links{taskService}.remove)
 	handle("GET /v1/teams/{team}/repositories", listRepositories)
 	handle("PUT /v1/teams/{team}/repositories/{repository}", github.connectRepository)
 	handle("DELETE /v1/teams/{team}/repositories/{repository}", disconnectRepository)

@@ -9,7 +9,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Priyadharshan0903/Foglio/server/internal/database"
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
 	"github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
 	platform "github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
@@ -59,12 +58,12 @@ func workspaceClient(t *testing.T, mux http.Handler) sendRequest {
 
 func registerLocal(mux *http.ServeMux, pool *pgxpool.Pool) {
 	router := httpapi.NewLocalRouter(mux, pool, slog.Default())
-	httpapi.RegisterWorkspaces(router, pool, httpapi.NewGitHub(pool, nil, slog.Default()))
+	testkit.AddTeamRoutes(router, pool, httpapi.NewGitHub(pool, nil, slog.Default()))
 }
 
 func TestWorkspaces(t *testing.T) {
 	ctx, pool := testkit.Database(t)
-	if err := database.Migrate(ctx, pool); err != nil {
+	if err := testkit.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
 	mux := platform.New(db.New(pool).CheckSchema, slog.Default())
@@ -142,7 +141,7 @@ func TestWorkspaces(t *testing.T) {
 
 func TestGeneratedTicketKeys(t *testing.T) {
 	ctx, pool := testkit.Database(t)
-	if err := database.Migrate(ctx, pool); err != nil {
+	if err := testkit.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
 	mux := platform.New(db.New(pool).CheckSchema, slog.Default())
@@ -219,7 +218,7 @@ func TestGeneratedTicketKeys(t *testing.T) {
 
 func TestOrganizationMembers(t *testing.T) {
 	ctx, pool := testkit.Database(t)
-	if err := database.Migrate(ctx, pool); err != nil {
+	if err := testkit.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
 	mux := platform.New(db.New(pool).CheckSchema, slog.Default())

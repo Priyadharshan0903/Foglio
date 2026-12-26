@@ -75,3 +75,12 @@ func (w Write) CheckNew(ctx context.Context) error {
 	}
 	return err
 }
+
+// RequireMember checks access for a request that only reads.
+func RequireMember(ctx context.Context, q *db.Queries, team, user pgtype.UUID) error {
+	member, err := q.IsTeamMember(ctx, db.IsTeamMemberParams{TeamID: team, UserID: user})
+	if err == nil && !member {
+		return ErrNoTeamAccess
+	}
+	return err
+}

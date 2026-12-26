@@ -18,6 +18,8 @@ import (
 	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
 	legacy "github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/notes"
+	"github.com/Priyadharshan0903/Foglio/server/internal/modules/tasks"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/changefeed"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/logging"
 	"github.com/Priyadharshan0903/Foglio/server/internal/signin"
@@ -120,8 +122,14 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 
 // addTeamRoutes connects every module. A new module is added here and in testkit.
 func addTeamRoutes(router *httpapi.Router, pool *pgxpool.Pool, github *legacy.GitHub) {
-	legacy.RegisterWorkspaces(router, pool, github)
+	taskService := tasks.NewService(pool, legacy.PullRequests{})
+	legacy.RegisterWorkspaces(router, pool, github, taskService)
+	tasks.Register(router, taskService)
 	notes.Register(router, notes.NewService(pool))
+	changefeed.Register(router, pool, map[string]changefeed.Loader{
+		tasks.Kind: changefeed.Items(taskService.Load),
+		notes.Kind: changefeed.Items(notes.Load),
+	})
 }
 
 // signInFromEnv returns nil when sign-in is not set up. Local development accepts any
