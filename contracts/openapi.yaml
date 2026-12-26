@@ -711,7 +711,17 @@ components:
           maxItems: 20
           default: []
           items: {type: string, minLength: 1, maxLength: 80, description: Must contain more than spaces.}
-        dueAt: {type: [string, 'null'], format: date-time, description: The year in UTC must be from 0000 to 9999.}
+        dueOn:
+          type: [string, 'null']
+          format: date
+          description: The day the task is due, as in 2026-12-31. Everyone sees the same day.
+        dueAt:
+          type: [string, 'null']
+          format: date-time
+          description: >-
+            For apps that do not know dueOn. The server keeps the two together. A new dueAt sets dueOn to the day of the
+            nearest midnight in UTC, and a new dueOn sets dueAt to 11:00 UTC on that day. If one request changes both, dueOn
+            wins. The year in UTC must be from 0000 to 9999.
         estimate: {type: [integer, 'null'], format: int32, minimum: 0}
         parentId:
           type: [string, 'null']
@@ -751,14 +761,20 @@ components:
     Task:
       type: object
       allOf: [{$ref: '#/components/schemas/TaskFields'}]
-      required: [id, ticketNumber, version, title, description, statusId, rank, type, priority, project, assigneeId, labels, dueAt, estimate, parentId, blockedBy, createdAt, updatedAt, completedAt, pullRequests]
+      required: [id, ticketNumber, version, title, description, statusId, rank, type, priority, project, assigneeId, labels, dueAt, dueOn, estimate, parentId, blockedBy, createdBy, createdAt, updatedAt, startedAt, completedAt, canceledAt, pullRequests]
       properties:
         id: {type: string, format: uuid}
         ticketNumber: {type: integer, format: int64, minimum: 1, description: Show it after the team's ticketKey, as in PLAT-42.}
         version: {type: integer, format: int64, minimum: 1}
+        createdBy: {type: [string, 'null'], format: uuid, description: Null when it is not known or that account was deleted.}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
+        startedAt:
+          type: [string, 'null']
+          format: date-time
+          description: The first time the task was in an inProgress column. Null for tasks that started before the server kept it.
         completedAt: {type: [string, 'null'], format: date-time, description: Set by the server while the task is in a done column.}
+        canceledAt: {type: [string, 'null'], format: date-time, description: Set by the server while the task is in a canceled column.}
         pullRequests:
           type: array
           description: >-
@@ -788,7 +804,8 @@ components:
         field:
           type: string
           description: >-
-            title, description, status, type, priority, project, assignee, labels, dueAt, estimate, parent or blockedBy.
+            title, description, status, type, priority, project, assignee, labels, dueAt, dueOn, estimate, parent or
+            blockedBy. A new due date gives both dueOn and dueAt, so show only dueOn.
             More can be added, so ignore one you do not know.
         old: {}
         new: {}
@@ -803,11 +820,12 @@ components:
     Note:
       type: object
       allOf: [{$ref: '#/components/schemas/NoteFields'}]
-      required: [id, version, title, body, folder, pin, trashed, conflictOf, createdAt, updatedAt, trashedAt]
+      required: [id, version, title, body, folder, pin, trashed, conflictOf, createdBy, createdAt, updatedAt, trashedAt]
       properties:
         id: {type: string, format: uuid}
         version: {type: integer, format: int64, minimum: 1}
         conflictOf: {type: [string, 'null'], format: uuid, description: The note this is a conflict copy of. Null after that note is deleted.}
+        createdBy: {type: [string, 'null'], format: uuid, description: Null when it is not known or that account was deleted.}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
         trashedAt: {type: [string, 'null'], format: date-time}

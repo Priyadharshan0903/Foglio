@@ -1,8 +1,8 @@
 # Foglio team database
 
-PostgreSQL 17 stores **who can access each team** and the pull request changes GitHub reports. It also has team tasks and notes for the [sync API](../server/README.md#team-tasks-and-changes), which the Mac app does not use yet. Foglio Dev still saves task boards, notes and attachments in separate libraries on each Mac. A team membership gives access to that workspace. Shared task and note storage is tracked in [#18](https://github.com/Priyadharshan0903/Foglio/issues/18) and [#20](https://github.com/Priyadharshan0903/Foglio/issues/20).
+PostgreSQL 17 stores **who can access each team**, team tasks and notes, and the pull request changes GitHub reports. Foglio Dev syncs team tasks through the [sync API](../server/README.md#team-tasks-and-changes) and keeps a copy in a separate library on each Mac. The personal library never leaves the Mac.
 
-Run `make dev-db` from the repository root, then [open the live schema in Adminer](http://127.0.0.1:8790/?pgsql=postgres&username=foglio&db=foglio&ns=public&schema=). See [local login and example queries](local-development.md#browse-postgresql). The diagram below follows the [Goose migrations](../server/internal/platform/database/migrations) through `00007`, and adds `task_events` from `00011`. The extra `goose_db_version` table in Adminer tracks migrations.
+Run `make dev-db` from the repository root, then [open the live schema in Adminer](http://127.0.0.1:8790/?pgsql=postgres&username=foglio&db=foglio&ns=public&schema=). See [local login and example queries](local-development.md#browse-postgresql). The diagram below follows the [Goose migrations](../server/internal/platform/database/migrations) through `00012`. It leaves out the GitHub connection tables from `00008` and `00009`. The extra `goose_db_version` table in Adminer tracks migrations.
 
 ## Tables and relationships
 
@@ -28,11 +28,13 @@ erDiagram
     statuses ||--o{ tasks : holds
     tasks |o--o{ tasks : parent
     users |o--o{ tasks : assigned
+    users |o--o{ tasks : created
     tasks ||--o{ task_blocks : waits
     tasks ||--o{ task_blocks : blocks
     users |o--o{ changes : actor
     changes ||--o{ task_events : details
     teams ||--o{ notes : contains
+    users |o--o{ notes : created
     notes |o--o{ notes : "conflict copy"
     teams ||--o{ team_repositories : connects
     team_repositories ||--o{ task_pull_requests : allows
@@ -144,6 +146,10 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
         timestamptz completed_at "nullable"
+        uuid created_by FK "nullable"
+        timestamptz started_at "nullable"
+        timestamptz canceled_at "nullable"
+        date due_on "nullable"
     }
     task_blocks {
         uuid team_id PK, FK
@@ -163,6 +169,7 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
         timestamptz trashed_at "nullable"
+        uuid created_by FK "nullable"
     }
     team_repositories {
         uuid team_id PK, FK
@@ -242,6 +249,8 @@ The webhook saves the delivery ID and the change it caused in one transaction. A
 ### Team tasks and changes
 
 - `tasks`, `statuses` and `task_blocks` include `team_id` in every key, so a parent, blocker or column always belongs to the same team.
+- `due_on` is the day a task is due. `due_at` is for older apps, and a trigger keeps the day right when the previous server version writes only `due_at`. Both go away in a later release.
+- `started_at` is the first time a task was in an "in progress" column. `completed_at` and `canceled_at` are set only while the task is in a column of that kind.
 - `changes` has one row for each write and no copy of the content. Readers join it to the current item. A deleted task or note leaves only its `changes` rows, which is how other Macs learn it is gone.
 - `task_events` has one row for each field that an edit changed, with the value before and after. The person, the time and the task are in its `changes` row. Deleting the task deletes these rows, because they hold what it used to say.
 - A write locks its team's row until it commits. Sequence numbers therefore become visible in order.
