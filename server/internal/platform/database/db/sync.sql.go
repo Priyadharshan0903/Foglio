@@ -51,16 +51,18 @@ func (q *Queries) IsTeamMember(ctx context.Context, arg IsTeamMemberParams) (boo
 const listChanges = `-- name: ListChanges :many
 SELECT c.seq, c.kind, c.entity_id FROM changes c
 WHERE c.team_id = $1 AND c.seq > $2
+  AND (cardinality($3::text[]) = 0 OR c.kind = ANY($3::text[]))
   AND NOT EXISTS (
       SELECT 1 FROM changes later
       WHERE later.team_id = c.team_id AND later.kind = c.kind AND later.entity_id = c.entity_id AND later.seq > c.seq
   )
-ORDER BY c.seq LIMIT $3
+ORDER BY c.seq LIMIT $4
 `
 
 type ListChangesParams struct {
 	TeamID   pgtype.UUID
 	After    int64
+	Kinds    []string
 	PageSize int32
 }
 
@@ -72,7 +74,12 @@ type ListChangesRow struct {
 
 // Only the latest change of each item, because the response carries its current state.
 func (q *Queries) ListChanges(ctx context.Context, arg ListChangesParams) ([]ListChangesRow, error) {
-	rows, err := q.db.Query(ctx, listChanges, arg.TeamID, arg.After, arg.PageSize)
+	rows, err := q.db.Query(ctx, listChanges,
+		arg.TeamID,
+		arg.After,
+		arg.Kinds,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}

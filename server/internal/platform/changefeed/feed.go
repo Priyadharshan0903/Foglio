@@ -78,17 +78,24 @@ func (f feed) list(r *http.Request, user pgtype.UUID) (any, error) {
 	if err != nil || after < 0 || team.Scan(r.PathValue("team")) != nil {
 		return nil, httpapi.BadInput
 	}
+	kinds := append([]string{}, r.URL.Query()["kind"]...)
+	for _, kind := range kinds {
+		if f.loaders[kind] == nil {
+			return nil, httpapi.BadInput
+		}
+	}
 	var result page
 	err = database.Transaction(r.Context(), f.pool, func(ctx context.Context, q *db.Queries) (err error) {
-		result, err = f.read(ctx, q, team, user, after)
+		result, err = f.read(ctx, q, team, user, after, kinds)
 		return err
 	})
 	return result, err
 }
 
 // read fails when a kind has no loader. Without its content, an item looks deleted, and
-// every Mac would remove it.
-func (f feed) read(ctx context.Context, q *db.Queries, team, user pgtype.UUID, after int64) (page, error) {
+// every Mac would remove it. The last page ends at the team's newest change, so a reader of
+// some kinds does not look through the others again.
+func (f feed) read(ctx context.Context, q *db.Queries, team, user pgtype.UUID, after int64, kinds []string) (page, error) {
 	last, err := q.TeamSeq(ctx, db.TeamSeqParams{TeamID: team, UserID: user})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return page{}, ErrNoTeamAccess
@@ -99,7 +106,7 @@ func (f feed) read(ctx context.Context, q *db.Queries, team, user pgtype.UUID, a
 	if after > last {
 		return page{}, errAhead
 	}
-	rows, err := q.ListChanges(ctx, db.ListChangesParams{TeamID: team, After: after, PageSize: pageSize + 1})
+	rows, err := q.ListChanges(ctx, db.ListChangesParams{TeamID: team, After: after, Kinds: kinds, PageSize: pageSize + 1})
 	if err != nil {
 		return page{}, err
 	}
@@ -122,6 +129,9 @@ func (f feed) read(ctx context.Context, q *db.Queries, team, user pgtype.UUID, a
 	for _, row := range rows {
 		result.Changes = append(result.Changes, change{row.Seq, row.Kind, row.EntityID, items[row.Kind][row.EntityID]})
 		result.Cursor = row.Seq
+	}
+	if !result.HasMore {
+		result.Cursor = max(result.Cursor, last)
 	}
 	return result, nil
 }
