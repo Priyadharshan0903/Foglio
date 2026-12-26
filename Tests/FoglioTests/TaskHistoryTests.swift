@@ -42,7 +42,11 @@ func taskHistoryTests() async {
                         "Assignee: None > \(text.person(ben))", "Due date: None > \(day)", "Labels: A, B > None", "Project: None > Website",
                         "Estimate: 1 point > 5 points", "Parent: PLAT-4 > None", "Blocked by: None > PLAT-4, PLAT-4"],
                 "every field is put in words, a due date is shown once, and an unknown field is left out")
-    Check.expect(page.entries[1].isCreation && page.entries[1].knownChanges.isEmpty, "the creation has no changes")
+    Check.expect(page.entries[1].deed == "created this" && page.entries[0].deed == nil && page.entries[1].knownChanges.isEmpty, "the creation has no changes")
+    api.histories[task] = #"{"hasMore":false,"history":["# + entry(3, by: maya, change("trashed", "true", "false")) + "," + entry(2, by: ben, change("trashed", "false", "true")) + "]}"
+    if case .success(let page) = await session.history(of: task) {
+        Check.expect(page.entries.map(\.deed) == ["restored this", "deleted this"] && page.entries.allSatisfy(\.knownChanges.isEmpty), "the history says who deleted and restored the task")
+    } else { Check.expect(false, "the history of a restored task loads") }
     Check.equal([maya, ben, UUID(), nil].map(text.person), ["Maya", "Person \(ben.uuidString.prefix(4))", "Former member", "Deleted account"], "people are named, also after they left")
     Check.equal(TaskHistoryText(ticketKey: "", members: nil).person(maya), "Someone", "nobody is called a former member before the members load")
 

@@ -12,7 +12,7 @@ final class WorkspaceSession {
         case offline = "Offline"
     }
 
-    private let api: WorkspaceAPI
+    let api: WorkspaceAPI
     private let defaults: UserDefaults
     private let personal: Store
     let state: AppState
@@ -236,7 +236,7 @@ final class WorkspaceSession {
         return problem ?? reload
     }
 
-    private func explainAccess(_ error: Error) async -> String {
+    func explainAccess(_ error: Error) async -> String {
         if sessionEnded(error) { return SignIn.Problem.ended.message }
         // The reader's own role may have changed, or they may have been removed.
         if (error as? WorkspaceError)?.status == 403 { await refresh() }

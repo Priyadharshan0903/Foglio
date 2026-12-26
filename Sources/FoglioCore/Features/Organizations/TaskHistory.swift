@@ -11,7 +11,11 @@ struct TaskHistory: Decodable {
         let occurredAt: Date
         let changes: [Change]
         var id: Int { seq }
-        var isCreation: Bool { action == "created" }
+        /// What happened to the whole task, for an entry that is not about its fields.
+        var deed: String? {
+            if action == "created" { return "created this" }
+            return changes.first { $0.field == "trashed" }.map { $0.after == .flag(true) ? "deleted this" : "restored this" }
+        }
         /// In the order the task shows its fields. A newer server may send fields this version does not know.
         var knownChanges: [(field: Field, change: Change)] {
             Field.allCases.compactMap { field in changes.first { $0.field == field.rawValue }.map { (field, $0) } }
@@ -40,14 +44,16 @@ struct TaskHistory: Decodable {
     }
 
     enum Value: Decodable, Equatable {
-        case text(String), number(Int), ticket(Int), list([Value]), unknown
+        case text(String), number(Int), flag(Bool), ticket(Int), list([Value]), unknown
 
         private struct Reference: Decodable { let name: String?, ticketNumber: Int?, number: Int? }
 
         /// Never fails, so one value of a new kind does not hide the whole history.
         init(from decoder: Decoder) throws {
             let value = try decoder.singleValueContainer()
-            if let number = try? value.decode(Int.self) {
+            if let flag = try? value.decode(Bool.self) {
+                self = .flag(flag)
+            } else if let number = try? value.decode(Int.self) {
                 self = .number(number)
             } else if let text = try? value.decode(String.self) {
                 self = .text(text)
@@ -94,7 +100,7 @@ struct TaskHistoryText {
         case let (.text(text), _): text
         case let (.ticket(number), _): "\(ticketKey)-\(number)"
         case let (.list(values), _): values.map { self.text($0, of: field) }.joined(separator: ", ")
-        case (.unknown, _): "Something else"
+        case (.unknown, _), (.flag, _): "Something else"
         }
     }
 

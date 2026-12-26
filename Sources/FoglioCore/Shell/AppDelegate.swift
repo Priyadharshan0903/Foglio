@@ -295,6 +295,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 self.state.showingDeletedNotes = false
                 return true
             }
+            if self.state.showingDeletedTasks {
+                self.state.showingDeletedTasks = false
+                return true
+            }
             return false
         }
 
