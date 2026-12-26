@@ -2,7 +2,7 @@
 
 PostgreSQL 17 stores **who can access each team**, team tasks and notes, and the pull request changes GitHub reports. Foglio Dev syncs team tasks through the [sync API](../server/README.md#team-tasks-and-changes) and keeps a copy in a separate library on each Mac. The personal library never leaves the Mac.
 
-Run `make dev-db` from the repository root, then [open the live schema in Adminer](http://127.0.0.1:8790/?pgsql=postgres&username=foglio&db=foglio&ns=public&schema=). See [local login and example queries](local-development.md#browse-postgresql). The diagram below follows the [Goose migrations](../server/internal/platform/database/migrations) through `00014`. It leaves out the GitHub connection tables from `00008` and `00009`. The extra `goose_db_version` table in Adminer tracks migrations.
+Run `make dev-db` from the repository root, then [open the live schema in Adminer](http://127.0.0.1:8790/?pgsql=postgres&username=foglio&db=foglio&ns=public&schema=). See [local login and example queries](local-development.md#browse-postgresql). The diagram below follows the [Goose migrations](../server/internal/platform/database/migrations) through `00015`. `task_blocks` is still in the database but no longer used, and a later migration removes it. It leaves out the GitHub connection tables from `00008` and `00009`. The extra `goose_db_version` table in Adminer tracks migrations.
 
 ## Tables and relationships
 
@@ -29,8 +29,8 @@ erDiagram
     tasks |o--o{ tasks : parent
     users |o--o{ tasks : assigned
     users |o--o{ tasks : created
-    tasks ||--o{ task_blocks : waits
-    tasks ||--o{ task_blocks : blocks
+    tasks ||--o{ task_relations : has
+    tasks ||--o{ task_relations : "related to"
     users |o--o{ changes : actor
     changes ||--o{ task_events : details
     teams ||--o{ notes : contains
@@ -153,10 +153,11 @@ erDiagram
         date due_on "nullable"
         timestamptz trashed_at "nullable"
     }
-    task_blocks {
+    task_relations {
         uuid team_id PK, FK
         uuid task_id PK, FK
-        uuid blocked_by PK, FK
+        uuid related_id PK, FK
+        text kind "blocked_by, relates_to, duplicates"
     }
     notes {
         uuid team_id PK, FK
@@ -250,7 +251,8 @@ The webhook saves the delivery ID and the change it caused in one transaction. A
 
 ### Team tasks and changes
 
-- `tasks`, `statuses` and `task_blocks` include `team_id` in every key, so a parent, blocker or column always belongs to the same team.
+- `tasks`, `statuses` and `task_relations` include `team_id` in every key, so a parent, related task or column always belongs to the same team.
+- `task_relations` has one row for each pair of tasks. A unique index on the two IDs in order keeps it that way, whichever task holds it.
 - `due_on` is the day a task is due. `due_at` is for older apps, and a trigger keeps the day right when the previous server version writes only `due_at`. Both go away in a later release.
 - `started_at` is the first time a task was in an "in progress" column. `completed_at` and `canceled_at` are set only while the task is in a column of that kind.
 - `trashed_at` marks a task in the trash. Its links to other tasks are kept but not shown.
