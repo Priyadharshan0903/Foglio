@@ -13,7 +13,7 @@ struct HistorySection: View {
     @Environment(\.theme) private var theme
 
     private static let preview = 5
-    private var entries: [TaskHistory.Entry] { (history?.entries ?? []).filter { $0.isCreation || !$0.knownChanges.isEmpty } }
+    private var entries: [TaskHistory.Entry] { (history?.entries ?? []).filter { $0.deed != nil || !$0.knownChanges.isEmpty } }
     private var shown: ArraySlice<TaskHistory.Entry> { expanded ? entries[...] : entries.prefix(Self.preview) }
     private var hidesSome: Bool { shown.count < entries.count || history?.hasMore == true }
     private var text: TaskHistoryText {
@@ -46,7 +46,7 @@ struct HistorySection: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
                     Text(person).font(Theme.font(.body, .medium)).foregroundStyle(theme.text).lineLimit(1)
-                    if entry.isCreation { Text("created this").font(Theme.font(.body)).foregroundStyle(theme.muted).fixedSize() }
+                    if let deed = entry.deed { Text(deed).font(Theme.font(.body)).foregroundStyle(theme.muted).fixedSize() }
                     Spacer(minLength: 8)
                     Text(text.time(entry.occurredAt)).font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted).fixedSize()
                 }.frame(minHeight: Theme.scaled(24))

@@ -110,6 +110,11 @@ final class FixtureWorkspaceAPI: WorkspaceAPI {
         try await server(team).updateTask(team: team, id: id, fields: fields)
     }
     func deleteTask(team: UUID, id: UUID) async throws { try await server(team).deleteTask(team: team, id: id) }
+    func trash(team: UUID) async throws -> TeamTrash { try await server(team).trash(team: team) }
+    func eraseTask(team: UUID, id: UUID) async throws {
+        try answer()
+        try await server(team).eraseTask(team: team, id: id)
+    }
     func restoreTask(team: UUID, id: UUID) async throws -> TeamTask {
         try answer()
         return try await server(team).restoreTask(team: team, id: id)

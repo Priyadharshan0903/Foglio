@@ -177,6 +177,20 @@ final class FakeTeamServer: TeamTaskAPI, TeamPlanAPI, TeamStatusAPI {
     private func isHidden(_ id: Any?) -> Bool { (id as? String).map { trashed.contains(UUID(uuidString: $0)!) } == true }
     /// Links to these stay, but are not sent.
     private(set) var trashed: Set<UUID> = []
+    func trash(team: UUID) async throws -> TeamTrash {
+        let newest = trashed.sorted { changed[$0]! > changed[$1]! }
+        return try decode(["hasMore": false, "tasks": newest.map { tasks[$0]!.merging(["trashedAt": "2026-02-01T10:00:00Z"]) { $1 } }])
+    }
+    func eraseTask(team: UUID, id: UUID) async throws {
+        guard tasks[id] != nil else { throw reject(404) }
+        guard trashed.remove(id) != nil else { throw WorkspaceError(inputRejected: true, status: 409, message: "Move this task to the trash before deleting it.") }
+        tasks[id] = nil
+        for other in tasks.keys {
+            if tasks[other]!["parentId"] as? String == id.uuidString { tasks[other]!["parentId"] = NSNull() }
+            tasks[other]!["blockedBy"] = (tasks[other]!["blockedBy"] as! [String]).filter { $0 != id.uuidString }
+        }
+        record(id)
+    }
     func restoreTask(team: UUID, id: UUID) async throws -> TeamTask {
         guard trashed.remove(id) != nil else { throw reject(404) }
         record(id)
@@ -351,6 +365,13 @@ final class UnreliableTeamAPI: TeamTaskAPI {
     }
     func deleteTask(team: UUID, id: UUID) async throws {
         try await write { try await server.deleteTask(team: team, id: id) }
+    }
+    func trash(team: UUID) async throws -> TeamTrash {
+        if offline { throw URLError(.cannotConnectToHost) }
+        return try await server.trash(team: team)
+    }
+    func eraseTask(team: UUID, id: UUID) async throws {
+        try await write { try await server.eraseTask(team: team, id: id) }
     }
     func restoreTask(team: UUID, id: UUID) async throws -> TeamTask {
         try await write { try await server.restoreTask(team: team, id: id) }
