@@ -64,6 +64,12 @@ func Begin(ctx context.Context, q *db.Queries, op Operation) (w Write, replayed 
 
 // Record makes other Macs fetch the item again. It belongs in the same transaction as the change.
 func (w Write) Record(ctx context.Context) error {
+	_, err := w.RecordNumber(ctx)
+	return err
+}
+
+// RecordNumber is Record for a module that keeps details about the change under its number.
+func (w Write) RecordNumber(ctx context.Context) (int64, error) {
 	return w.Queries.RecordChange(ctx, db.RecordChangeParams{TeamID: w.Team, Kind: w.Kind, EntityID: w.Item, OpID: w.ID, ActorID: w.Actor})
 }
 

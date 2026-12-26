@@ -249,7 +249,7 @@ func RecordChanges(ctx context.Context, q *db.Queries, team, actor pgtype.UUID, 
 			continue
 		}
 		seen[id] = true
-		if err := q.RecordChange(ctx, db.RecordChangeParams{TeamID: team, Kind: Kind, EntityID: id, ActorID: actor}); err != nil {
+		if _, err := q.RecordChange(ctx, db.RecordChangeParams{TeamID: team, Kind: Kind, EntityID: id, ActorID: actor}); err != nil {
 			return err
 		}
 	}
