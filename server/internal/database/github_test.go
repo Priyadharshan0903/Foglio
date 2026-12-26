@@ -15,6 +15,7 @@ import (
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/database"
 	"github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
+	"github.com/Priyadharshan0903/Foglio/server/internal/testkit"
 )
 
 const webhookSecret = "a-test-secret-with-at-least-32-characters"
@@ -32,7 +33,7 @@ func review(action, state string, id, reviewer int, second string) string {
 }
 
 func TestGitHubWebhook(t *testing.T) {
-	ctx, pool := testDatabase(t)
+	ctx, pool := testkit.Database(t)
 	if err := database.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
-// Package httpapi owns the routes served by the optional team backend.
+// Package httpapi has what every route needs: sign-in, answers, errors and the request log.
 package httpapi
 
 import (
@@ -12,6 +12,7 @@ import (
 
 const healthRoute = "GET /healthz"
 
+// New serves the readiness check. Other routes are added to it.
 func New(checkSchema func(context.Context) error, logger *slog.Logger) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc(healthRoute, func(w http.ResponseWriter, r *http.Request) {

@@ -1,0 +1,77 @@
+// Package changefeed saves a team's changes in one order, so every Mac can catch up.
+package changefeed
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+var (
+	ErrNoTeamAccess = httpapi.NewError(403, "You don’t have access to this team.")
+	ErrItemGone     = httpapi.NewError(404, "This item no longer exists.")
+	ErrIDInUse      = httpapi.NewError(409, "This ID has already been used.")
+)
+
+// Operation is one thing a client asked to do to one item. Sending it again with the same
+// ID changes nothing.
+type Operation struct {
+	ID, Team, Actor, Item pgtype.UUID
+	Kind                  string
+}
+
+// FromRequest reads the team from the path and the operation's ID from its header.
+func FromRequest(r *http.Request, actor pgtype.UUID, kind string, item pgtype.UUID) (Operation, error) {
+	op := Operation{Actor: actor, Item: item, Kind: kind}
+	if op.Team.Scan(r.PathValue("team")) != nil || op.ID.Scan(r.Header.Get("Idempotency-Key")) != nil {
+		return op, httpapi.BadInput
+	}
+	return op, nil
+}
+
+// Write is an operation that holds the team's lock until its transaction ends.
+type Write struct {
+	Operation
+	Queries *db.Queries
+}
+
+// Begin checks access and locks the team, so it comes first in every write. It reports
+// replayed when this operation was already saved, for example because the response was
+// lost. The caller then returns the item's current state.
+func Begin(ctx context.Context, q *db.Queries, op Operation) (w Write, replayed bool, err error) {
+	w = Write{op, q}
+	_, err = q.LockTeam(ctx, db.LockTeamParams{TeamID: op.Team, UserID: op.Actor})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return w, false, ErrNoTeamAccess
+	}
+	if err != nil {
+		return w, false, err
+	}
+	saved, err := q.FindOperation(ctx, db.FindOperationParams{TeamID: op.Team, OpID: op.ID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return w, false, nil
+	}
+	if err == nil && (saved.Kind != op.Kind || saved.EntityID != op.Item) {
+		err = ErrIDInUse
+	}
+	return w, true, err
+}
+
+// Record makes other Macs fetch the item again. It belongs in the same transaction as the change.
+func (w Write) Record(ctx context.Context) error {
+	return w.Queries.RecordChange(ctx, db.RecordChangeParams{TeamID: w.Team, Kind: w.Kind, EntityID: w.Item, OpID: w.ID, ActorID: w.Actor})
+}
+
+// CheckNew also refuses the ID of a deleted item, so a late create cannot bring it back.
+func (w Write) CheckNew(ctx context.Context) error {
+	used, err := w.Queries.WasRecorded(ctx, db.WasRecordedParams{TeamID: w.Team, Kind: w.Kind, EntityID: w.Item})
+	if err == nil && used {
+		return ErrIDInUse
+	}
+	return err
+}

@@ -2,12 +2,10 @@ package database_test
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -15,23 +13,21 @@ import (
 	"github.com/Priyadharshan0903/Foglio/server/internal/database"
 	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
 	"github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
+	"github.com/Priyadharshan0903/Foglio/server/internal/testkit"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type object = map[string]any
+type object = testkit.Object
 
-// syncTeam is a team where devices a and b are members and c belongs elsewhere.
+// syncTeam keeps the old short names until these tests move next to their module.
 type syncTeam struct {
-	ctx            context.Context
-	pool           *pgxpool.Pool
-	mux            http.Handler
-	org, path      string
-	otherPath      string
-	userA, userB   string
-	outsider       string
-	github         *httpapi.GitHub
-	operations     int
-	operationsLock sync.Mutex
+	*testkit.Team
+	ctx                    context.Context
+	pool                   *pgxpool.Pool
+	mux                    http.Handler
+	github                 *httpapi.GitHub
+	org, path, otherPath   string
+	userA, userB, outsider string
 }
 
 func newSyncTeam(t *testing.T) *syncTeam {
@@ -41,78 +37,36 @@ func newSyncTeam(t *testing.T) *syncTeam {
 
 func newSyncTeamWith(t *testing.T, app *githubapp.Client) *syncTeam {
 	t.Helper()
-	ctx, pool := testDatabase(t)
-	if err := database.Migrate(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
-	mux := http.NewServeMux()
-	github := httpapi.NewGitHub(pool, app, slog.Default())
-	httpapi.RegisterLocalWorkspaces(mux, pool, github, slog.Default())
-	send := workspaceClient(t, mux)
-	const create = `{"organizationName":"Studio","teamName":"Platform","ticketKey":"PLAT"}`
-	first := send("a", "POST", "/v1/orgs", create, 200)
-	other := send("c", "POST", "/v1/orgs", create, 200)
-	team := "/v1/teams/" + first.SelectedTeamID
-	send("b", "POST", "/v1/invites/accept", `{"code":"`+send("a", "POST", team+"/invites", "", 200).Code+`"}`, 200)
-	s := &syncTeam{ctx: ctx, pool: pool, github: github, mux: mux, org: first.Organizations[0].ID, path: team, otherPath: "/v1/teams/" + other.SelectedTeamID}
-	user := func(device, org string) string {
-		for _, m := range send(device, "GET", "/v1/orgs/"+org+"/members", "", 200).Members {
-			if m.IsCurrentUser {
-				return m.UserID
-			}
-		}
-		t.Fatal("missing current user")
-		return ""
-	}
-	s.userA, s.userB, s.outsider = user("a", s.org), user("b", s.org), user("c", other.Organizations[0].ID)
-	return s
+	s := testkit.NewTeamWith(t, app, slog.Default())
+	return &syncTeam{Team: s, ctx: s.Ctx, pool: s.Pool, mux: s.Mux, github: s.GitHub, org: s.Org, path: s.Path, otherPath: s.OtherPath,
+		userA: s.UserA, userB: s.UserB, outsider: s.Outsider}
 }
 
-func testID(n int) string { return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }
+func testID(n int) string { return testkit.ID(n) }
 
-func (s *syncTeam) newOp() string {
-	s.operationsLock.Lock()
-	defer s.operationsLock.Unlock()
-	s.operations++
-	return testID(900000 + s.operations)
-}
+func (s *syncTeam) newOp() string { return s.NewOp() }
 
 func (s *syncTeam) do(device, method, path, op, body string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, path, strings.NewReader(body))
-	req.Header.Set("Authorization", "Bearer "+strings.Repeat(device, 64))
-	req.Header.Set("Idempotency-Key", op)
-	rec := httptest.NewRecorder()
-	s.mux.ServeHTTP(rec, req)
-	return rec
+	return s.Do(device, method, path, op, body)
 }
 
 func (s *syncTeam) sendOp(t *testing.T, device, method, path, op, body string, status int) object {
 	t.Helper()
-	rec := s.do(device, method, path, op, body)
-	if rec.Code != status {
-		t.Fatalf("%s %s %s returned %d, want %d: %s", method, path, body, rec.Code, status, rec.Body)
-	}
-	result := object{}
-	if rec.Body.Len() > 0 {
-		if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return result
+	return s.SendOp(t, device, method, path, op, body, status)
 }
 
 func (s *syncTeam) send(t *testing.T, device, method, path, body string, status int) object {
 	t.Helper()
-	return s.sendOp(t, device, method, path, s.newOp(), body, status)
+	return s.Send(t, device, method, path, body, status)
 }
 
-func expect(t *testing.T, item object, want object) {
+func expect(t *testing.T, item, want object) {
 	t.Helper()
-	for key, value := range want {
-		if got, ok := item[key]; !ok || !reflect.DeepEqual(got, value) {
-			t.Fatalf("%s is %v, want %v", key, got, value)
-		}
-	}
+	testkit.Expect(t, item, want)
+}
+
+func newNote(id int, extra string) string {
+	return fmt.Sprintf(`{"id":%q,"folder":"Platform"%s}`, testID(id), extra)
 }
 
 func newTask(id int, extra string) string {
@@ -326,7 +280,7 @@ func TestSlowUploadDoesNotBlockTheTeam(t *testing.T) {
 // The old server can still create teams between the migration and the new release,
 // so teams added with plain SQL before and after migration 00005 both need columns.
 func TestEveryTeamGetsStatuses(t *testing.T) {
-	ctx, pool := testDatabase(t)
+	ctx, pool := testkit.Database(t)
 	if err := database.MigrateTo(ctx, pool, 4); err != nil {
 		t.Fatal(err)
 	}

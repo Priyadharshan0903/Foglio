@@ -25,12 +25,12 @@ import (
 const githubTimeout = 12 * time.Second
 
 var (
-	githubOff         = &apiError{404, "GitHub isn’t set up on this Foglio server."}
-	githubUnreachable = &apiError{502, "Foglio couldn’t reach GitHub. Try again."}
-	ownersOnly        = &apiError{403, "Only an organization owner can connect or disconnect GitHub."}
-	notShared         = &apiError{404, "This repository isn’t shared with Foglio on GitHub."}
-	nothingShared     = &apiError{400, "This GitHub account isn’t sharing any repositories with Foglio."}
-	tooManyShared     = &apiError{400, "Foglio supports up to 1,000 repositories for each GitHub account. Choose fewer on GitHub."}
+	githubOff         = newError(404, "GitHub isn’t set up on this Foglio server.")
+	githubUnreachable = newError(502, "Foglio couldn’t reach GitHub. Try again.")
+	ownersOnly        = newError(403, "Only an organization owner can connect or disconnect GitHub.")
+	notShared         = newError(404, "This repository isn’t shared with Foglio on GitHub.")
+	nothingShared     = newError(400, "This GitHub account isn’t sharing any repositories with Foglio.")
+	tooManyShared     = newError(400, "Foglio supports up to 1,000 repositories for each GitHub account. Choose fewer on GitHub.")
 )
 
 var errOtherRepository = logging.Safe("this name now belongs to another repository")
@@ -326,13 +326,13 @@ func RegisterGitHubConnect(mux *http.ServeMux, g *GitHub) {
 			err := serve(w, r.WithContext(ctx))
 			var problem *apiError
 			if errors.Is(err, pgx.ErrNoRows) {
-				problem = &apiError{400, expired}
+				problem = newError(400, expired)
 			} else if err != nil && !errors.As(err, &problem) {
 				g.logger.ErrorContext(ctx, "github connection failed", "step", r.URL.Path, logging.Cause(err))
-				problem = &apiError{500, "Something went wrong. Go back to Foglio and try again."}
+				problem = newError(500, "Something went wrong. Go back to Foglio and try again.")
 			}
 			if problem != nil {
-				showPage(w, problem.status, webpage.Page{Kind: webpage.Problem, Title: "GitHub isn’t connected", Text: problem.Message})
+				showPage(w, problem.Status, webpage.Page{Kind: webpage.Problem, Title: "GitHub isn’t connected", Text: problem.Message})
 			}
 		})
 	}
@@ -374,7 +374,7 @@ func (g *GitHub) callback(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if in.Get("code") == "" {
-		return &apiError{400, "Foglio needs your approval on GitHub. Go back to Foglio to try again."}
+		return newError(400, "Foglio needs your approval on GitHub. Go back to Foglio to try again.")
 	}
 	token, err := g.app.UserToken(ctx, in.Get("code"), attempt.Verifier)
 	if err != nil {
@@ -393,13 +393,13 @@ func (g *GitHub) callback(w http.ResponseWriter, r *http.Request) error {
 	allowed, err := g.app.OwnsAccount(ctx, token, found)
 	if errors.Is(err, githubapp.ErrRefused) {
 		g.logger.WarnContext(ctx, "github owner check refused", "installation", found.ID)
-		return &apiError{403, "GitHub didn’t let Foglio check whether you own this account. If it uses single sign-on, sign in to it on GitHub first. Otherwise, the Foglio app needs permission to read organization members."}
+		return newError(403, "GitHub didn’t let Foglio check whether you own this account. If it uses single sign-on, sign in to it on GitHub first. Otherwise, the Foglio app needs permission to read organization members.")
 	}
 	if err != nil {
 		return g.unreachable(r.Context(), err)
 	}
 	if !allowed {
-		return &apiError{403, "Only an owner of this GitHub account can connect it. Ask one of them to connect it to Foglio."}
+		return newError(403, "Only an owner of this GitHub account can connect it. Ask one of them to connect it to Foglio.")
 	}
 	confirm, confirmHash := secretToken()
 	name, err := q.AwaitConfirmation(ctx, db.AwaitConfirmationParams{ConfirmHash: confirmHash, StateHash: hash, InstallationID: found.ID})
@@ -476,7 +476,7 @@ func (g *GitHub) confirm(w http.ResponseWriter, r *http.Request) error {
 		var problem *apiError
 		if err = g.unreachable(r.Context(), err); errors.As(err, &problem) {
 			// The token is still unused, so nobody has to start over in Foglio.
-			showPage(w, problem.status, webpage.Page{Kind: webpage.Problem, Title: "GitHub isn’t connected yet", Text: problem.Message,
+			showPage(w, problem.Status, webpage.Page{Kind: webpage.Problem, Title: "GitHub isn’t connected yet", Text: problem.Message,
 				Form: confirmForm(r.PostForm.Get("token"), "Try again"), Note: notYou})
 			return nil
 		}

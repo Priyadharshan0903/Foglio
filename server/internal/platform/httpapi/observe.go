@@ -36,7 +36,7 @@ func Observe(next http.Handler, logger *slog.Logger) http.Handler {
 				logPanic(r, logger, failure)
 				if !abort {
 					response.Header().Set("Content-Type", "application/json")
-					writeProblem(response, unexpected)
+					writeProblem(response, Unexpected)
 				}
 			}
 			logRequest(r, logger, response.status, time.Since(started))

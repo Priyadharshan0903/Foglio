@@ -94,11 +94,11 @@ func loadTasks(ctx context.Context, q *db.Queries, teamID pgtype.UUID, ids []pgt
 }
 
 func (w write) task(ctx context.Context) (*task, error) {
-	tasks, err := loadTasks(ctx, w.q, w.team, []pgtype.UUID{w.entity})
+	tasks, err := loadTasks(ctx, w.Queries, w.Team, []pgtype.UUID{w.Item})
 	if err != nil {
 		return nil, err
 	}
-	if t := tasks[w.entity]; t != nil {
+	if t := tasks[w.Item]; t != nil {
 		return t, nil
 	}
 	return nil, itemGone
@@ -133,9 +133,9 @@ func (w write) checkAssignee(ctx context.Context, id *pgtype.UUID) error {
 	if id == nil {
 		return nil
 	}
-	member, err := w.q.IsTeamMember(ctx, db.IsTeamMemberParams{TeamID: w.team, UserID: *id})
+	member, err := w.Queries.IsTeamMember(ctx, db.IsTeamMemberParams{TeamID: w.Team, UserID: *id})
 	if err == nil && !member {
-		return &apiError{400, "Choose an assignee from this team."}
+		return newError(400, "Choose an assignee from this team.")
 	}
 	return err
 }
@@ -143,20 +143,20 @@ func (w write) checkAssignee(ctx context.Context, id *pgtype.UUID) error {
 // finishTask saves the blockers, checks relations and records the change. The team
 // lock keeps two edits from each adding half of a cycle.
 func (w write) finishTask(ctx context.Context, f taskFields) (any, error) {
-	if err := w.q.ClearBlockers(ctx, db.ClearBlockersParams{TeamID: w.team, TaskID: w.entity}); err != nil {
+	if err := w.Queries.ClearBlockers(ctx, db.ClearBlockersParams{TeamID: w.Team, TaskID: w.Item}); err != nil {
 		return nil, err
 	}
-	if err := w.q.AddBlockers(ctx, db.AddBlockersParams{TeamID: w.team, TaskID: w.entity, BlockedBy: f.BlockedBy}); err != nil {
+	if err := w.Queries.AddBlockers(ctx, db.AddBlockersParams{TeamID: w.Team, TaskID: w.Item, BlockedBy: f.BlockedBy}); err != nil {
 		return nil, invalidReference(err)
 	}
-	cycle, err := w.q.HasRelationCycle(ctx, db.HasRelationCycleParams{TeamID: w.team, ID: w.entity})
+	cycle, err := w.Queries.HasRelationCycle(ctx, db.HasRelationCycleParams{TeamID: w.Team, ID: w.Item})
 	if err != nil {
 		return nil, err
 	}
 	if cycle {
-		return nil, &apiError{400, "This relation would create a circular task hierarchy or dependency."}
+		return nil, newError(400, "This relation would create a circular task hierarchy or dependency.")
 	}
-	if err := w.record(ctx); err != nil {
+	if err := w.Record(ctx); err != nil {
 		return nil, err
 	}
 	return w.task(ctx)
@@ -172,27 +172,27 @@ func createTask(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, error) 
 		return nil, badInput
 	}
 	ctx, f := r.Context(), input.taskFields
-	w, replayed, err := beginWrite(r, q, actor, input.ID, "task")
+	w, replayed, err := beginWrite(r, q, actor, input.ID)
 	if err != nil {
 		return nil, err
 	}
 	if replayed {
 		return w.task(ctx)
 	}
-	if err := w.checkNew(ctx); err != nil {
+	if err := w.CheckNew(ctx); err != nil {
 		return nil, err
 	}
 	if err := w.checkAssignee(ctx, f.AssigneeID); err != nil {
 		return nil, err
 	}
-	err = q.CreateTask(ctx, db.CreateTaskParams{TeamID: w.team, ID: w.entity, Title: *f.Title, Description: *f.Description,
+	err = q.CreateTask(ctx, db.CreateTaskParams{TeamID: w.Team, ID: w.Item, Title: *f.Title, Description: *f.Description,
 		StatusID: *f.StatusID, Rank: *f.Rank, Type: *f.Type, Priority: *f.Priority, Project: text(f.Project),
 		AssigneeID: uuidValue(f.AssigneeID), Labels: f.Labels, DueAt: timeValue(f.DueAt), Estimate: intValue(f.Estimate),
 		ParentID: uuidValue(f.ParentID)})
 	if err != nil {
 		return nil, invalidReference(err)
 	}
-	if _, err := q.AddAutomaticLinks(ctx, db.AddAutomaticLinksParams{TeamID: w.team, TaskID: w.entity}); err != nil {
+	if _, err := q.AddAutomaticLinks(ctx, db.AddAutomaticLinksParams{TeamID: w.Team, TaskID: w.Item}); err != nil {
 		return nil, err
 	}
 	return w.finishTask(ctx, f)
@@ -205,7 +205,7 @@ func updateTask(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, error) 
 	if id.Scan(r.PathValue("task")) != nil {
 		return nil, badInput
 	}
-	w, replayed, err := beginWrite(r, q, actor, id, "task")
+	w, replayed, err := beginWrite(r, q, actor, id)
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +228,7 @@ func updateTask(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, error) 
 			return nil, badInput
 		}
 		if *input.BaseVersion < current.descriptionVersion {
-			return nil, &apiError{412, "Someone else changed this description. Review their version and try again."}
+			return nil, newError(412, "Someone else changed this description. Review their version and try again.")
 		}
 	}
 	if uuidValue(f.AssigneeID) != assignee {
@@ -236,7 +236,7 @@ func updateTask(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, error) 
 			return nil, err
 		}
 	}
-	err = q.UpdateTask(ctx, db.UpdateTaskParams{TeamID: w.team, ID: w.entity, Title: *f.Title, Description: *f.Description,
+	err = q.UpdateTask(ctx, db.UpdateTaskParams{TeamID: w.Team, ID: w.Item, Title: *f.Title, Description: *f.Description,
 		StatusID: *f.StatusID, Rank: *f.Rank, Type: *f.Type, Priority: *f.Priority, Project: text(f.Project),
 		AssigneeID: uuidValue(f.AssigneeID), Labels: f.Labels, DueAt: timeValue(f.DueAt), Estimate: intValue(f.Estimate),
 		ParentID: uuidValue(f.ParentID)})
@@ -251,40 +251,18 @@ func deleteTask(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, error) 
 	if id.Scan(r.PathValue("task")) != nil || r.ContentLength != 0 {
 		return nil, badInput
 	}
-	w, replayed, err := beginWrite(r, q, actor, id, "task")
+	w, replayed, err := beginWrite(r, q, actor, id)
 	if err != nil || replayed {
 		return nil, err
 	}
-	deleted, err := q.DeleteTask(r.Context(), db.DeleteTaskParams{TeamID: w.team, ID: id})
+	deleted, err := q.DeleteTask(r.Context(), db.DeleteTaskParams{TeamID: w.Team, ID: id})
 	if err != nil {
 		return nil, err
 	}
 	if deleted == 0 {
 		return nil, itemGone
 	}
-	return nil, w.record(r.Context())
-}
-
-func uuidOrNil(id pgtype.UUID) *pgtype.UUID {
-	if !id.Valid {
-		return nil
-	}
-	return &id
-}
-
-func uuidValue(id *pgtype.UUID) pgtype.UUID {
-	if id == nil {
-		return pgtype.UUID{}
-	}
-	return *id
-}
-
-func timeOrNil(t pgtype.Timestamptz) *time.Time {
-	if !t.Valid {
-		return nil
-	}
-	utc := t.Time.UTC()
-	return &utc
+	return nil, w.Record(r.Context())
 }
 
 func timeValue(t *time.Time) pgtype.Timestamptz {

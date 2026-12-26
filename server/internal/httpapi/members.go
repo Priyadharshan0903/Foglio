@@ -72,7 +72,7 @@ func editMember(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, error) 
 		return nil, forbidden
 	}
 	if previous == "" {
-		return nil, &apiError{404, "This person is not a member of this organization."}
+		return nil, newError(404, "This person is not a member of this organization.")
 	}
 	if previous == "owner" || (caller == "admin" && previous == "admin") {
 		return nil, forbidden
@@ -90,7 +90,7 @@ func editMember(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, error) 
 		return nil, err
 	}
 	if changed != 1 {
-		return nil, &apiError{409, "Membership changed. Refresh and try again."}
+		return nil, newError(409, "Membership changed. Refresh and try again.")
 	}
 	return nil, nil
 }

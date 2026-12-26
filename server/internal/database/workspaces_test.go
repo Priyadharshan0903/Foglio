@@ -12,6 +12,9 @@ import (
 	"github.com/Priyadharshan0903/Foglio/server/internal/database"
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
 	"github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
+	platform "github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
+	"github.com/Priyadharshan0903/Foglio/server/internal/testkit"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type workspaceResponse struct {
@@ -54,12 +57,17 @@ func workspaceClient(t *testing.T, mux http.Handler) sendRequest {
 	}
 }
 
+func registerLocal(mux *http.ServeMux, pool *pgxpool.Pool) {
+	router := httpapi.NewLocalRouter(mux, pool, slog.Default())
+	httpapi.RegisterWorkspaces(router, pool, httpapi.NewGitHub(pool, nil, slog.Default()))
+}
+
 func TestWorkspaces(t *testing.T) {
-	ctx, pool := testDatabase(t)
+	ctx, pool := testkit.Database(t)
 	if err := database.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	mux := httpapi.New(db.New(pool).CheckSchema, slog.Default())
+	mux := platform.New(db.New(pool).CheckSchema, slog.Default())
 	const orgs = "/v1/orgs"
 	const redeem = "/v1/invites/accept"
 	const org = `{"organizationName":"Studio","teamName":"Platform","ticketKey":"plat"}`
@@ -67,7 +75,7 @@ func TestWorkspaces(t *testing.T) {
 	send := workspaceClient(t, mux)
 
 	send("a", "GET", orgs, "", 404)
-	httpapi.RegisterLocalWorkspaces(mux, pool, httpapi.NewGitHub(pool, nil, slog.Default()), slog.Default())
+	registerLocal(mux, pool)
 	send("", "GET", orgs, "", 401)
 	send("a", "POST", orgs, `{"organizationName":"Studio","teamName":"Platform","ticketKey":"bad-key"}`, 400)
 	send("a", "POST", orgs, `{"role":"owner"}`, 400)
@@ -133,12 +141,12 @@ func TestWorkspaces(t *testing.T) {
 }
 
 func TestGeneratedTicketKeys(t *testing.T) {
-	ctx, pool := testDatabase(t)
+	ctx, pool := testkit.Database(t)
 	if err := database.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	mux := httpapi.New(db.New(pool).CheckSchema, slog.Default())
-	httpapi.RegisterLocalWorkspaces(mux, pool, httpapi.NewGitHub(pool, nil, slog.Default()), slog.Default())
+	mux := platform.New(db.New(pool).CheckSchema, slog.Default())
+	registerLocal(mux, pool)
 	send := workspaceClient(t, mux)
 	key := func(r workspaceResponse) string {
 		t.Helper()
@@ -210,12 +218,12 @@ func TestGeneratedTicketKeys(t *testing.T) {
 }
 
 func TestOrganizationMembers(t *testing.T) {
-	ctx, pool := testDatabase(t)
+	ctx, pool := testkit.Database(t)
 	if err := database.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	mux := httpapi.New(db.New(pool).CheckSchema, slog.Default())
-	httpapi.RegisterLocalWorkspaces(mux, pool, httpapi.NewGitHub(pool, nil, slog.Default()), slog.Default())
+	mux := platform.New(db.New(pool).CheckSchema, slog.Default())
+	registerLocal(mux, pool)
 	send := workspaceClient(t, mux)
 	const create = `{"organizationName":"Studio","teamName":"Platform","ticketKey":"PLAT"}`
 	const promote = `{"role":"admin"}`
