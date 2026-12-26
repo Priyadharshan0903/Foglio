@@ -62,7 +62,8 @@ dev-db:
 dev-db-stop:
 	@$(DEV_COMPOSE) stop adminer
 
-# Everything a backend change must pass. Needs Docker for a throwaway database.
+# Lints and tests the server. CI also checks that the generated queries are up to date.
+# Needs Docker for a throwaway database.
 server-check:
 	@./scripts/backend.sh check
 
