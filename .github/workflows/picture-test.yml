@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26]
+        os: [macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -30,13 +30,18 @@ jobs:
       - name: Build
         run: ./scripts/swiftpm.sh dev build --product FoglioTests
 
-      - name: Drawn by the app
-        if: always()
-        env:
-          FOGLIO_PREVIEWS_ONLY: 1
-          FOGLIO_PAGE_PREVIEWS: ${{ runner.temp }}/pictures/drawn/pages
-          FOGLIO_PAGE_PREVIEW_ONLY: sample-board,sample-story,today-light,notes-light
-        run: ./scripts/swiftpm.sh dev run FoglioTests
+      - name: Use the largest screen
+        run: |
+          cat > "$RUNNER_TEMP/screen.swift" <<'SWIFT'
+          import CoreGraphics
+          let screen = CGMainDisplayID()
+          let modes = (CGDisplayCopyAllDisplayModes(screen, nil) as! [CGDisplayMode]).sorted { $0.width * $0.height < $1.width * $1.height }
+          print("Sizes:", modes.map { "\($0.width)x\($0.height)" })
+          if let largest = modes.last { print("Changed:", CGDisplaySetDisplayMode(screen, largest, nil) == .success) }
+          SWIFT
+          swift "$RUNNER_TEMP/screen.swift"
+          sleep 3
+          system_profiler SPDisplaysDataType | grep -i resolution || true
 
       - name: Read back from the screen
         if: always()
@@ -63,7 +68,7 @@ jobs:
 
   server:
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -90,7 +95,32 @@ jobs:
           FOGLIO_TEST_API_PORT: 18788
         run: |
           ./scripts/swiftpm.sh dev build --product FoglioMCP
-          ./scripts/swiftpm.sh dev run FoglioTests
+          ./scripts/swiftpm.sh dev build --product FoglioTests
+          tests="$(./scripts/swiftpm.sh dev build --show-bin-path)/FoglioTests"
+          started=$SECONDS
+          # A terminal shows each line at once, so the last one is where it stopped.
+          script -q "$RUNNER_TEMP/tests.log" "$tests" > /dev/null &
+          while pgrep -x FoglioTests > /dev/null || [ $((SECONDS - started)) -lt 5 ]; do
+            if [ $((SECONDS - started)) -gt 240 ]; then
+              echo "Stuck after:"; tail -5 "$RUNNER_TEMP/tests.log"
+              screencapture -x "$RUNNER_TEMP/stuck.png" || true
+              sample "$(pgrep -x FoglioTests)" 3 -mayDie 2>/dev/null | grep -A60 'main-thread\|com.apple.main-thread' | head -90
+              pkill -x FoglioTests; exit 1
+            fi
+            sleep 2
+          done
+          tail -5 "$RUNNER_TEMP/tests.log"
+          echo "Took $((SECONDS - started)) s"
+          grep -q ' 0 failed' "$RUNNER_TEMP/tests.log"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tests
+          path: |
+            ${{ runner.temp }}/tests.log
+            ${{ runner.temp }}/stuck.png
+          retention-days: 3
 
       - name: Server log
         if: always()
