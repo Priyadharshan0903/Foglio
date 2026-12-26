@@ -228,3 +228,40 @@ func TestBlockersBecomeRelations(t *testing.T) {
 	}
 	expect("blocked_by", "task_blocks")
 }
+
+func TestLabelsFromNames(t *testing.T) {
+	ctx, pool := testkit.Database(t)
+	if err := database.MigrateTo(ctx, pool, 15); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `WITH o AS (INSERT INTO organizations (name) VALUES ('Studio') RETURNING id)
+		INSERT INTO teams (org_id, name, ticket_key) SELECT id, key, key FROM o, unnest(ARRAY['ONE', 'TWO']) key`); err != nil {
+		t.Fatal(err)
+	}
+	for number, names := range []string{`{bug,ui}`, `{Bug,"ui "}`, `{Bug,BUG,bug}`, `{""," "}`, `{}`} {
+		if _, err := pool.Exec(ctx, `INSERT INTO tasks (team_id, id, ticket_number, title, status_id, rank, type, priority, labels)
+			SELECT id, gen_random_uuid(), $1, 'Old', 'todo', 'n', 'task', 0, $2::text[] FROM teams`, number+1, names); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect := func(sql, want string) {
+		t.Helper()
+		var got string
+		if err := pool.QueryRow(ctx, sql).Scan(&got); err != nil || got != want {
+			t.Fatalf("got %q, want %q: %v", got, want, err)
+		}
+	}
+	if err := testkit.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	expect("SELECT string_agg(t.ticket_key || ':' || l.name, ',' ORDER BY t.ticket_key, l.name) FROM labels l JOIN teams t ON t.id = l.team_id",
+		"ONE:Bug,ONE:ui,TWO:Bug,TWO:ui")
+	expect(`SELECT string_agg(k.ticket_number || l.name, ',' ORDER BY k.ticket_number, tl.position)
+		FROM task_labels tl JOIN tasks k ON k.id = tl.task_id JOIN labels l ON l.id = tl.label_id JOIN teams t ON t.id = k.team_id
+		WHERE t.ticket_key = 'ONE'`, "1Bug,1ui,2Bug,2ui,3Bug")
+	if err := database.MigrateTo(ctx, pool, 15); err != nil {
+		t.Fatal(err)
+	}
+	expect(`SELECT string_agg(array_to_string(labels, '+'), ',' ORDER BY ticket_number) FROM tasks k JOIN teams t ON t.id = k.team_id WHERE t.ticket_key = 'TWO'`,
+		"Bug+ui,Bug+ui,Bug,,")
+}
