@@ -2,6 +2,7 @@ package database_test
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database"
@@ -191,4 +192,39 @@ func TestTaskDatesForOldRows(t *testing.T) {
 	if err := database.MigrateTo(ctx, pool, 11); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestBlockersBecomeRelations(t *testing.T) {
+	ctx, pool := testkit.Database(t)
+	if err := database.MigrateTo(ctx, pool, 14); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `WITH o AS (INSERT INTO organizations (name) VALUES ('Studio') RETURNING id)
+		INSERT INTO teams (org_id, name, ticket_key) SELECT id, 'Platform', 'PLAT' FROM o`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO tasks (team_id, id, ticket_number, title, status_id, rank, type, priority)
+		SELECT t.id, ('00000000-0000-4000-8000-00000000000' || n)::uuid, n, 'Old', 'todo', 'n', 'task', 0 FROM teams t, generate_series(1, 3) n`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO task_blocks SELECT id, $2::uuid, $1::uuid FROM teams UNION ALL SELECT id, $3::uuid, $1::uuid FROM teams UNION ALL SELECT id, $3::uuid, $2::uuid FROM teams`,
+		testkit.ID(1), testkit.ID(2), testkit.ID(3)); err != nil {
+		t.Fatal(err)
+	}
+	const pairs = `SELECT string_agg(right(task_id::text, 1) || right(%s::text, 1), ',' ORDER BY task_id, %s) FROM %s`
+	expect := func(column, table string) {
+		t.Helper()
+		var got string
+		if err := pool.QueryRow(ctx, fmt.Sprintf(pairs, column, column, table)).Scan(&got); err != nil || got != "21,31,32" {
+			t.Fatalf("%s holds %q: %v", table, got, err)
+		}
+	}
+	if err := testkit.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	expect("related_id", "task_relations WHERE kind = 'blocked_by'")
+	if err := database.MigrateTo(ctx, pool, 14); err != nil {
+		t.Fatal(err)
+	}
+	expect("blocked_by", "task_blocks")
 }

@@ -11,43 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const addBlockers = `-- name: AddBlockers :execrows
-INSERT INTO task_blocks (team_id, task_id, blocked_by)
-SELECT t.team_id, $1, t.id FROM tasks t
-WHERE t.team_id = $2 AND t.id = ANY($3::uuid[]) AND t.trashed_at IS NULL
-`
-
-type AddBlockersParams struct {
-	TaskID    pgtype.UUID
-	TeamID    pgtype.UUID
-	BlockedBy []pgtype.UUID
-}
-
-func (q *Queries) AddBlockers(ctx context.Context, arg AddBlockersParams) (int64, error) {
-	result, err := q.db.Exec(ctx, addBlockers, arg.TaskID, arg.TeamID, arg.BlockedBy)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const clearBlockers = `-- name: ClearBlockers :exec
-DELETE FROM task_blocks b USING tasks o
-WHERE b.team_id = $1 AND b.task_id = $2
-  AND o.team_id = b.team_id AND o.id = b.blocked_by AND o.trashed_at IS NULL
-`
-
-type ClearBlockersParams struct {
-	TeamID pgtype.UUID
-	TaskID pgtype.UUID
-}
-
-// A blocker in the trash is not shown, so leaving it out of an edit does not remove it.
-func (q *Queries) ClearBlockers(ctx context.Context, arg ClearBlockersParams) error {
-	_, err := q.db.Exec(ctx, clearBlockers, arg.TeamID, arg.TaskID)
-	return err
-}
-
 const createTask = `-- name: CreateTask :exec
 WITH ticket AS (
     UPDATE teams SET last_number = last_number + 1 WHERE teams.id = $1 RETURNING last_number
@@ -123,42 +86,20 @@ func (q *Queries) DeleteTask(ctx context.Context, arg DeleteTaskParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
-const hasRelationCycle = `-- name: HasRelationCycle :one
-WITH RECURSIVE parents AS (
-    SELECT t.team_id, t.id AS origin, t.parent_id AS linked FROM tasks t
-    WHERE t.team_id = $1 AND t.id = $2
-    UNION
-    SELECT t.team_id, p.origin, t.parent_id FROM tasks t JOIN parents p ON t.team_id = p.team_id AND t.id = p.linked
-), blockers AS (
-    SELECT b.team_id, b.task_id AS origin, b.blocked_by AS linked FROM task_blocks b
-    WHERE b.team_id = $1 AND b.task_id = $2
-    UNION
-    SELECT b.team_id, p.origin, b.blocked_by FROM task_blocks b JOIN blockers p ON b.team_id = p.team_id AND b.task_id = p.linked
-)
-SELECT (EXISTS (SELECT 1 FROM parents WHERE linked = origin)
-     OR EXISTS (SELECT 1 FROM blockers WHERE linked = origin))::boolean AS has_cycle
-`
-
-type HasRelationCycleParams struct {
-	TeamID pgtype.UUID
-	ID     pgtype.UUID
-}
-
-// UNION drops repeated rows, so each walk ends even inside a loop.
-func (q *Queries) HasRelationCycle(ctx context.Context, arg HasRelationCycleParams) (bool, error) {
-	row := q.db.QueryRow(ctx, hasRelationCycle, arg.TeamID, arg.ID)
-	var has_cycle bool
-	err := row.Scan(&has_cycle)
-	return has_cycle, err
-}
-
 const listTasks = `-- name: ListTasks :many
 SELECT t.id, t.ticket_number, t.title, t.description, t.description_version, t.status_id, t.rank, t.type,
     t.priority, t.project, t.assignee_id, t.labels, t.due_at, t.due_on, t.estimate,
     (SELECT p.id FROM tasks p WHERE p.team_id = t.team_id AND p.id = t.parent_id AND p.trashed_at IS NULL) AS parent_id,
     t.version, t.created_by, t.created_at, t.updated_at, t.started_at, t.completed_at, t.canceled_at, t.trashed_at,
-    ARRAY(SELECT b.blocked_by FROM task_blocks b JOIN tasks o ON o.team_id = b.team_id AND o.id = b.blocked_by
-          WHERE b.team_id = t.team_id AND b.task_id = t.id AND o.trashed_at IS NULL ORDER BY b.blocked_by)::uuid[] AS blocked_by
+    ARRAY(SELECT r.related_id FROM task_relations r JOIN tasks o ON o.team_id = r.team_id AND o.id = r.related_id
+          WHERE r.team_id = t.team_id AND r.task_id = t.id AND r.kind = 'blocked_by' AND o.trashed_at IS NULL
+          ORDER BY r.related_id)::uuid[] AS blocked_by,
+    ARRAY(SELECT r.related_id FROM task_relations r JOIN tasks o ON o.team_id = r.team_id AND o.id = r.related_id
+          WHERE r.team_id = t.team_id AND r.task_id = t.id AND r.kind = 'relates_to' AND o.trashed_at IS NULL
+          ORDER BY r.related_id)::uuid[] AS relates_to,
+    ARRAY(SELECT r.related_id FROM task_relations r JOIN tasks o ON o.team_id = r.team_id AND o.id = r.related_id
+          WHERE r.team_id = t.team_id AND r.task_id = t.id AND r.kind = 'duplicates' AND o.trashed_at IS NULL
+          ORDER BY r.related_id)::uuid[] AS duplicates
 FROM tasks t
 WHERE t.team_id = $1 AND t.id = ANY($2::uuid[]) AND (t.trashed_at IS NOT NULL) = $3::boolean
 `
@@ -195,9 +136,11 @@ type ListTasksRow struct {
 	CanceledAt         pgtype.Timestamptz
 	TrashedAt          pgtype.Timestamptz
 	BlockedBy          []pgtype.UUID
+	RelatesTo          []pgtype.UUID
+	Duplicates         []pgtype.UUID
 }
 
-// A task never shows a parent or blocker that is in the trash. The link is kept, so it is
+// A task never shows a parent or related task that is in the trash. The link is kept, so it is
 // back when that task is restored.
 func (q *Queries) ListTasks(ctx context.Context, arg ListTasksParams) ([]ListTasksRow, error) {
 	rows, err := q.db.Query(ctx, listTasks, arg.TeamID, arg.Ids, arg.Trashed)
@@ -234,42 +177,12 @@ func (q *Queries) ListTasks(ctx context.Context, arg ListTasksParams) ([]ListTas
 			&i.CanceledAt,
 			&i.TrashedAt,
 			&i.BlockedBy,
+			&i.RelatesTo,
+			&i.Duplicates,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listTasksShowing = `-- name: ListTasksShowing :many
-SELECT t.id FROM tasks t WHERE t.team_id = $1 AND t.parent_id = $2
-UNION
-SELECT b.task_id FROM task_blocks b WHERE b.team_id = $1 AND b.blocked_by = $2
-`
-
-type ListTasksShowingParams struct {
-	TeamID pgtype.UUID
-	ID     pgtype.UUID
-}
-
-// Tasks that show this one as their parent or blocker.
-func (q *Queries) ListTasksShowing(ctx context.Context, arg ListTasksShowingParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, listTasksShowing, arg.TeamID, arg.ID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []pgtype.UUID{}
-	for rows.Next() {
-		var id pgtype.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
