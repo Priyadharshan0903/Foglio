@@ -25,6 +25,10 @@ var (
 	ErrInvalid = errors.New("invalid access token")
 	// ErrUnavailable means the token could not be checked, so it may still be good.
 	ErrUnavailable = errors.New("sign-in provider is unavailable")
+
+	errCritical   = errors.New("unsupported critical header")
+	errNoKeyID    = errors.New("missing key ID")
+	errUnknownKey = errors.New("unknown key")
 )
 
 const (
@@ -80,11 +84,11 @@ func (v *Verifier) Check(ctx context.Context, token string) (Person, error) {
 	var c claims
 	_, err := v.parser.ParseWithClaims(token, &c, func(t *jwt.Token) (any, error) {
 		if _, found := t.Header["crit"]; found {
-			return nil, errors.New("unsupported critical header")
+			return nil, errCritical
 		}
 		id, _ := t.Header["kid"].(string)
 		if id == "" {
-			return nil, errors.New("missing key ID")
+			return nil, errNoKeyID
 		}
 		return v.key(ctx, id)
 	})
@@ -92,7 +96,7 @@ func (v *Verifier) Check(ctx context.Context, token string) (Person, error) {
 	case errors.Is(err, ErrUnavailable):
 		return Person{}, err
 	case err != nil:
-		return Person{}, fmt.Errorf("%w: %w", ErrInvalid, err)
+		return Person{}, refused(err)
 	case strings.TrimSpace(c.Subject) == "":
 		return Person{}, fmt.Errorf("%w: missing subject", ErrInvalid)
 	case len(c.Confirmation) > 0:
@@ -103,6 +107,19 @@ func (v *Verifier) Check(ctx context.Context, token string) (Person, error) {
 		c.Email = ""
 	}
 	return Person{v.issuer, c.Subject, c.Name, c.Email}, nil
+}
+
+// refused names the check that failed. The library's own text can quote the token, and
+// anyone can send one.
+func refused(err error) error {
+	for _, known := range []error{errCritical, errNoKeyID, errUnknownKey, jwt.ErrTokenExpired, jwt.ErrTokenNotValidYet,
+		jwt.ErrTokenInvalidIssuer, jwt.ErrTokenInvalidAudience, jwt.ErrTokenRequiredClaimMissing,
+		jwt.ErrTokenSignatureInvalid, jwt.ErrTokenMalformed, jwt.ErrTokenUnverifiable} {
+		if errors.Is(err, known) {
+			return fmt.Errorf("%w: %w", ErrInvalid, known)
+		}
+	}
+	return ErrInvalid
 }
 
 func (v *Verifier) cached(id string) (key *rsa.PublicKey, fresh bool) {
@@ -140,7 +157,7 @@ func (v *Verifier) key(ctx context.Context, id string) (*rsa.PublicKey, error) {
 	v.keys, v.fetched = keys, v.now()
 	v.mu.Unlock()
 	if key = keys[id]; key == nil {
-		return nil, errors.New("unknown key")
+		return nil, errUnknownKey
 	}
 	return key, nil
 }
