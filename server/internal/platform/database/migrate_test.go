@@ -301,3 +301,32 @@ func TestProjectsFromNames(t *testing.T) {
 	expect("SELECT string_agg(coalesce(project, '-'), ',' ORDER BY ticket_number) FROM tasks k JOIN teams t ON t.id = k.team_id WHERE t.ticket_key = 'TWO'",
 		"Launch,Launch,Launch,-,-")
 }
+
+func TestCreatorsAndAssigneesFollowTheirTasks(t *testing.T) {
+	ctx, pool := testkit.Database(t)
+	if err := database.MigrateTo(ctx, pool, 19); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `WITH o AS (INSERT INTO organizations (name) VALUES ('Studio') RETURNING id),
+		t AS (INSERT INTO teams (org_id, name, ticket_key) SELECT id, 'Platform', 'PLAT' FROM o RETURNING org_id, id),
+		u AS (INSERT INTO users (issuer, subject) SELECT 'test', s FROM unnest(ARRAY['maker', 'assignee', 'left']) s RETURNING id, subject),
+		m AS (INSERT INTO org_members (org_id, user_id, role) SELECT o.id, u.id, 'member' FROM o, u WHERE subject <> 'left' RETURNING org_id, user_id)
+		INSERT INTO team_members (org_id, team_id, user_id) SELECT m.org_id, t.id, m.user_id FROM m, t`); err != nil {
+		t.Fatal(err)
+	}
+	for number, people := range [][2]string{{"maker", "assignee"}, {"maker", "maker"}, {"left", "assignee"}} {
+		if _, err := pool.Exec(ctx, `INSERT INTO tasks (team_id, id, ticket_number, title, status_id, rank, type, priority, created_by, assignee_id)
+			SELECT id, gen_random_uuid(), $1, 'Old', 'todo', 'n', 'task', 0, (SELECT id FROM users WHERE subject = $2), (SELECT id FROM users WHERE subject = $3) FROM teams`,
+			number+1, people[0], people[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := testkit.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(t.ticket_number || u.subject, ',' ORDER BY t.ticket_number, u.subject)
+		FROM task_subscribers s JOIN tasks t ON t.id = s.task_id JOIN users u ON u.id = s.user_id`).Scan(&got); err != nil || got != "1assignee,1maker,2maker,3assignee" {
+		t.Fatalf("got %q: %v", got, err)
+	}
+}
