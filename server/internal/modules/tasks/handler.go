@@ -11,15 +11,6 @@ import (
 
 type handler struct{ service *Service }
 
-func (h handler) statuses(r *http.Request, user pgtype.UUID) (any, error) {
-	var team pgtype.UUID
-	if team.Scan(r.PathValue("team")) != nil {
-		return nil, httpapi.BadInput
-	}
-	statuses, err := h.service.Statuses(r.Context(), team, user)
-	return map[string][]Status{"statuses": statuses}, err
-}
-
 func (h handler) create(r *http.Request, user pgtype.UUID) (any, error) {
 	description, plain, priority := "", "task", int32(0)
 	input := struct {

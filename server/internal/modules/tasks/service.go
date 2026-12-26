@@ -33,24 +33,6 @@ func NewService(pool *pgxpool.Pool, pullRequests PullRequests) *Service {
 	return &Service{pool, pullRequests}
 }
 
-func (s *Service) Statuses(ctx context.Context, team, user pgtype.UUID) (statuses []Status, err error) {
-	err = database.Transaction(ctx, s.pool, func(ctx context.Context, q *db.Queries) error {
-		if err := changefeed.RequireMember(ctx, q, team, user); err != nil {
-			return err
-		}
-		rows, err := q.ListStatuses(ctx, team)
-		if err != nil {
-			return err
-		}
-		statuses = make([]Status, 0, len(rows))
-		for _, row := range rows {
-			statuses = append(statuses, Status{row.ID, row.Name, row.Category})
-		}
-		return nil
-	})
-	return statuses, err
-}
-
 func (s *Service) Create(ctx context.Context, op changefeed.Operation, f Fields) (task *Task, err error) {
 	if !f.valid() {
 		return nil, httpapi.BadInput

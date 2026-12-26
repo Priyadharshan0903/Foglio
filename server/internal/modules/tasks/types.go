@@ -120,12 +120,6 @@ type Task struct {
 	descriptionVersion int64
 }
 
-type Status struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Category string `json:"category"`
-}
-
 // PullRequest is what a task's card shows about a pull request.
 type PullRequest struct {
 	RepositoryID int64  `json:"repositoryId"`
