@@ -246,6 +246,30 @@ func (q *Queries) ListTasks(ctx context.Context, arg ListTasksParams) ([]ListTas
 	return items, nil
 }
 
+const parentRules = `-- name: ParentRules :one
+SELECT coalesce((SELECT p.type FROM tasks p WHERE p.team_id = $1 AND p.id = $2), '')::text AS parent_type,
+    EXISTS (SELECT 1 FROM tasks c WHERE c.team_id = $1 AND c.parent_id = $3) AS has_sub_items
+`
+
+type ParentRulesParams struct {
+	TeamID   pgtype.UUID
+	ParentID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type ParentRulesRow struct {
+	ParentType  string
+	HasSubItems bool
+}
+
+// What the subtask rule depends on. The team lock keeps both answers true until commit.
+func (q *Queries) ParentRules(ctx context.Context, arg ParentRulesParams) (ParentRulesRow, error) {
+	row := q.db.QueryRow(ctx, parentRules, arg.TeamID, arg.ParentID, arg.ID)
+	var i ParentRulesRow
+	err := row.Scan(&i.ParentType, &i.HasSubItems)
+	return i, err
+}
+
 const updateTask = `-- name: UpdateTask :exec
 UPDATE tasks t SET
     title = $1, description = $2, status_id = $3, rank = $4,

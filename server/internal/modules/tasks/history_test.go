@@ -36,8 +36,9 @@ func TestTaskHistory(t *testing.T) {
 	s := testkit.NewTeam(t)
 	tasks := s.Path + "/tasks"
 	one := tasks + "/" + testkit.ID(1)
-	for id := 1; id <= 3; id++ {
-		s.Send(t, "a", "POST", tasks, testkit.NewTask(id, ""), 200)
+	s.Send(t, "a", "POST", tasks, testkit.NewTask(1, ""), 200)
+	for id := 2; id <= 3; id++ {
+		s.Send(t, "a", "POST", tasks, testkit.NewTask(id, `,"type":"story"`), 200)
 	}
 	created := history(t, s, "b", 1)
 	if len(created) != 1 {

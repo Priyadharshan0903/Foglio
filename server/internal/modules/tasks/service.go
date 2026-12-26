@@ -18,6 +18,9 @@ const Kind = "task"
 var (
 	errAssignee           = httpapi.NewError(400, "Choose an assignee from this team.")
 	errCircular           = httpapi.NewError(400, "This relation would create a circular task hierarchy or dependency.")
+	errStoryParent        = httpapi.NewError(400, "A story has no parent. Link it to the other task instead.")
+	errNotAStory          = httpapi.NewError(400, "Only a story can have sub-items.")
+	errHasSubItems        = httpapi.NewError(400, "This has sub-items, so it must be a story without a parent. Move them to another story first.")
 	errDescriptionChanged = httpapi.NewError(412, "Someone else changed this description. Review their version and try again.")
 )
 
@@ -75,6 +78,9 @@ func (s *Service) insert(ctx context.Context, w changefeed.Write, f Fields) erro
 	if err := checkAssignee(ctx, w, f.AssigneeID); err != nil {
 		return err
 	}
+	if err := checkParent(ctx, w, f); err != nil {
+		return err
+	}
 	if err := w.Queries.CreateTask(ctx, db.CreateTaskParams{TeamID: w.Team, ID: w.Item, Title: *f.Title, Description: *f.Description,
 		StatusID: *f.StatusID, Rank: *f.Rank, Type: *f.Type, Priority: *f.Priority, Project: database.Text(f.Project),
 		AssigneeID: database.UUID(f.AssigneeID), Labels: f.Labels, DueAt: database.Time(f.DueAt), Estimate: database.Int(f.Estimate),
@@ -120,6 +126,7 @@ func (s *Service) Update(ctx context.Context, op changefeed.Operation, edit Edit
 
 func update(ctx context.Context, w changefeed.Write, current *Task, edit Edit) error {
 	f, description, assignee := current.Fields, *current.Description, database.UUID(current.AssigneeID)
+	kind, parent := *current.Type, database.UUID(current.ParentID)
 	baseVersion, err := edit(&f)
 	if err != nil {
 		return err
@@ -137,6 +144,11 @@ func update(ctx context.Context, w changefeed.Write, current *Task, edit Edit) e
 	}
 	if database.UUID(f.AssigneeID) != assignee {
 		if err := checkAssignee(ctx, w, f.AssigneeID); err != nil {
+			return err
+		}
+	}
+	if *f.Type != kind || database.UUID(f.ParentID) != parent {
+		if err := checkParent(ctx, w, f); err != nil {
 			return err
 		}
 	}
@@ -160,6 +172,27 @@ func checkAssignee(ctx context.Context, w changefeed.Write, id *pgtype.UUID) err
 		return errAssignee
 	}
 	return err
+}
+
+// checkParent allows sub-items only under a story, one level deep. It runs only when the
+// type or parent changes, because older libraries hold other combinations and those must
+// stay editable. A parent that does not exist is left to the foreign key.
+func checkParent(ctx context.Context, w changefeed.Write, f Fields) error {
+	story := *f.Type == "story"
+	if story && f.ParentID != nil {
+		return errStoryParent
+	}
+	rules, err := w.Queries.ParentRules(ctx, db.ParentRulesParams{TeamID: w.Team, ParentID: database.UUID(f.ParentID), ID: w.Item})
+	if err != nil {
+		return err
+	}
+	if rules.HasSubItems && !story {
+		return errHasSubItems
+	}
+	if rules.ParentType != "" && rules.ParentType != "story" {
+		return errNotAStory
+	}
+	return nil
 }
 
 // saveRelations saves the blockers and refuses a cycle. The team lock keeps two edits from

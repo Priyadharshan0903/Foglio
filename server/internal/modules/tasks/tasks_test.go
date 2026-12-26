@@ -24,8 +24,8 @@ func TestTasks(t *testing.T) {
 	s.SendOp(t, "a", "POST", tasks, createOp, testkit.NewTask(1, ""), 200)
 	s.SendOp(t, "a", "POST", tasks, createOp, testkit.NewTask(2, ""), 409)
 	s.Send(t, "a", "POST", tasks, testkit.NewTask(1, ""), 409)
-	testkit.Expect(t, s.Send(t, "b", "POST", tasks, testkit.NewTask(2, `,"parentId":"`+testkit.ID(1)+`","blockedBy":["`+testkit.ID(1)+`"]`), 200),
-		testkit.Object{"ticketNumber": 2.0, "parentId": testkit.ID(1), "blockedBy": []any{testkit.ID(1)}})
+	testkit.Expect(t, s.Send(t, "b", "POST", tasks, testkit.NewTask(2, `,"blockedBy":["`+testkit.ID(1)+`"]`), 200),
+		testkit.Object{"ticketNumber": 2.0, "blockedBy": []any{testkit.ID(1)}})
 
 	for _, c := range []struct{ method, path, body string }{
 		{"GET", s.Path + "/changes", ""}, {"GET", s.Path + "/statuses", ""}, {"POST", tasks, testkit.NewTask(9, "")},
@@ -72,11 +72,9 @@ func TestTasks(t *testing.T) {
 	testkit.Expect(t, s.Send(t, "a", "PATCH", one, `{"rank":"q"}`, 200), testkit.Object{"completedAt": done})
 	testkit.Expect(t, s.Send(t, "a", "PATCH", one, `{"statusId":"todo"}`, 200), testkit.Object{"completedAt": nil})
 
-	s.Send(t, "a", "PATCH", one, `{"parentId":"`+testkit.ID(2)+`"}`, 400)
 	s.Send(t, "a", "PATCH", one, `{"blockedBy":["`+testkit.ID(2)+`"]}`, 400)
 	s.Send(t, "a", "PATCH", three, `{"blockedBy":["`+testkit.ID(2)+`"]}`, 200)
 	s.Send(t, "a", "PATCH", one, `{"blockedBy":["`+testkit.ID(3)+`"]}`, 400)
-	s.Send(t, "a", "PATCH", one, `{"parentId":"`+testkit.ID(3)+`"}`, 200)
 
 	// Leaving the team keeps the assignment, and the task stays editable.
 	s.Send(t, "a", "DELETE", "/v1/orgs/"+s.Org+"/members/"+s.UserB, "", 204)
@@ -91,7 +89,7 @@ func TestTasks(t *testing.T) {
 	s.Send(t, "a", "PATCH", one, `{"title":"Back"}`, 404)
 	s.SendOp(t, "a", "POST", tasks, createOp, testkit.NewTask(1, ""), 404)
 	s.Send(t, "a", "POST", tasks, testkit.NewTask(1, ""), 409)
-	testkit.Expect(t, s.Send(t, "a", "PATCH", two, `{"rank":"r"}`, 200), testkit.Object{"parentId": nil, "blockedBy": []any{}})
+	testkit.Expect(t, s.Send(t, "a", "PATCH", two, `{"rank":"r"}`, 200), testkit.Object{"blockedBy": []any{}})
 	testkit.Expect(t, s.Send(t, "a", "POST", tasks, testkit.NewTask(4, ""), 200), testkit.Object{"ticketNumber": 4.0})
 }
 
