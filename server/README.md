@@ -156,6 +156,7 @@ These routes use the same development credential. Every route checks that the ca
 
 | Method and path | Result |
 | --- | --- |
+| `GET /v1/teams/{team}/members` | The people a task can be assigned to, with the same fields as the organization's member list. |
 | `GET /v1/teams/{team}/statuses` | The board columns in order. |
 | `GET /v1/teams/{team}/changes?after=<cursor>` | Up to 100 items changed since the cursor, each with its current content. |
 | `POST /v1/teams/{team}/tasks` | Create a task with an ID chosen by the client. The server assigns the ticket number. |
