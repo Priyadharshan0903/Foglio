@@ -754,6 +754,113 @@ paths:
         '404': {$ref: '#/components/responses/Gone'}
         '409': {$ref: '#/components/responses/OperationInUse'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/inbox:
+    get:
+      operationId: listNotifications
+      summary: Read your notifications from every team, newest first
+      description: >-
+        Someone follows a task when they create it, are assigned to it, comment on it or subscribe. Followers hear about a new
+        assignee, a new status, a comment and a reply, but never about their own changes. Moving tasks by deleting their
+        column tells nobody. A notification that was read is deleted after 90 days. This is not part of the change feed, so ask
+        again from time to time.
+      security: [{signIn: []}, {localDevice: []}]
+      parameters:
+        - name: before
+          in: query
+          description: For the next page, the ID of the last notification.
+          schema: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: Up to 50 notifications. It leaves out tasks in the trash and deleted comments.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [notifications, hasMore, unreadCount]
+                properties:
+                  notifications:
+                    type: array
+                    maxItems: 50
+                    items: {$ref: '#/components/schemas/Notification'}
+                  hasMore: {type: boolean}
+                  unreadCount: {type: integer, minimum: 0, description: For the whole inbox.}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/inbox/read:
+    post:
+      operationId: markNotificationsRead
+      summary: Mark every notification up to one as read
+      security: [{signIn: []}, {localDevice: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [upTo]
+              properties:
+                upTo: {type: integer, description: 'ID of the newest one the person has seen. Newer ones stay unread.'}
+      responses:
+        '204':
+          description: Marked.
+        default: {$ref: '#/components/responses/Error'}
+  /v1/inbox/{notification}:
+    parameters:
+      - name: notification
+        in: path
+        required: true
+        schema: {type: integer}
+    patch:
+      operationId: markNotification
+      summary: Mark one of your notifications as read or unread
+      security: [{signIn: []}, {localDevice: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [read]
+              properties:
+                read: {type: boolean}
+      responses:
+        '204':
+          description: Marked.
+        '404': {$ref: '#/components/responses/Gone'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/tasks/{task}/subscription:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+      - name: task
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      operationId: getSubscription
+      summary: See who follows a task
+      security: [{signIn: []}, {localDevice: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Subscription'}
+        '404': {$ref: '#/components/responses/Gone'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: subscribe
+      summary: Follow a task
+      security: [{signIn: []}, {localDevice: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Subscription'}
+        '404': {$ref: '#/components/responses/Gone'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: unsubscribe
+      summary: Stop following a task
+      description: A later comment or assignment does not subscribe the person again.
+      security: [{signIn: []}, {localDevice: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Subscription'}
+        '404': {$ref: '#/components/responses/Gone'}
+        default: {$ref: '#/components/responses/Error'}
   /v1/teams/{team}/changes:
     parameters:
       - $ref: '#/components/parameters/Team'
@@ -1282,6 +1389,30 @@ components:
       properties:
         id: {type: string, format: uuid}
         number: {type: integer, minimum: 1, description: Unique in the team.}
+    Notification:
+      type: object
+      required: [id, kind, teamId, taskId, ticket, taskTitle, commentId, commentText, actorId, actorName, assigneeId, statusName, createdAt, readAt]
+      properties:
+        id: {type: integer, description: Newer ones are higher.}
+        kind: {type: string, description: 'assigned, status, comment or reply. More can be added, so ignore one you do not know.'}
+        teamId: {type: string, format: uuid}
+        taskId: {type: string, format: uuid}
+        ticket: {type: string, description: Such as PLAT-12.}
+        taskTitle: {type: string, description: As it is now.}
+        commentId: {type: [string, 'null'], format: uuid, description: For a comment or reply.}
+        commentText: {type: [string, 'null'], maxLength: 200, description: The start of the comment.}
+        actorId: {type: [string, 'null'], format: uuid, description: Who made the change. Null when the account was deleted.}
+        actorName: {type: [string, 'null']}
+        assigneeId: {type: [string, 'null'], format: uuid, description: For assigned.}
+        statusName: {type: [string, 'null'], description: 'For status, the name it had at that time.'}
+        createdAt: {type: string, format: date-time}
+        readAt: {type: [string, 'null'], format: date-time}
+    Subscription:
+      type: object
+      required: [subscribed, userIds]
+      properties:
+        subscribed: {type: boolean, description: Whether you follow the task.}
+        userIds: {type: array, items: {type: string, format: uuid}, description: Everyone who follows it.}
     StatusList:
       type: object
       required: [statuses]
@@ -1553,6 +1684,9 @@ components:
     Cycle:
       description: The cycle as it is now.
       content: {application/json: {schema: {$ref: '#/components/schemas/Cycle'}}}
+    Subscription:
+      description: Who follows the task now.
+      content: {application/json: {schema: {$ref: '#/components/schemas/Subscription'}}}
     Statuses:
       description: Board columns in order.
       content: {application/json: {schema: {$ref: '#/components/schemas/StatusList'}}}
