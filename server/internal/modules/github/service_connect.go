@@ -12,7 +12,6 @@ import (
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database/db"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/githubapp"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -143,8 +142,7 @@ func (s *Service) Confirm(ctx context.Context, token string) error {
 	if err != nil {
 		return s.unreachable(ctx, err)
 	}
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := db.New(tx)
+	return database.Transaction(ctx, s.pool, func(ctx context.Context, q *db.Queries) error {
 		attempt, err := q.UseConfirmation(ctx, hash)
 		if err != nil {
 			return ifMissing(err, errExpired)

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database/db"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/githubapp"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/logging"
@@ -117,8 +118,8 @@ func (s *Service) importPullRequests(ctx context.Context, installation, id int64
 				decisions = append(decisions, r)
 			}
 		}
-		if err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-			return savePullRequest(ctx, db.New(tx), id, pr.Base.Repo.Name, pr, decisions)
+		if err := database.Transaction(ctx, s.pool, func(ctx context.Context, q *db.Queries) error {
+			return savePullRequest(ctx, q, id, pr.Base.Repo.Name, pr, decisions)
 		}); err != nil {
 			return asked, logging.While("save a pull request", err)
 		}
