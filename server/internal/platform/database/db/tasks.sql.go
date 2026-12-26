@@ -86,7 +86,7 @@ func (q *Queries) DeleteTask(ctx context.Context, arg DeleteTaskParams) (int64, 
 
 const listTasks = `-- name: ListTasks :many
 SELECT t.id, t.ticket_number, t.title, t.description, t.description_version, t.status_id, t.rank, t.type,
-    t.priority, t.project_id, (SELECT p.name FROM projects p WHERE p.id = t.project_id) AS project, t.assignee_id,
+    t.priority, t.project_id, pj.name AS project, t.assignee_id,
     ARRAY(SELECT l.name FROM task_labels tl JOIN labels l ON l.team_id = tl.team_id AND l.id = tl.label_id
           WHERE tl.team_id = t.team_id AND tl.task_id = t.id ORDER BY tl.position, l.id)::text[] AS labels,
     t.due_at, t.due_on, t.estimate,
@@ -101,7 +101,7 @@ SELECT t.id, t.ticket_number, t.title, t.description, t.description_version, t.s
     ARRAY(SELECT r.related_id FROM task_relations r JOIN tasks o ON o.team_id = r.team_id AND o.id = r.related_id
           WHERE r.team_id = t.team_id AND r.task_id = t.id AND r.kind = 'duplicates' AND o.trashed_at IS NULL
           ORDER BY r.related_id)::uuid[] AS duplicates
-FROM tasks t
+FROM tasks t LEFT JOIN projects pj ON pj.id = t.project_id
 WHERE t.team_id = $1 AND t.id = ANY($2::uuid[]) AND (t.trashed_at IS NOT NULL) = $3::boolean
 `
 
