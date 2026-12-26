@@ -669,6 +669,91 @@ paths:
         '404': {$ref: '#/components/responses/Gone'}
         '409': {$ref: '#/components/responses/OperationInUse'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/cycles:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+    get:
+      operationId: listCycles
+      summary: List the team's cycles by date
+      security: [{signIn: []}, {localDevice: []}]
+      responses:
+        '200':
+          description: Every cycle, past and future.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cycles]
+                properties:
+                  cycles:
+                    type: array
+                    items: {$ref: '#/components/schemas/Cycle'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: addCycle
+      summary: Add a cycle, which the server numbers
+      security: [{signIn: []}, {localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              unevaluatedProperties: false
+              required: [id, startsOn, endsOn]
+              allOf: [{$ref: '#/components/schemas/CycleFields'}]
+              properties:
+                id: {type: string, format: uuid}
+      responses:
+        '200': {$ref: '#/components/responses/Cycle'}
+        '409':
+          description: The dates overlap another cycle, or the ID was already used.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/cycles/{cycle}:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+      - name: cycle
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    patch:
+      operationId: editCycle
+      summary: Rename a cycle or change its dates
+      description: Only the fields that are sent change.
+      security: [{signIn: []}, {localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              unevaluatedProperties: false
+              allOf: [{$ref: '#/components/schemas/CycleFields'}]
+      responses:
+        '200': {$ref: '#/components/responses/Cycle'}
+        '404': {$ref: '#/components/responses/Gone'}
+        '409':
+          description: The dates overlap another cycle, or the operation ID was already used.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deleteCycle
+      summary: Delete a cycle, as an owner or admin on the team
+      description: Its tasks stay, without a cycle.
+      security: [{signIn: []}, {localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+      responses:
+        '204':
+          description: Deleted.
+        '404': {$ref: '#/components/responses/Gone'}
+        '409': {$ref: '#/components/responses/OperationInUse'}
+        default: {$ref: '#/components/responses/Error'}
   /v1/teams/{team}/changes:
     parameters:
       - $ref: '#/components/parameters/Team'
@@ -691,7 +776,7 @@ paths:
           description: >-
             Only changes of these kinds. Repeat it for more than one. Leave it out for all of them. A cursor counts every
             kind, so keep a separate one for each combination.
-          schema: {type: array, items: {type: string, enum: [task, note, status, label, project, comment]}}
+          schema: {type: array, items: {type: string, enum: [task, note, status, label, project, comment, cycle]}}
           explode: true
       responses:
         '200':
@@ -1181,6 +1266,22 @@ components:
         editedAt: {type: [string, 'null'], format: date-time}
         resolvedAt: {type: [string, 'null'], format: date-time}
         deletedAt: {type: [string, 'null'], format: date-time}
+    CycleFields:
+      type: object
+      properties:
+        name: {type: [string, 'null'], maxLength: 80, description: Without one, show the number.}
+        startsOn: {type: string, format: date}
+        endsOn: {type: string, format: date, description: The last day, which is part of the cycle.}
+    Cycle:
+      description: >-
+        Some weeks of work. The server does not say whether it is running, because that depends on today's date where the
+        reader is. Unfinished tasks stay in it when it ends.
+      type: object
+      allOf: [{$ref: '#/components/schemas/CycleFields'}]
+      required: [id, number, name, startsOn, endsOn]
+      properties:
+        id: {type: string, format: uuid}
+        number: {type: integer, minimum: 1, description: Unique in the team.}
     StatusList:
       type: object
       required: [statuses]
@@ -1235,6 +1336,7 @@ components:
             nearest midnight in UTC, and a new dueOn sets dueAt to 11:00 UTC on that day. If one request changes both, dueOn
             wins. The year in UTC must be from 0000 to 9999.
         estimate: {type: [integer, 'null'], format: int32, minimum: 0}
+        cycleId: {type: [string, 'null'], format: uuid, description: A cycle of this team.}
         parentId:
           type: [string, 'null']
           format: uuid
@@ -1290,7 +1392,7 @@ components:
     Task:
       type: object
       allOf: [{$ref: '#/components/schemas/TaskFields'}]
-      required: [id, ticketNumber, version, title, description, statusId, rank, type, priority, project, projectId, assigneeId, labels, dueAt, dueOn, estimate, parentId, blockedBy, relatesTo, duplicates, createdBy, createdAt, updatedAt, startedAt, completedAt, canceledAt, trashedAt, pullRequests]
+      required: [id, ticketNumber, version, title, description, statusId, rank, type, priority, project, projectId, assigneeId, labels, dueAt, dueOn, estimate, cycleId, parentId, blockedBy, relatesTo, duplicates, createdBy, createdAt, updatedAt, startedAt, completedAt, canceledAt, trashedAt, pullRequests]
       properties:
         id: {type: string, format: uuid}
         ticketNumber: {type: integer, format: int64, minimum: 1, description: Show it after the team's ticketKey, as in PLAT-42.}
@@ -1328,14 +1430,14 @@ components:
       required: [field, old, new]
       description: >-
         old and new have the same type as the field in Task, and null means no value. These differ. status is an object
-        with the id and the name it had at that time. parent is an object with the id and ticketNumber, and blockedBy, relatesTo and
+        with the id and the name it had at that time. cycle is an object with the id, number and name. parent is an object with the id and ticketNumber, and blockedBy, relatesTo and
         duplicates are lists of them, so they still make sense after that task is deleted. assignee is a user ID. For description, both
         are always null, because only the fact that it changed is kept.
       properties:
         field:
           type: string
           description: >-
-            title, description, status, type, priority, project, assignee, labels, dueAt, dueOn, estimate, parent, blockedBy,
+            title, description, status, type, priority, project, assignee, labels, dueAt, dueOn, estimate, cycle, parent, blockedBy,
             relatesTo, duplicates or trashed, which is true or false. A new due date gives both dueOn and dueAt, so show only dueOn.
             More can be added, so ignore one you do not know.
         old: {}
@@ -1366,7 +1468,7 @@ components:
       description: An item without its content was deleted.
       properties:
         seq: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, description: 'task, note, status, label, project or comment. More can be added, so ignore one you do not know.'}
+        kind: {type: string, description: 'task, note, status, label, project, comment or cycle. More can be added, so ignore one you do not know.'}
         id: {type: string, format: uuid, description: For a status, the ID of the team.}
         task: {$ref: '#/components/schemas/Task'}
         note: {$ref: '#/components/schemas/Note'}
@@ -1374,6 +1476,7 @@ components:
         label: {$ref: '#/components/schemas/Label'}
         project: {$ref: '#/components/schemas/Project'}
         comment: {$ref: '#/components/schemas/Comment'}
+        cycle: {$ref: '#/components/schemas/Cycle'}
     Member:
       type: object
       additionalProperties: false
@@ -1447,6 +1550,9 @@ components:
     Comment:
       description: The comment as it is now.
       content: {application/json: {schema: {$ref: '#/components/schemas/Comment'}}}
+    Cycle:
+      description: The cycle as it is now.
+      content: {application/json: {schema: {$ref: '#/components/schemas/Cycle'}}}
     Statuses:
       description: Board columns in order.
       content: {application/json: {schema: {$ref: '#/components/schemas/StatusList'}}}

@@ -175,6 +175,10 @@ These routes use the same development credential. Every route checks that the ca
 | `POST /v1/teams/{team}/tasks/{task}/comments` | Comment on a task or reply. |
 | `PATCH /v1/teams/{team}/comments/{comment}` | The author can edit the text. Anyone can resolve or reopen a thread. |
 | `DELETE /v1/teams/{team}/comments/{comment}` | The author, owners and admins: delete a comment. |
+| `GET /v1/teams/{team}/cycles` | The team's cycles by date. |
+| `POST /v1/teams/{team}/cycles` | Add a cycle. |
+| `PATCH /v1/teams/{team}/cycles/{cycle}` | Rename a cycle or change its dates. |
+| `DELETE /v1/teams/{team}/cycles/{cycle}` | Owners and admins: delete a cycle. Its tasks stay. |
 | `GET /v1/teams/{team}/changes?after=<cursor>` | Up to 100 items changed since the cursor, each with its current content. |
 | `POST /v1/teams/{team}/tasks` | Create a task with an ID chosen by the client. The server assigns the ticket number. |
 | `PATCH /v1/teams/{team}/tasks/{task}` | Change the fields that are sent. |
@@ -202,6 +206,8 @@ Labels belong to a team, and anyone in it can edit them. A task lists their name
 A project belongs to an organization, and several of its teams can share it. An edit reaches every one of them. Like labels, a task carries the project's name, and a new name creates a project.
 
 Comments have threads one level deep. Deleting a comment that has replies clears its text and keeps the thread. Comments are hidden while their task is in the trash.
+
+Cycles in a team cannot overlap. Their dates are calendar days, so each Mac works out which one is running. Unfinished tasks stay in a cycle when it ends.
 
 A due date is a day, `dueOn`. Older apps send and read `dueAt`, a moment, and the server keeps the two together. `createdBy`, `startedAt`, `completedAt` and `canceledAt` are set by the server. Migration `00012` fills in `createdBy` and `dueOn` for older tasks. It cannot know when they started, so `startedAt` stays empty.
 
