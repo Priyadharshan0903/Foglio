@@ -29,10 +29,11 @@ type Service struct {
 	pool         *pgxpool.Pool
 	pullRequests PullRequests
 	projects     Projects
+	inbox        Inbox
 }
 
-func NewService(pool *pgxpool.Pool, pullRequests PullRequests, projects Projects) *Service {
-	return &Service{pool, pullRequests, projects}
+func NewService(pool *pgxpool.Pool, pullRequests PullRequests, projects Projects, inbox Inbox) *Service {
+	return &Service{pool, pullRequests, projects, inbox}
 }
 
 func (s *Service) Create(ctx context.Context, op changefeed.Operation, f Fields) (task *Task, err error) {
@@ -85,6 +86,9 @@ func (s *Service) insert(ctx context.Context, w changefeed.Write, f Fields) erro
 	if err := saveRelations(ctx, w, nil, f); err != nil {
 		return err
 	}
+	if err := s.inbox.TaskCreated(ctx, w, database.UUID(f.AssigneeID)); err != nil {
+		return err
+	}
 	return w.Record(ctx)
 }
 
@@ -111,9 +115,27 @@ func (s *Service) Update(ctx context.Context, op changefeed.Operation, edit Edit
 		if task, err = s.Find(ctx, q, op.Team, op.Item); err != nil {
 			return err
 		}
-		return saveHistory(ctx, w, change, before, takeSnapshot(task))
+		after := takeSnapshot(task)
+		if err := s.notify(ctx, w, before, after); err != nil {
+			return err
+		}
+		return saveHistory(ctx, w, change, before, after)
 	})
 	return task, err
+}
+
+func (s *Service) notify(ctx context.Context, w changefeed.Write, before, after snapshot) error {
+	assignee, status := pgtype.UUID{}, ""
+	if after.assignee != before.assignee {
+		assignee = after.assignee
+	}
+	if after.status != before.status {
+		status = after.status
+	}
+	if !assignee.Valid && status == "" {
+		return nil
+	}
+	return s.inbox.TaskChanged(ctx, w, assignee, status)
 }
 
 // update keeps a parent that is in the trash, because the edit could not show it. A story
