@@ -1,12 +1,12 @@
 # Team workspaces
 
-**Connected means the server is reachable.** The development API stores organizations, teams, roles, invitations and team tasks in PostgreSQL. Two people on a team see the same tasks. Each Mac keeps its own notes.
+**Connected means the server is reachable.** The development API stores organizations, teams, roles, invitations, team tasks and team notes in PostgreSQL. Two people on a team see the same tasks and notes.
 
 Start with the [local setup guide](local-development.md). For the next shared-board demo, two teammates should be able to open the same board, edit offline, reconnect and see the same cards, order and ticket IDs. That work belongs to [#18](https://github.com/Priyadharshan0903/Foglio/issues/18). Sign-in and membership controls are prerequisites for testing with real users.
 
 ## What to pick up next
 
-- **Backend** — Confirm BizAuth discovery, client registration and token verification with the provider (#15). In parallel, connect the Mac app to the [task and note API](../server/README.md#team-tasks-and-changes) (#18, #20).
+- **Backend** — Confirm BizAuth discovery, client registration and token verification with the provider (#15). The Mac app already uses the [task and note API](../server/README.md#team-tasks-and-changes) (#18, #20).
 - **Desktop handoff** — The sign-in pages, account settings and member list are in Foglio Dev. They need real accounts from #15 to show names.
 - **Next collaboration test** — Check membership revocation with two signed-in accounts, then exercise offline edits and reconnection before adding live updates (#19).
 
@@ -23,7 +23,7 @@ Start with the [local setup guide](local-development.md). For the next shared-bo
 | [#17 · M4 · Invitations](https://github.com/Priyadharshan0903/Foglio/issues/17) | A single-use team code expires after seven days. | Implement email, deep links, revocation, resend and rate limits. Test expired and reused invitations. |
 | [#18 · M5 · Task sync](https://github.com/Priyadharshan0903/Foglio/issues/18) | The API stores team tasks with ticket numbers, versions and a change feed. Foglio Dev syncs them with the team’s own columns and assignees, sends offline changes later and shows each task’s history. | Add the SQLite cache. Add column editing to the API and the app. Verify convergence on two Macs. |
 | [#19 · M6 · Live updates](https://github.com/Priyadharshan0903/Foglio/issues/19) | Pending | Deliver ordered team changes and presence over WebSockets. Test reconnection and missing changes after sleep. |
-| [#20 · M7 · Team notes](https://github.com/Priyadharshan0903/Foglio/issues/20) | The API stores team notes and keeps both versions of a conflicting edit. The Mac app still uses local Markdown and attachments. | Connect the app and show conflict copies. Share empty folders and attachments. |
+| [#20 · M7 · Team notes](https://github.com/Priyadharshan0903/Foglio/issues/20) | Foglio Dev syncs team notes, including folders and the trash, and keeps both versions of a conflicting edit. | Verify convergence on two Macs. Share empty folders and attachments. Create meeting notes in a team from Calendar. |
 | [#21 · M8 · Pull requests](https://github.com/Priyadharshan0903/Foglio/issues/21) | Foglio Dev shows linked pull requests on cards and in a task’s Development section. Owners connect GitHub in Settings → Integrations, and owners and admins turn on repositories for each team. | Follow [the setup guide](connect-github.md) with two people and verify PR linking, repeated deliveries and merge updates. |
 | [#22 · M9 · Mail delivery](https://github.com/Priyadharshan0903/Foglio/issues/22) | Pending | Configure a sending domain, verify delivery and handle bounces and complaints. |
 | [#23 · M10 · Release review](https://github.com/Priyadharshan0903/Foglio/issues/23) | Agent access remains limited to Personal. | Review permissions, rate limits and logs. Test backup restoration, monitoring and opt-in team agent access. Update release documentation. |
