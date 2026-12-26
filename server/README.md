@@ -160,13 +160,16 @@ These routes use the same development credential. Every route checks that the ca
 | `GET /v1/teams/{team}/changes?after=<cursor>` | Up to 100 items changed since the cursor, each with its current content. |
 | `POST /v1/teams/{team}/tasks` | Create a task with an ID chosen by the client. The server assigns the ticket number. |
 | `PATCH /v1/teams/{team}/tasks/{task}` | Change the fields that are sent. |
-| `DELETE /v1/teams/{team}/tasks/{task}` | Delete a task permanently. |
+| `DELETE /v1/teams/{team}/tasks/{task}` | Delete a task and its history permanently. |
+| `GET /v1/teams/{team}/tasks/{task}/history?before=<seq>` | Who created the task and what each edit changed, 50 at a time, newest first. |
 
 Each write needs an `Idempotency-Key` header with a new UUID. Reuse it when retrying. A repeated operation returns the current item and changes nothing.
 
 Edits to different fields are all kept. For the same field, the last write to reach the server wins. A description edit also sends `baseVersion`. If someone changed the description after that version, the server returns `412` and saves nothing from the request.
 
 To catch up, start at cursor 0, apply each page, save its `cursor` and continue while `hasMore` is true. An item without content was deleted. Changes are never pruned, so an old cursor always works.
+
+Migration `00011` adds the history. Edits made before it are not in it. A status keeps the name it had at the time, and a parent or blocker keeps its ticket number. For a description, only the fact that it changed is saved.
 
 ## Team notes
 
