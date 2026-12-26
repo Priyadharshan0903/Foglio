@@ -32,6 +32,7 @@ RETURNING seq;
 -- Only the latest change of each item, because the response carries its current state.
 SELECT c.seq, c.kind, c.entity_id FROM changes c
 WHERE c.team_id = sqlc.arg(team_id) AND c.seq > sqlc.arg(after)
+  AND (cardinality(sqlc.arg(kinds)::text[]) = 0 OR c.kind = ANY(sqlc.arg(kinds)::text[]))
   AND NOT EXISTS (
       SELECT 1 FROM changes later
       WHERE later.team_id = c.team_id AND later.kind = c.kind AND later.entity_id = c.entity_id AND later.seq > c.seq
