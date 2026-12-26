@@ -108,6 +108,21 @@ final class TeamTaskSync {
         return list
     }
 
+    /// Takes the list that the server returned for an edit made here.
+    func show(statuses list: [TaskBoardStatus]) throws {
+        guard !stopped else { return }
+        statuses = list
+        guard store.applyTeamStatuses(list, confirmed: saved.confirmed.mapValues(\.fields.statusId)) else { throw storageError }
+    }
+
+    /// Before a column is deleted, because the server can only move the tasks it knows to be there.
+    func sendMoves(to status: String) async throws {
+        while running { try await Task.sleep(for: .milliseconds(20)) }
+        let outcome = try await run()
+        guard store.tasks.contains(where: { $0.statusID == status && saved.confirmed[$0.id]?.fields.statusId != status }) else { return }
+        throw WorkspaceError(message: outcome.problem ?? "Some tasks in this column were not sent yet. Close the open task and try again.")
+    }
+
     /// Without an answer the last list stays, because tasks can still be received and sent.
     func loadPeople() async {
         guard let members = try? await api.members(team: team.id), !stopped, store.setPeople(members.map(\.person)) else { return }

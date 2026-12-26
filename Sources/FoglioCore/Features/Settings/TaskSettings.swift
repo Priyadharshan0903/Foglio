@@ -4,10 +4,14 @@ struct TaskSettings: View {
     @Bindable var state: AppState
     let store: Store
     @State private var managingStatuses = false
+    private var access = StatusEditingAccess()
     private var theme: Theme { state.theme }
 
+    init(state: AppState, store: Store) { self.state = state; self.store = store }
+
     var body: some View {
-        VStack(spacing: 28) {
+        let editing = access.editing(store)
+        return VStack(spacing: 28) {
             SettingsCard("Task editor") {
                 SettingsRow("Open tasks in", hint: "New tasks open the same way. The side panel lies over the right of the page, which keeps its full width.") {
                     SegmentedControl(title: "Open tasks in", selection: $state.taskPlacement, options: TaskPlacement.allCases.map { ($0, $0.label) })
@@ -15,8 +19,8 @@ struct TaskSettings: View {
                 SettingsToggle("Close on outside click", hint: "Clicking outside a dialog, or a side panel that covers the page, closes the task. Unsaved changes always ask first.", isOn: $state.closeTaskOnOutsideClick)
             }
             SettingsCard("Board") {
-                SettingsRow("Statuses", hint: "The steps your work moves through, in the order of the board.") {
-                    Button("Manage statuses…") { managingStatuses = true }.buttonStyle(.secondaryAction)
+                SettingsRow("Statuses", hint: "The steps your work moves through, in the order of the board." + (editing == nil ? " Owners and admins can change them." : "")) {
+                    if editing != nil { Button("Manage statuses…") { managingStatuses = true }.buttonStyle(.secondaryAction) }
                 }
                 SettingsBlock {
                     FlowLayout(spacing: 6, lineSpacing: 6) {
@@ -32,6 +36,6 @@ struct TaskSettings: View {
                 }
             }
         }
-        .sheet(isPresented: $managingStatuses) { TaskStatusManager(store: store, theme: theme) }
+        .sheet(isPresented: $managingStatuses) { TaskStatusManager(store: store, theme: theme, editing: editing) }
     }
 }
