@@ -4,7 +4,7 @@ import Foundation
 
 /// The rules of the Go server that sync depends on. The same scenarios also run
 /// against the real server when `FOGLIO_TEST_API_PORT` is set.
-final class FakeTeamServer: TeamTaskAPI {
+final class FakeTeamServer: TeamTaskAPI, TeamStatusAPI {
     private var tasks: [UUID: [String: Any]] = [:]
     private var changed: [UUID: Int] = [:]
     private var descriptionVersions: [UUID: Int] = [:]
@@ -33,6 +33,30 @@ final class FakeTeamServer: TeamTaskAPI {
         statusReads += 1
         let list: TeamStatuses = try decode(["statuses": columns.filter { $0["id"] as? String != unlisted }])
         return list.list
+    }
+    func addStatus(team: UUID, fields: [String: Any]) async throws -> [TaskBoardStatus] {
+        guard !columns.contains(where: { ($0["name"] as! String).caseInsensitiveCompare(fields["name"] as! String) == .orderedSame }) else {
+            throw WorkspaceError(inputRejected: true, status: 409, message: "A status with this name already exists.")
+        }
+        let index = columns.lastIndex { $0["category"] as? String == fields["category"] as? String }.map { $0 + 1 } ?? columns.count
+        columns.insert(fields, at: index)
+        announceColumns()
+        return try await statuses(team: team)
+    }
+    func editStatus(team: UUID, id: String, fields: [String: Any]) async throws -> [TaskBoardStatus] {
+        guard let index = columns.firstIndex(where: { $0["id"] as? String == id }) else { throw WorkspaceError(status: 404, message: "This status no longer exists.") }
+        guard fields.keys.allSatisfy({ ["name", "color", "position"].contains($0) }) else { throw reject(400) }
+        let column = columns.remove(at: index).merging(fields.filter { $0.key != "position" }) { $1 }
+        columns.insert(column, at: fields["position"] as? Int ?? index)
+        announceColumns()
+        return try await statuses(team: team)
+    }
+    func deleteStatus(team: UUID, id: String, movingTasksTo destination: String?) async throws {
+        guard columns.contains(where: { $0["id"] as? String == id }) else { throw WorkspaceError(status: 404, message: "This status no longer exists.") }
+        guard destination != nil || !tasks.values.contains(where: { $0["statusId"] as? String == id }) else {
+            throw WorkspaceError(inputRejected: true, status: 409, message: "Choose another status for its tasks, including those in the trash.")
+        }
+        deleteColumn(id, movingTo: destination ?? "")
     }
     /// The server moves the tasks of a deleted column itself.
     func deleteColumn(_ id: String, movingTo other: String) {
@@ -239,6 +263,7 @@ func teamTaskSyncTests() async {
     let team = WorkspaceTeam(id: UUID(), name: "Platform", ticketKey: "PLAT")
     let server = FakeTeamServer()
     await syncScenarios("in-memory server", team: team, first: server, second: server)
+    await statusScenarios("in-memory server", team: team, owner: server, member: server)
     let other = FakeTeamServer()
     await pullRequestScenarios("in-memory server", team: team, first: other, second: other) { task, number, state, review in
         other.deliver(task.id, number, state, review)
