@@ -20,6 +20,12 @@ final class TeamTaskSync {
         var fields: TeamTaskFields
         /// Set before sending, so a lost response is not mistaken for a teammate's edit.
         var sentDescription: String?
+
+        func withoutLinks(to deleted: Set<UUID>) -> Confirmed {
+            var result = self
+            result.fields = fields.withoutLinks(to: deleted)
+            return result
+        }
     }
     private struct Saved: Codable, Equatable {
         var cursor = 0
@@ -55,6 +61,8 @@ final class TeamTaskSync {
     private var planLoaded = false
     /// Called with the old and new name of a project, because this Mac also uses names to find it.
     private let renamed: (String, String) -> Void
+    /// The last confirmed version of the tasks that were deleted here since the team was opened, for undo.
+    private var undoable: [UUID: Confirmed] = [:]
     private var stopped = false
     private var running = false
     private var url: URL { store.root.appendingPathComponent("team-sync.json") }
@@ -223,19 +231,20 @@ final class TeamTaskSync {
         if !first { next.ranks = TeamRank.assign(store.manuallyOrderedTasks.map(\.id), keeping: next.ranks) }
         if complete { next.confirmed = next.confirmed.filter { changed[$0.key] != nil } }
         let deleted = Set(store.taskWorkspace.deletedTasks ?? [])
-        var tasks = store.tasks, removed = Set<UUID>(), copies: [(note: Note, ticketID: String)] = []
+        var skipped = false, tasks = store.tasks, removed = Set<UUID>(), copies: [(note: Note, ticketID: String)] = []
         let known = Set(tasks.map(\.id)).union(changed.compactMap { $0.value?.id })
         var positions = Dictionary(uniqueKeysWithValues: tasks.enumerated().map { ($1.id, $0) })
 
         for i in tasks.indices { keepDueDay(of: &tasks[i], next) }
         for (id, server) in changed {
             guard let server else {
-                // A task the server never confirmed was restored here after being
-                // deleted. It is sent again under a new ID.
+                // One without a confirmed version came back here with an undo, and is restored when changes are sent.
                 if next.confirmed.removeValue(forKey: id) != nil { removed.insert(id) }
                 continue
             }
             let before = next.confirmed[id]
+            // Until the delete is sent it can be undone. The change is read again then.
+            if deleted.contains(id), before != nil { skipped = true; continue }
             next.confirmed[id] = Confirmed(ticketNumber: server.ticketNumber, version: server.version, fields: server.fields)
             if deleted.contains(id) { continue }
             guard let index = positions[id] else {
@@ -265,10 +274,12 @@ final class TeamTaskSync {
             next.ranks[id] = merged.rank
         }
 
+        if !removed.isEmpty { next.confirmed = next.confirmed.mapValues { $0.withoutLinks(to: removed) } }
+
         // A confirmed task that is missing here without being deleted was lost, for
         // example with a damaged file. Read the whole team again to get it back.
         let lost = next.confirmed.keys.contains { positions[$0] == nil && !deleted.contains($0) }
-        next.cursor = lost && !complete ? 0 : cursor
+        next.cursor = lost && !complete ? 0 : !skipped ? cursor : complete ? 0 : saved.cursor
 
         tasks.removeAll { removed.contains($0.id) }
         for i in tasks.indices {
@@ -374,9 +385,8 @@ final class TeamTaskSync {
                 saved.confirmed[id] = Confirmed(ticketNumber: task.ticketNumber, version: task.version, fields: fields)
                 sent = true
             } catch let error as WorkspaceError where error.status == 409 {
-                // Undoing a delete brings back an ID the server has retired.
                 guard !stopped else { return false }
-                store.replaceTaskID(id)
+                if try await restore(id) { sent = true }
             } catch let error as WorkspaceError where error.status == 400 {
                 outcome.problem = problem(id, error)
             }
@@ -385,7 +395,7 @@ final class TeamTaskSync {
 
         let known = Set(store.tasks.map(\.id))
         let edited = store.tasks.filter { task in
-            guard let confirmed = saved.confirmed[task.id], let rank = saved.ranks[task.id] else { return false }
+            guard let confirmed = confirmed(task.id), let rank = saved.ranks[task.id] else { return false }
             return TeamTaskFields(task, rank: rank, in: store, known: known, confirmed: confirmed.fields.statusId) != confirmed.fields
         }
         // An edit can depend on one to another task, such as moving the last sub-item away
@@ -410,7 +420,8 @@ final class TeamTaskSync {
             if saved.confirmed[id] != nil {
                 do { try await api.deleteTask(team: team.id, id: id) } catch let error as WorkspaceError where error.status == 404 {}
                 guard !stopped else { return false }
-                saved.confirmed[id] = nil
+                undoable[id] = saved.confirmed.removeValue(forKey: id)
+                saved.confirmed = saved.confirmed.mapValues { $0.withoutLinks(to: [id]) }
                 try save()
                 sent = true
             }
@@ -419,9 +430,30 @@ final class TeamTaskSync {
         return sent
     }
 
+    /// Undoing a delete brings back an ID that the server has in its trash. The task gets its
+    /// place on the board back, and what teammates changed before the delete is read next.
+    private func restore(_ id: UUID) async throws -> Bool {
+        let task: TeamTask
+        do { task = try await api.restoreTask(team: team.id, id: id) } catch let error as WorkspaceError where error.status == 404 {
+            if !stopped { store.replaceTaskID(id) }
+            return false
+        }
+        guard !stopped else { return false }
+        let confirmed = undoable.removeValue(forKey: id) ?? Confirmed(ticketNumber: task.ticketNumber, version: task.version, fields: task.fields)
+        saved.confirmed[id] = confirmed
+        saved.ranks[id] = confirmed.fields.rank
+        let ranks = saved.ranks
+        let order = store.manuallyOrderedTasks.map(\.id).sorted { (ranks[$0] ?? "", $0.uuidString) < (ranks[$1] ?? "", $1.uuidString) }
+        guard store.applyTeamTasks(store.tasks, order: order) else { throw storageError }
+        return true
+    }
+
+    /// Without links to tasks that were deleted here, because those are not removed from it one by one.
+    private func confirmed(_ id: UUID) -> Confirmed? { saved.confirmed[id]?.withoutLinks(to: Set(store.taskWorkspace.deletedTasks ?? [])) }
+
     /// Sends what changed since the last confirmed version. Returns whether there was anything to send.
     private func update(_ id: UUID, to edited: TeamTaskFields? = nil) async throws -> Bool {
-        guard var confirmed = saved.confirmed[id], let fields = edited ?? fields(of: id), fields != confirmed.fields else { return false }
+        guard var confirmed = confirmed(id), let fields = edited ?? fields(of: id), fields != confirmed.fields else { return false }
         var changes = fields.changes(from: confirmed.fields)
         if changes["description"] != nil {
             changes["baseVersion"] = confirmed.version
@@ -442,7 +474,7 @@ final class TeamTaskSync {
     /// Undoes the part of an edit that the server will not accept because of something a
     /// teammate did, and sends the rest. Otherwise it would be refused again on every sync.
     private func settle(_ id: UUID, _ error: WorkspaceError, _ outcome: inout Outcome) async throws -> Bool {
-        guard let confirmed = saved.confirmed[id], let edited = fields(of: id) else { return false }
+        guard let confirmed = confirmed(id), let edited = fields(of: id) else { return false }
         let kept = edited.withoutReferences(confirmed.fields)
         guard kept != edited, store.editingTaskIds.isEmpty else {
             outcome.problem = problem(id, error)

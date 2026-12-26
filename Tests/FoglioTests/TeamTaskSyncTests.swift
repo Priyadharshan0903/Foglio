@@ -168,7 +168,20 @@ final class FakeTeamServer: TeamTaskAPI, TeamPlanAPI, TeamStatusAPI {
         record(id)
     }
     private func full(_ id: UUID) -> [String: Any]? {
-        tasks[id]?.merging(["pullRequests": (linked[id] ?? []).sorted().map { pullRequests[$0]! }]) { $1 }
+        guard !trashed.contains(id), var task = tasks[id] else { return nil }
+        task["pullRequests"] = (linked[id] ?? []).sorted().map { pullRequests[$0]! }
+        for kind in Self.links { task[kind] = linked(task, kind).filter { !isHidden($0) } }
+        if isHidden(task["parentId"]) { task["parentId"] = NSNull() }
+        return task
+    }
+    private func isHidden(_ id: Any?) -> Bool { (id as? String).map { trashed.contains(UUID(uuidString: $0)!) } == true }
+    /// Links to these stay, but are not sent.
+    private(set) var trashed: Set<UUID> = []
+    func restoreTask(team: UUID, id: UUID) async throws -> TeamTask {
+        guard trashed.remove(id) != nil else { throw reject(404) }
+        record(id)
+        for (other, task) in tasks where task["parentId"] as? String == id.uuidString || Self.links.contains(where: { linked(task, $0).contains(id.uuidString) }) { record(other) }
+        return try decode(full(id)!)
     }
     func linkPullRequest(team: UUID, task: UUID, url: String) async throws -> TeamTask {
         guard let number = URL(string: url).flatMap({ Int($0.lastPathComponent) }), pullRequests[number] != nil, tasks[task] != nil else { throw reject(404) }
@@ -254,11 +267,12 @@ final class FakeTeamServer: TeamTaskAPI, TeamPlanAPI, TeamStatusAPI {
         setTimes(&tasks[id]!)
         descriptionVersions[id] = 1
         record(id)
-        return try decode(tasks[id]!)
+        return try decode(full(id)!)
     }
     func updateTask(team: UUID, id: UUID, fields: [String: Any]) async throws -> TeamTask {
         note(fields)
-        guard var task = tasks[id] else { throw reject(404) }
+        guard var task = tasks[id], !trashed.contains(id) else { throw reject(404) }
+        let hidden = Self.links.map { ($0, linked(task, $0).filter(isHidden)) }, parent = task["parentId"]
         let version = task["version"] as! Int + 1
         if let text = fields["description"] as? String, text != task["description"] as? String {
             guard let base = fields["baseVersion"] as? Int else { throw reject(400) }
@@ -266,6 +280,9 @@ final class FakeTeamServer: TeamTaskAPI, TeamPlanAPI, TeamStatusAPI {
             descriptionVersions[id] = version
         }
         task.merge(fields.filter { $0.key != "baseVersion" }) { $1 }
+        // An edit cannot remove what the app was not shown.
+        for (kind, rest) in hidden { if let shown = fields[kind] as? [String] { task[kind] = shown + rest } }
+        if fields["parentId"] is NSNull, isHidden(parent) { task["parentId"] = parent }
         try check(task, id: id)
         let saved = tasks
         replaceLinks(of: id, before: tasks[id], &task)
@@ -280,12 +297,10 @@ final class FakeTeamServer: TeamTaskAPI, TeamPlanAPI, TeamStatusAPI {
         setTimes(&task)
         tasks[id] = task
         record(id)
-        return try decode(task)
+        return try decode(full(id)!)
     }
     func deleteTask(team: UUID, id: UUID) async throws {
-        guard tasks.removeValue(forKey: id) != nil else { throw reject(404) }
-        for other in tasks.keys where tasks[other]!["parentId"] as? String == id.uuidString { tasks[other]!["parentId"] = NSNull() }
-        for other in tasks.keys { for kind in Self.links { tasks[other]![kind] = linked(tasks[other]!, kind).filter { $0 != id.uuidString } } }
+        guard tasks[id] != nil, trashed.insert(id).inserted else { throw reject(404) }
         record(id)
     }
 }
@@ -294,6 +309,8 @@ final class FakeTeamServer: TeamTaskAPI, TeamPlanAPI, TeamStatusAPI {
 final class UnreliableTeamAPI: TeamTaskAPI {
     let server: TeamTaskAPI
     var offline = false
+    /// Reads still work, as when the connection drops in between.
+    var refusesWrites = false
     var loseNextResponse = false
     var writes = 0
     var beforeWrite: (() async -> Void)?
@@ -301,7 +318,7 @@ final class UnreliableTeamAPI: TeamTaskAPI {
     init(_ server: TeamTaskAPI) { self.server = server }
 
     private func write<T>(_ body: () async throws -> T) async throws -> T {
-        if offline { throw URLError(.cannotConnectToHost) }
+        if offline || refusesWrites { throw URLError(.cannotConnectToHost) }
         if let beforeWrite { self.beforeWrite = nil; await beforeWrite() }
         writes += 1
         let result = try await body()
@@ -334,6 +351,9 @@ final class UnreliableTeamAPI: TeamTaskAPI {
     }
     func deleteTask(team: UUID, id: UUID) async throws {
         try await write { try await server.deleteTask(team: team, id: id) }
+    }
+    func restoreTask(team: UUID, id: UUID) async throws -> TeamTask {
+        try await write { try await server.restoreTask(team: team, id: id) }
     }
     func linkPullRequest(team: UUID, task: UUID, url: String) async throws -> TeamTask {
         try await write { try await server.linkPullRequest(team: team, task: task, url: url) }
@@ -556,7 +576,7 @@ func syncScenarios(_ name: String, team: WorkspaceTeam, first: TeamTaskAPI, seco
     await settle()
     Check.expect(a.task(story.id) == nil && a.task(child.id)?.parentID == nil && a.board == b.board, "a delete reaches the other Mac and clears its links")
     a.store.deleteTask(id: lost.id)
-    let undone = TaskItem(id: lost.id, label: "Undo", ticketNumber: 1)
+    let undone = TaskItem(id: lost.id, label: "Undo", ticketNumber: 1), number = b.task(lost.id)!.ticketID
     a.store.addTask(undone)
     await settle()
     Check.expect(b.task(lost.id)?.label == "Undo" && a.board == b.board, "an undo before syncing keeps the task")
@@ -564,10 +584,9 @@ func syncScenarios(_ name: String, team: WorkspaceTeam, first: TeamTaskAPI, seco
     await settle()
     a.store.addTask(undone)
     a.edit(fine.id) { $0.blockedBy = [lost.id] }
-    await settle(); await settle()
-    let restored = b.store.tasks.first { $0.label == "Undo" }
-    Check.expect(restored != nil && restored?.id != lost.id && b.task(fine.id)?.blockedBy == [restored!.id] && a.board == b.board,
-                 "an undo after syncing brings the task and its links back under a new ID")
+    await settle()
+    Check.expect(b.task(lost.id)?.label == "Undo" && b.task(lost.id)?.ticketID == number && b.task(fine.id)?.blockedBy == [lost.id] && a.board == b.board,
+                 "an undo after syncing brings the same task back, with its number")
 
     let full = b.board
     try! FileManager.default.removeItem(at: rootB.appendingPathComponent("tasks.json"))

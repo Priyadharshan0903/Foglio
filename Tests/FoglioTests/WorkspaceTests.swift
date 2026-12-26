@@ -110,6 +110,10 @@ final class FixtureWorkspaceAPI: WorkspaceAPI {
         try await server(team).updateTask(team: team, id: id, fields: fields)
     }
     func deleteTask(team: UUID, id: UUID) async throws { try await server(team).deleteTask(team: team, id: id) }
+    func restoreTask(team: UUID, id: UUID) async throws -> TeamTask {
+        try answer()
+        return try await server(team).restoreTask(team: team, id: id)
+    }
     func linkPullRequest(team: UUID, task: UUID, url: String) async throws -> TeamTask {
         try await server(team).linkPullRequest(team: team, task: task, url: url)
     }
