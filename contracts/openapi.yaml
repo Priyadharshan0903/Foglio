@@ -647,7 +647,7 @@ components:
           maxItems: 20
           default: []
           items: {type: string, maxLength: 80}
-        dueAt: {type: [string, 'null'], format: date-time}
+        dueAt: {type: [string, 'null'], format: date-time, description: The year in UTC must be from 0000 to 9999.}
         estimate: {type: [integer, 'null'], format: int32, minimum: 0}
         parentId: {type: [string, 'null'], format: uuid}
         blockedBy:

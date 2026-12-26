@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/logging"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/signin"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -73,7 +74,12 @@ func (rt *Router) HandlePerson(route string, maxBody int64, answer func(*http.Re
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		json.NewEncoder(w).Encode(response)
+		encoded, err := json.Marshal(response)
+		if err != nil {
+			WriteError(r.Context(), w, logging.While("write the answer", err), rt.Logger)
+			return
+		}
+		w.Write(encoded)
 	})
 }
 
