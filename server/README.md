@@ -181,6 +181,8 @@ In the change feed, a task in the trash looks deleted, so an app from before the
 
 A team has up to 20 columns. `backlog`, `todo`, `in_progress` and `done` can be renamed but not deleted, because older apps know only those. The category of a column cannot change. The change feed sends the whole list as one item of kind `status`, whose ID is the team's.
 
+`blockedBy`, `relatesTo` and `duplicates` link tasks. Two tasks have one relation at most, so a new one replaces the old one from either side, and both tasks are sent again. Only blockers are checked for a circle. Marking a duplicate does not cancel it.
+
 A due date is a day, `dueOn`. Older apps send and read `dueAt`, a moment, and the server keeps the two together. `createdBy`, `startedAt`, `completedAt` and `canceledAt` are set by the server. Migration `00012` fills in `createdBy` and `dueOn` for older tasks. It cannot know when they started, so `startedAt` stays empty.
 
 Migration `00011` adds the history. Edits made before it are not in it. A status keeps the name it had at the time, and a parent or blocker keeps its ticket number. For a description, only the fact that it changed is saved.

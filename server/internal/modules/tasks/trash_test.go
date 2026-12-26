@@ -42,7 +42,7 @@ func TestTrash(t *testing.T) {
 	}
 
 	// An app from before the trash sees a deleted task, and cannot change or link to it.
-	page := s.Send(t, "b", "GET", s.Path+"/changes?after=3", "", 200)["changes"].([]any)
+	page := s.Send(t, "b", "GET", s.Path+"/changes?after=4", "", 200)["changes"].([]any)
 	if _, sent := page[0].(testkit.Object)["task"]; len(page) != 1 || sent {
 		t.Fatalf("a task in the trash must look deleted: %v", page)
 	}
