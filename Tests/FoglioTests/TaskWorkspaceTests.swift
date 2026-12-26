@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 @testable import FoglioCore
 
 @MainActor
@@ -411,4 +412,39 @@ func canceledStatusTests() {
         try! store.deleteStatus(id: "no", movingTasksTo: TaskWorkflow.canceled.builtInID)
         Check.equal(store.status(for: current()).id, "done", "its status can be deleted, and Done is suggested for the tasks")
     }
+}
+
+/// The editor saves every field, but the column is only the task's own when someone chose it.
+@MainActor
+func waitingStatusTests() {
+    Check.suite("Team task whose status has not loaded") {
+        let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("foglio-waiting-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try! FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
+        try! encoder.encode([TaskItem(label: "Search", workflow: .inProgress, statusID: "qa")]).write(to: root.appendingPathComponent("tasks.json"))
+        let store = Store(root: root, teamKey: "PLAT"); store.load()
+        Check.expect(store.statuses == TaskBoardStatus.starters && store.status(for: store.tasks[0]).id == "in_progress", "it shows in the built-in column of the same kind, and no column is made up for it")
+        openAndSave(store.tasks[0], in: store)
+        Check.equal(store.tasks[0].statusID, "qa", "saving it in the editor keeps its real status")
+        store.setStatus(taskId: store.tasks[0].id, statusID: "todo")
+        Check.equal(store.tasks[0].statusID, "todo", "choosing another column moves it")
+    }
+}
+
+/// Opens the real editor and presses its save shortcut.
+@MainActor
+func openAndSave(_ task: TaskItem, in store: Store) {
+    var saved = false
+    let host = NSHostingView(rootView: TaskDetailEditor(task: task, isNew: false, store: store, theme: .light, onClose: { saved = true }, onDelete: {}))
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 700), styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false; window.contentView = host
+    host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+    let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .shift], timestamp: 0, windowNumber: window.windowNumber,
+                               context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)!
+    _ = window.performKeyEquivalent(with: key)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    Check.expect(saved, "the editor saves")
+    window.contentView = nil; window.close()
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
 }

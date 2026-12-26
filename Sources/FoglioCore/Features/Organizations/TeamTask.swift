@@ -17,15 +17,15 @@ struct TeamTaskFields: Codable, Equatable {
     var parentId: UUID?
     var blockedBy: [UUID]
 
-    /// A due date is saved in whole seconds, so compare it that way too.
+    /// A due date is saved in whole seconds, so compare it that way too. `confirmed` is
+    /// the status the server last gave the task. Until this Mac has loaded that status, the
+    /// task shows in another column, which nobody chose and which must not be sent.
     @MainActor
-    init(_ task: TaskItem, rank: String, in store: Store, known: Set<UUID>) {
-        let status = store.status(for: task)
+    init(_ task: TaskItem, rank: String, in store: Store, known: Set<UUID>, confirmed: String?) {
+        let waits = task.statusID != nil && task.statusID == confirmed && !store.statuses.contains { $0.id == confirmed }
         title = task.label
         description = task.meta
-        // The server has only the built-in columns. A column added on this Mac is
-        // shared as the built-in one of the same kind.
-        statusId = status.isBuiltIn ? status.id : TaskBoardStatus.starters.first { $0.category == status.category }!.id
+        statusId = (waits ? confirmed : nil) ?? store.status(for: task).id
         self.rank = rank
         type = task.taskType
         priority = task.taskPriority.rawValue
@@ -94,12 +94,38 @@ struct TeamTask: Decodable {
     }
 }
 
+/// A team's columns in the server's order. A category from a newer server shows as open
+/// work, so one status cannot keep the others from loading.
+struct TeamStatuses: Decodable {
+    private struct Item: Decodable { let id, name, category: String, color: String? }
+    private enum CodingKeys: CodingKey { case statuses }
+    let list: [TaskBoardStatus]
+
+    init(from decoder: Decoder) throws {
+        list = try decoder.container(keyedBy: CodingKeys.self).decode([Item].self, forKey: .statuses).map {
+            TaskBoardStatus(id: $0.id, name: $0.name, category: TaskWorkflow(rawValue: $0.category) ?? .todo, color: $0.color)
+        }
+    }
+}
+
 struct TeamChanges: Decodable {
-    struct Change: Decodable {
-        let kind: String
-        let id: UUID
-        /// Absent when the task was deleted.
-        let task: TeamTask?
+    enum Change: Decodable {
+        /// Without a task, it was deleted.
+        case task(UUID, TeamTask?)
+        case statuses([TaskBoardStatus])
+        /// A kind from a newer server.
+        case other
+
+        private enum CodingKeys: CodingKey { case kind, id, task, status }
+
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            switch try values.decode(String.self, forKey: .kind) {
+            case "task": self = .task(try values.decode(UUID.self, forKey: .id), try values.decodeIfPresent(TeamTask.self, forKey: .task))
+            case "status": self = .statuses(try values.decode(TeamStatuses.self, forKey: .status).list)
+            default: self = .other
+            }
+        }
     }
     let changes: [Change]
     let cursor: Int
@@ -121,6 +147,7 @@ struct TeamChanges: Decodable {
 }
 
 protocol TeamTaskAPI {
+    func statuses(team: UUID) async throws -> [TaskBoardStatus]
     func changes(team: UUID, after cursor: Int) async throws -> TeamChanges
     func createTask(team: UUID, id: UUID, fields: [String: Any]) async throws -> TeamTask
     func updateTask(team: UUID, id: UUID, fields: [String: Any]) async throws -> TeamTask
