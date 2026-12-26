@@ -95,6 +95,24 @@ func TestTasks(t *testing.T) {
 	testkit.Expect(t, s.Send(t, "a", "POST", tasks, testkit.NewTask(4, ""), 200), testkit.Object{"ticketNumber": 4.0})
 }
 
+// JSON turns a null inside a list of strings into an empty string, which then showed up as
+// an empty tag.
+func TestLabelNames(t *testing.T) {
+	s := testkit.NewTeam(t)
+	tasks := s.Path + "/tasks"
+	one := tasks + "/" + testkit.ID(1)
+	s.Send(t, "a", "POST", tasks, testkit.NewTask(1, `,"labels":["ui"]`), 200)
+	for _, labels := range []string{`["ui",null]`, `[""]`, `["  "]`, `[1]`, `null`} {
+		s.Send(t, "a", "POST", tasks, testkit.NewTask(9, `,"labels":`+labels), 400)
+		s.Send(t, "b", "PATCH", one, `{"labels":`+labels+`}`, 400)
+	}
+	if _, err := s.Pool.Exec(s.Ctx, "UPDATE tasks SET labels = '{ui,\"\"}'"); err != nil {
+		t.Fatal(err)
+	}
+	testkit.Expect(t, s.Send(t, "b", "PATCH", one, `{"title":"Still editable"}`, 200), testkit.Object{"labels": []any{"ui", ""}})
+	testkit.Expect(t, s.Send(t, "b", "PATCH", one, `{"labels":["ui"]}`, 200), testkit.Object{"labels": []any{"ui"}})
+}
+
 // The time zone can move a date out of the years that JSON can hold. Such a task used to
 // stop the whole team's sync.
 func TestDueDateRange(t *testing.T) {
