@@ -81,6 +81,14 @@ final class FixtureWorkspaceAPI: WorkspaceAPI {
     func unlinkPullRequest(team: UUID, task: UUID, _ pullRequest: TaskPullRequest) async throws {
         try await server(team).unlinkPullRequest(team: team, task: task, pullRequest)
     }
+    /// Newest first, as the server sends it.
+    var histories: [UUID: String] = [:]
+    func history(team: UUID, task: UUID, before: Int?) async throws -> TaskHistory {
+        try answer()
+        guard let sample = histories[task] else { throw WorkspaceError(status: 404, message: "This was deleted by someone in your team.") }
+        let all = try TeamChanges.decoder.decode(TaskHistory.self, from: Data(sample.utf8)).entries.filter { $0.seq < before ?? .max }
+        return TaskHistory(entries: Array(all.prefix(50)), hasMore: all.count > 50)
+    }
     private var connected: [UUID: [TeamRepository]] = [:]
     func repositories(team: UUID) async throws -> [TeamRepository] { _ = try server(team); return connected[team] ?? [] }
     func connect(team: UUID, repository: Int) async throws -> [TeamRepository] {

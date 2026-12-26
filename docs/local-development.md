@@ -85,6 +85,10 @@ Under **Development** in the task, **Copy branch name** suggests a name if you w
 
 The card shows how many pull requests are linked and the state that needs attention most. **Unlink** and **Link** save at once, even if you then cancel the task’s other edits.
 
+## Task history
+
+**History** at the end of a team task shows who created it and what each edit changed, newest first. It is read when you open the task, so close and reopen it to see an edit you just made. Moves within a column and pull request updates are left out. Edits made before the server had this feature are missing, so run `make dev-backend` first.
+
 ## Browse PostgreSQL
 
 1. Start Docker Desktop and run `make dev-db` from the repository root. The command reuses the running development stack or starts it on a fresh Mac. After pulling backend changes, run `make dev-backend` to rebuild the API and apply pending migrations.

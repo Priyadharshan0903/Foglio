@@ -90,8 +90,23 @@ func renderSettingsPreviewsIfRequested() {
         named["Refresh the download page"]!.id: [pull(135, "Rewrite the download page", "open", "none")],
         named["Join a team from a link"]!.id: [pull(119, "Accept invite links", "merged", "approved")]
     ]
+    let maya = UUID(), ben = UUID()
+    api.directory[api.organizations[0].id] = [("Maya", maya), ("Ben", ben)].map {
+        OrganizationMember(userId: $1, role: "member", joinedAt: Date(), isCurrentUser: $0 == "Maya", name: $0)
+    }
+    let edits = [
+        (ben, 1.0, #"{"field":"description","old":null,"new":null}"#), (maya, 3, #"{"field":"assignee","old":null,"new":"\#(ben)"},{"field":"labels","old":[],"new":["Design"]}"#),
+        (ben, 26, #"{"field":"title","old":"Search the people in a team","new":"Search team members"},{"field":"priority","old":0,"new":2}"#),
+        (maya, 49, #"{"field":"blockedBy","old":[],"new":[{"id":"\#(ben)","ticketNumber":4}]}"#),
+        (ben, 72, #"{"field":"status","old":{"id":"todo","name":"To do"},"new":{"id":"in_progress","name":"In progress"}}"#), (maya, 96, "")]
+    api.histories[example.id] = #"{"hasMore":false,"history":["# + edits.enumerated().map { index, edit in
+        #"{"seq":\#(edits.count - index),"action":"\#(edit.2.isEmpty ? "created" : "edited")","actorId":"\#(edit.0)","occurredAt":"\#(Clock.now().addingTimeInterval(-3600 * edit.1).formatted(.iso8601))","changes":[\#(edit.2)]}"#
+    }.joined(separator: ",") + "]}"
     for mode in [ThemeMode.dark, .light] {
         state.themeMode = mode
+        render("history-" + mode.rawValue, width: 460, height: 620,
+               content: HistorySection(taskID: example.id, session: session).padding(24).frame(width: 460, height: 620, alignment: .top)
+                   .environment(\.theme, state.theme).background(state.theme.raised).preferredColorScheme(state.theme.isDark ? .dark : .light))
         state.section = .tasks
         render("pull-requests-board-" + mode.rawValue, width: 1280, height: 640,
                content: MainWindowView(state: state, store: team, calendar: calendar).environment(session))

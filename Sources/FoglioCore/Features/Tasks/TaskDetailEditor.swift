@@ -244,6 +244,11 @@ struct TaskDetailEditor: View {
                             LinkedItems(taskID: task.id, store: store, links: $links, adding: $linking, onOpen: { leave(for: $0) }, onError: { saveError = $0 })
                         }
                     }
+                    #if FOGLIO_DEV
+                    if let workspaces, workspaces.activeTeam != nil, workspaces.store === store, !isNew, task.ticketNumber != nil {
+                        section { HistorySection(taskID: task.id, session: workspaces) }
+                    }
+                    #endif
                 }.frame(width: geometry.size.width, alignment: .leading).frame(minHeight: geometry.size.height, alignment: .top)
             }
             // Files dropped on the description itself are placed in its text.
