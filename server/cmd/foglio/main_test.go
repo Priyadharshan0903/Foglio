@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	legacy "github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
+	"github.com/Priyadharshan0903/Foglio/server/internal/modules/orgs"
 )
 
 func TestRejectInvalidConfig(t *testing.T) {
@@ -59,7 +60,7 @@ func TestSignInFromEnv(t *testing.T) {
 // Module tests connect the routes themselves, so this catches one missing from the real server.
 func TestTeamRoutes(t *testing.T) {
 	mux := http.NewServeMux()
-	addTeamRoutes(legacy.NewLocalRouter(mux, nil, slog.Default()), nil, legacy.NewGitHub(nil, nil, slog.Default()))
+	addTeamRoutes(mux, nil, orgs.LocalDevice, legacy.NewGitHub(nil, nil, slog.Default()), slog.Default())
 	for _, route := range []string{
 		"GET /v1/me", "GET /v1/orgs", "POST /v1/orgs", "POST /v1/orgs/{org}/teams", "GET /v1/orgs/{org}/members",
 		"PATCH /v1/orgs/{org}/members/{user}", "DELETE /v1/orgs/{org}/members/{user}", "GET /v1/orgs/{org}/github",

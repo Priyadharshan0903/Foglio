@@ -20,6 +20,7 @@ import (
 	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
 	legacy "github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/notes"
+	"github.com/Priyadharshan0903/Foglio/server/internal/modules/orgs"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/tasks"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/changefeed"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
@@ -114,7 +115,7 @@ func NewTeamWith(t *testing.T, app *githubapp.Client, logger *slog.Logger) *Team
 		t.Fatal(err)
 	}
 	s := &Team{Ctx: ctx, Pool: pool, GitHub: legacy.NewGitHub(pool, app, logger), Mux: http.NewServeMux()}
-	AddTeamRoutes(legacy.NewLocalRouter(s.Mux, pool, logger), pool, s.GitHub)
+	AddTeamRoutes(s.Mux, pool, orgs.LocalDevice, s.GitHub, logger)
 
 	const create = `{"organizationName":"Studio","teamName":"Platform","ticketKey":"PLAT"}`
 	first, other := s.Send(t, "a", "POST", "/v1/orgs", create, 200), s.Send(t, "c", "POST", "/v1/orgs", create, 200)
@@ -137,10 +138,12 @@ func NewTeamWith(t *testing.T, app *githubapp.Client, logger *slog.Logger) *Team
 }
 
 // AddTeamRoutes connects every module, like the real server does.
-func AddTeamRoutes(router *httpapi.Router, pool *pgxpool.Pool, github *legacy.GitHub) {
-	taskService := tasks.NewService(pool, legacy.PullRequests{})
-	legacy.RegisterWorkspaces(router, pool, github, taskService)
+func AddTeamRoutes(mux *http.ServeMux, pool *pgxpool.Pool, signIn httpapi.SignIn, github *legacy.GitHub, logger *slog.Logger) {
+	orgService, taskService := orgs.NewService(pool), tasks.NewService(pool, legacy.PullRequests{})
+	router := &httpapi.Router{Mux: mux, SignIn: signIn, FindUser: orgService.FindUser, Logger: logger}
+	orgs.Register(router, orgService)
 	tasks.Register(router, taskService)
+	legacy.RegisterGitHub(router, pool, github, taskService)
 	notes.Register(router, notes.NewService(pool))
 	changefeed.Register(router, pool, map[string]changefeed.Loader{
 		tasks.Kind: changefeed.Items(taskService.Load),
