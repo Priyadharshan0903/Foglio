@@ -265,20 +265,89 @@ paths:
     get:
       operationId: listStatuses
       summary: List the team's board columns from left to right
-      description: Every team has the four default columns. Editing columns is not available yet.
+      description: The change feed also sends this list, as kind status with the team's ID, each time it changes.
       security: [{signIn: []}, {localDevice: []}]
       responses:
-        '200':
-          description: Board columns in order.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [statuses]
-                properties:
-                  statuses:
-                    type: array
-                    items: {$ref: '#/components/schemas/Status'}
+        '200': {$ref: '#/components/responses/Statuses'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: addStatus
+      summary: Add a board column, as an owner or admin on the team
+      description: It goes after the other columns of its category. A team can have up to 20.
+      security: [{signIn: []}, {localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, name, category]
+              properties:
+                id: {type: string, pattern: '^[0-9A-Za-z_-]{1,80}$', description: Chosen by the client.}
+                name: {type: string, minLength: 1, maxLength: 80, description: 'One line, and not used by another column.'}
+                category: {type: string, enum: [backlog, todo, inProgress, done, canceled]}
+                color: {$ref: '#/components/schemas/Color'}
+      responses:
+        '200': {$ref: '#/components/responses/Statuses'}
+        '409':
+          description: The ID or name is already used, or the team has 20 columns.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/statuses/{status}:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+      - name: status
+        in: path
+        required: true
+        schema: {type: string}
+    patch:
+      operationId: editStatus
+      summary: Rename, color or move a board column, as an owner or admin on the team
+      description: Only the fields that are sent change. The category cannot, because that would complete or reopen its tasks.
+      security: [{signIn: []}, {localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name: {type: string, minLength: 1, maxLength: 80}
+                color: {$ref: '#/components/schemas/Color'}
+                position: {type: integer, minimum: 0, description: Its new place in the list. The first one is 0.}
+      responses:
+        '200': {$ref: '#/components/responses/Statuses'}
+        '404': {$ref: '#/components/responses/Gone'}
+        '409':
+          description: The name is already used, or the operation ID was used for a different item.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deleteStatus
+      summary: Delete a board column and move its tasks, as an owner or admin on the team
+      description: >-
+        The columns backlog, todo, in_progress and done can be renamed but not deleted, because older apps rely on them.
+        Each moved task is sent in the change feed and keeps the move in its history.
+      security: [{signIn: []}, {localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+        - name: moveTo
+          in: query
+          description: The column for its tasks, including those in the trash. Required when it has any.
+          schema: {type: string}
+      responses:
+        '204':
+          description: Deleted.
+        '404': {$ref: '#/components/responses/Gone'}
+        '409':
+          description: It has tasks and moveTo is missing, or the operation ID was used for a different item.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/teams/{team}/changes:
     parameters:
@@ -302,7 +371,7 @@ paths:
           description: >-
             Only changes of these kinds. Repeat it for more than one. Leave it out for all of them. A cursor counts every
             kind, so keep a separate one for each combination.
-          schema: {type: array, items: {type: string, enum: [task, note]}}
+          schema: {type: array, items: {type: string, enum: [task, note, status]}}
           explode: true
       responses:
         '200':
@@ -739,11 +808,26 @@ components:
         message: {type: string}
     Status:
       type: object
-      required: [id, name, category]
+      required: [id, name, category, color]
       properties:
         id: {type: string, minLength: 1, maxLength: 80}
         name: {type: string, minLength: 1, maxLength: 80}
-        category: {type: string, enum: [backlog, todo, inProgress, done]}
+        category:
+          type: string
+          description: backlog, todo, inProgress, done or canceled. More can be added, so accept one you do not know.
+        color: {$ref: '#/components/schemas/Color'}
+    StatusList:
+      type: object
+      required: [statuses]
+      properties:
+        statuses:
+          type: array
+          maxItems: 20
+          items: {$ref: '#/components/schemas/Status'}
+    Color:
+      type: [string, 'null']
+      pattern: '^#[0-9A-Fa-f]{6}$'
+      description: The server returns it in lowercase. Null lets the app choose.
     TaskFields:
       type: object
       properties:
@@ -891,10 +975,11 @@ components:
       description: An item without its content was deleted.
       properties:
         seq: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, enum: [task, note]}
-        id: {type: string, format: uuid}
+        kind: {type: string, description: 'task, note or status. More can be added, so ignore one you do not know.'}
+        id: {type: string, format: uuid, description: For a status, the ID of the team.}
         task: {$ref: '#/components/schemas/Task'}
         note: {$ref: '#/components/schemas/Note'}
+        status: {$ref: '#/components/schemas/StatusList'}
     Member:
       type: object
       additionalProperties: false
@@ -959,6 +1044,9 @@ components:
           type: array
           items: {$ref: '#/components/schemas/Team'}
   responses:
+    Statuses:
+      description: Board columns in order.
+      content: {application/json: {schema: {$ref: '#/components/schemas/StatusList'}}}
     Task:
       description: The task as it is now.
       content: {application/json: {schema: {$ref: '#/components/schemas/Task'}}}

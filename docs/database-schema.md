@@ -2,7 +2,7 @@
 
 PostgreSQL 17 stores **who can access each team**, team tasks and notes, and the pull request changes GitHub reports. Foglio Dev syncs team tasks through the [sync API](../server/README.md#team-tasks-and-changes) and keeps a copy in a separate library on each Mac. The personal library never leaves the Mac.
 
-Run `make dev-db` from the repository root, then [open the live schema in Adminer](http://127.0.0.1:8790/?pgsql=postgres&username=foglio&db=foglio&ns=public&schema=). See [local login and example queries](local-development.md#browse-postgresql). The diagram below follows the [Goose migrations](../server/internal/platform/database/migrations) through `00013`. It leaves out the GitHub connection tables from `00008` and `00009`. The extra `goose_db_version` table in Adminer tracks migrations.
+Run `make dev-db` from the repository root, then [open the live schema in Adminer](http://127.0.0.1:8790/?pgsql=postgres&username=foglio&db=foglio&ns=public&schema=). See [local login and example queries](local-development.md#browse-postgresql). The diagram below follows the [Goose migrations](../server/internal/platform/database/migrations) through `00014`. It leaves out the GitHub connection tables from `00008` and `00009`. The extra `goose_db_version` table in Adminer tracks migrations.
 
 ## Tables and relationships
 
@@ -122,8 +122,9 @@ erDiagram
         uuid team_id PK, FK
         text id PK
         text name
-        text category "backlog, todo, inProgress, done"
+        text category "backlog, todo, inProgress, done, canceled"
         integer position
+        text color "nullable"
     }
     tasks {
         uuid team_id PK, FK
@@ -256,7 +257,7 @@ The webhook saves the delivery ID and the change it caused in one transaction. A
 - `changes` has one row for each write and no copy of the content. Readers join it to the current item. A deleted task or note leaves only its `changes` rows, which is how other Macs learn it is gone.
 - `task_events` has one row for each field that an edit changed, with the value before and after. The person, the time and the task are in its `changes` row. Deleting the task for good deletes these rows, because they hold what it used to say.
 - A write locks its team's row until it commits. Sequence numbers therefore become visible in order.
-- A trigger on `teams` adds the four default columns to each new team.
+- A trigger on `teams` adds the four default columns to each new team. Owners and admins can add more. Names are unique in a team, ignoring case.
 - `op_id` is unique within a team, so a retried request is saved once.
 - `notes` stores the folder as a name, as the Markdown files on the Mac do. There is no folder table, so empty folders are not shared.
 - `conflict_of` links a conflict copy to its note. It is cleared if that note is deleted, and the copy stays.
