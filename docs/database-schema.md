@@ -2,7 +2,7 @@
 
 PostgreSQL 17 stores **who can access each team**, team tasks and notes, and the pull request changes GitHub reports. Foglio Dev syncs team tasks through the [sync API](../server/README.md#team-tasks-and-changes) and keeps a copy in a separate library on each Mac. The personal library never leaves the Mac.
 
-Run `make dev-db` from the repository root, then [open the live schema in Adminer](http://127.0.0.1:8790/?pgsql=postgres&username=foglio&db=foglio&ns=public&schema=). See [local login and example queries](local-development.md#browse-postgresql). The diagram below follows the [Goose migrations](../server/internal/platform/database/migrations) through `00017`. `task_blocks`, `tasks.labels` and `tasks.project` are still in the database but no longer used, and a later migration removes them. It leaves out the GitHub connection tables from `00008` and `00009`. The extra `goose_db_version` table in Adminer tracks migrations.
+Run `make dev-db` from the repository root, then [open the live schema in Adminer](http://127.0.0.1:8790/?pgsql=postgres&username=foglio&db=foglio&ns=public&schema=). See [local login and example queries](local-development.md#browse-postgresql). The diagram below follows the [Goose migrations](../server/internal/platform/database/migrations) through `00018`. `task_blocks`, `tasks.labels` and `tasks.project` are still in the database but no longer used, and a later migration removes them. It leaves out the GitHub connection tables from `00008` and `00009`. The extra `goose_db_version` table in Adminer tracks migrations.
 
 ## Tables and relationships
 
@@ -30,6 +30,9 @@ erDiagram
     users |o--o{ tasks : assigned
     users |o--o{ tasks : created
     teams ||--o{ labels : names
+    tasks ||--o{ comments : "discussed in"
+    comments |o--o{ comments : answers
+    users |o--o{ comments : writes
     organizations ||--o{ projects : plans
     projects ||--|{ project_teams : "shared with"
     teams ||--o{ project_teams : "works on"
@@ -176,6 +179,18 @@ erDiagram
         uuid project_id PK, FK
         uuid team_id PK, FK
     }
+    comments {
+        uuid team_id PK, FK
+        uuid id PK
+        uuid task_id FK
+        uuid parent_id FK "nullable"
+        uuid author_id FK "nullable"
+        text body
+        timestamptz created_at
+        timestamptz edited_at "nullable"
+        timestamptz resolved_at "nullable"
+        timestamptz deleted_at "nullable"
+    }
     labels {
         uuid team_id PK, FK
         uuid id PK
@@ -293,6 +308,7 @@ The webhook saves the delivery ID and the change it caused in one transaction. A
 - `started_at` is the first time a task was in an "in progress" column. `completed_at` and `canceled_at` are set only while the task is in a column of that kind.
 - `labels` belong to one team, and a name is unique in it, ignoring case. `task_labels` keeps the order in which a task shows them.
 - `projects` belong to an organization. Both foreign keys of `project_teams` share `org_id`, so a team cannot join another organization's project. A task points at `project_teams`, so it can use only a project of its own team, and loses it when the team leaves the project.
+- `comments` point at `(team_id, task_id, parent_id)`, so a reply is always on the same task as the comment it answers. `deleted_at` marks a deleted comment that still has replies.
 - `trashed_at` marks a task in the trash. Its links to other tasks are kept but not shown.
 - `changes` has one row for each write and no copy of the content. Readers join it to the current item. A deleted task or note leaves only its `changes` rows, which is how other Macs learn it is gone.
 - `task_events` has one row for each field that an edit changed, with the value before and after. The person, the time and the task are in its `changes` row. Deleting the task for good deletes these rows, because they hold what it used to say.
