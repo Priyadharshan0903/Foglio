@@ -165,6 +165,12 @@ These routes use the same development credential. Every route checks that the ca
 | `POST /v1/teams/{team}/labels` | Add a label. |
 | `PATCH /v1/teams/{team}/labels/{label}` | Rename or color a label. |
 | `DELETE /v1/teams/{team}/labels/{label}` | Delete a label and take it off every task. |
+| `GET /v1/teams/{team}/projects` | The projects this team is part of. |
+| `POST /v1/teams/{team}/projects` | Add a project. |
+| `PATCH /v1/teams/{team}/projects/{project}` | Edit a project's name, description, status, lead or dates. |
+| `DELETE /v1/teams/{team}/projects/{project}` | Owners and admins: delete a project. Its tasks stay. |
+| `PUT /v1/teams/{team}/projects/{project}/teams/{other}` | Owners and admins on both teams: share a project. |
+| `DELETE /v1/teams/{team}/projects/{project}/teams/{other}` | Owners and admins on both teams: stop sharing it. |
 | `GET /v1/teams/{team}/changes?after=<cursor>` | Up to 100 items changed since the cursor, each with its current content. |
 | `POST /v1/teams/{team}/tasks` | Create a task with an ID chosen by the client. The server assigns the ticket number. |
 | `PATCH /v1/teams/{team}/tasks/{task}` | Change the fields that are sent. |
@@ -188,6 +194,8 @@ A team has up to 20 columns. `backlog`, `todo`, `in_progress` and `done` can be 
 `blockedBy`, `relatesTo` and `duplicates` link tasks. Two tasks have one relation at most, so a new one replaces the old one from either side, and both tasks are sent again. Only blockers are checked for a circle. Marking a duplicate does not cancel it.
 
 Labels belong to a team, and anyone in it can edit them. A task lists their names. A name in another case is the same label, and a name that is new creates one, so older apps need no change. Renaming or deleting a label sends every task that has it again.
+
+A project belongs to an organization, and several of its teams can share it. An edit reaches every one of them. Like labels, a task carries the project's name, and a new name creates a project.
 
 A due date is a day, `dueOn`. Older apps send and read `dueAt`, a moment, and the server keeps the two together. `createdBy`, `startedAt`, `completedAt` and `canceledAt` are set by the server. Migration `00012` fills in `createdBy` and `dueOn` for older tasks. It cannot know when they started, so `startedAt` stays empty.
 
