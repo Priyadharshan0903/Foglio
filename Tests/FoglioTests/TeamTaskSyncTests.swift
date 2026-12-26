@@ -236,7 +236,7 @@ final class FakeTeamServer: TeamTaskAPI, TeamPlanAPI, TeamStatusAPI {
         let story = task["type"] as? String == "story"
         let parent = (task["parentId"] as? String).flatMap(UUID.init(uuidString:))
         if story, parent != nil { throw refuse("A story has no parent. Link it to the other task instead.") }
-        if !story, tasks.values.contains(where: { $0["parentId"] as? String == id.uuidString }) {
+        if !story, tasks.contains(where: { !trashed.contains($0.key) && $0.value["parentId"] as? String == id.uuidString }) {
             throw refuse("This has sub-items, so it must be a story without a parent. Move them to another story first.")
         }
         if let parent, tasks[parent]?["type"] as? String != "story" { throw refuse("Only a story can have sub-items.") }
