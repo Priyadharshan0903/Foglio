@@ -27,6 +27,16 @@ go run ./cmd/foglio
 
 The default HTTP address is `127.0.0.1:8788`. The container sets `HTTP_ADDR=:8788` so the published port can reach it. Terminating the process allows up to ten seconds for requests to complete. A deployment must run the migration job before serving traffic.
 
+## Reading the log
+
+The server writes one JSON line per request with its route, status, time in milliseconds and `request_id`. The same ID is in the `X-Request-Id` response header, so you can find everything that happened in one request:
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml logs api | grep <request-id>
+```
+
+A failure has a `cause`, such as `database error 40P01: deadlock detected`. It never contains what people wrote, so an error that Foglio does not recognize shows only its Go type. URLs are left out because they can hold a sign-in code. Passing health checks are not logged.
+
 ## Tests and schema changes
 
 From the repository root:

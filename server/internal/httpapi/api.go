@@ -6,18 +6,21 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/logging"
 )
+
+const healthRoute = "GET /healthz"
 
 func New(checkSchema func(context.Context) error, logger *slog.Logger) *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(healthRoute, func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		if err := checkSchema(ctx); err != nil {
-			// Driver errors may include connection details.
-			logger.Warn("database readiness check failed")
+			logger.WarnContext(ctx, "database readiness check failed", logging.Cause(err))
 			w.WriteHeader(http.StatusServiceUnavailable)
 			w.Write([]byte(`{"status":"unavailable"}`))
 			return

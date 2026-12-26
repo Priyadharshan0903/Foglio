@@ -15,6 +15,7 @@ import (
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
 	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/logging"
 	"github.com/Priyadharshan0903/Foglio/server/internal/webpage"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -32,7 +33,7 @@ var (
 	tooManyShared     = &apiError{400, "Foglio supports up to 1,000 repositories for each GitHub account. Choose fewer on GitHub."}
 )
 
-var errOtherRepository = errors.New("this name now belongs to another repository")
+var errOtherRepository = logging.Safe("this name now belongs to another repository")
 
 type githubAccount struct {
 	ID           int64              `json:"id"`
@@ -183,7 +184,7 @@ func (g *GitHub) update(ctx context.Context, id int64) error {
 	found, err := g.app.Installation(ctx, id)
 	gone := errors.Is(err, githubapp.ErrNotFound)
 	if err != nil && !gone {
-		g.logger.Warn("github installation check failed", "installation", id, "error", err)
+		g.logger.WarnContext(ctx, "github installation check failed", "installation", id, logging.Cause(err))
 		if errors.Is(err, githubapp.ErrTooMany) {
 			return tooManyShared
 		}
@@ -327,7 +328,7 @@ func RegisterGitHubConnect(mux *http.ServeMux, g *GitHub) {
 			if errors.Is(err, pgx.ErrNoRows) {
 				problem = &apiError{400, expired}
 			} else if err != nil && !errors.As(err, &problem) {
-				g.logger.Error("github connection failed", "step", r.URL.Path)
+				g.logger.ErrorContext(ctx, "github connection failed", "step", r.URL.Path, logging.Cause(err))
 				problem = &apiError{500, "Something went wrong. Go back to Foglio and try again."}
 			}
 			if problem != nil {
@@ -377,25 +378,25 @@ func (g *GitHub) callback(w http.ResponseWriter, r *http.Request) error {
 	}
 	token, err := g.app.UserToken(ctx, in.Get("code"), attempt.Verifier)
 	if err != nil {
-		return g.unreachable(err)
+		return g.unreachable(r.Context(), err)
 	}
 	if attempt.InstallationID == 0 {
 		return g.choose(w, r, token, attempt.OrgID)
 	}
 	found, err := g.app.Installation(ctx, attempt.InstallationID)
 	if err != nil && !errors.Is(err, githubapp.ErrNotFound) {
-		return g.unreachable(err)
+		return g.unreachable(r.Context(), err)
 	}
 	if found.Suspended || len(found.Repositories) == 0 {
 		return nothingShared
 	}
 	allowed, err := g.app.OwnsAccount(ctx, token, found)
 	if errors.Is(err, githubapp.ErrRefused) {
-		g.logger.Warn("github owner check refused", "installation", found.ID)
+		g.logger.WarnContext(ctx, "github owner check refused", "installation", found.ID)
 		return &apiError{403, "GitHub didn’t let Foglio check whether you own this account. If it uses single sign-on, sign in to it on GitHub first. Otherwise, the Foglio app needs permission to read organization members."}
 	}
 	if err != nil {
-		return g.unreachable(err)
+		return g.unreachable(r.Context(), err)
 	}
 	if !allowed {
 		return &apiError{403, "Only an owner of this GitHub account can connect it. Ask one of them to connect it to Foglio."}
@@ -424,7 +425,7 @@ func (g *GitHub) callback(w http.ResponseWriter, r *http.Request) error {
 func (g *GitHub) choose(w http.ResponseWriter, r *http.Request, token string, org pgtype.UUID) error {
 	list, err := g.app.Installations(r.Context(), token)
 	if err != nil {
-		return g.unreachable(err)
+		return g.unreachable(r.Context(), err)
 	}
 	connected, err := db.New(g.pool).ListInstallations(r.Context(), org)
 	if err != nil {
@@ -448,8 +449,8 @@ func (g *GitHub) choose(w http.ResponseWriter, r *http.Request, token string, or
 }
 
 // unreachable keeps the reason in the log. It never contains a token.
-func (g *GitHub) unreachable(err error) error {
-	g.logger.Warn("github connection check failed", "error", err)
+func (g *GitHub) unreachable(ctx context.Context, err error) error {
+	g.logger.WarnContext(ctx, "github connection check failed", logging.Cause(err))
 	if errors.Is(err, githubapp.ErrTooMany) {
 		return tooManyShared
 	}
@@ -473,7 +474,7 @@ func (g *GitHub) confirm(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err != nil {
 		var problem *apiError
-		if err = g.unreachable(err); errors.As(err, &problem) {
+		if err = g.unreachable(r.Context(), err); errors.As(err, &problem) {
 			// The token is still unused, so nobody has to start over in Foglio.
 			showPage(w, problem.status, webpage.Page{Kind: webpage.Problem, Title: "GitHub isn’t connected yet", Text: problem.Message,
 				Form: confirmForm(r.PostForm.Get("token"), "Try again"), Note: notYou})

@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/logging"
 	"github.com/Priyadharshan0903/Foglio/server/internal/signin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -50,7 +51,11 @@ type apiError struct {
 
 func (e *apiError) Error() string { return e.Message }
 
+// SafeText lets the log show the message, which never holds anything private.
+func (e *apiError) SafeText() string { return e.Message }
+
 var (
+	unexpected    = &apiError{500, "Foglio could not complete this request. Refresh and try again."}
 	forbidden     = &apiError{403, "You don’t have permission to manage this workspace."}
 	invalidInvite = &apiError{400, "This invite code is invalid, expired or already used."}
 	badInput      = &apiError{400, "Check the fields and try again."}
@@ -87,12 +92,12 @@ func registerWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, github *GitHub, 
 			}
 			person, err := who(r.Context(), token)
 			if err != nil {
-				writeError(w, err, logger)
+				writeError(r.Context(), w, err, logger)
 				return
 			}
 			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 			if err != nil {
-				writeError(w, badInput, logger)
+				writeError(r.Context(), w, badInput, logger)
 				return
 			}
 			r.Body = io.NopCloser(bytes.NewReader(body))
@@ -121,7 +126,7 @@ func registerWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, github *GitHub, 
 				response, err = next(ctx)
 			}
 			if err != nil {
-				writeError(w, err, logger)
+				writeError(r.Context(), w, err, logger)
 				return
 			}
 			if response == nil {
@@ -162,18 +167,27 @@ func registerWorkspaces(mux *http.ServeMux, pool *pgxpool.Pool, github *GitHub, 
 	handle("DELETE /v1/teams/{team}/notes/{note}", deleteNote)
 }
 
-func writeError(w http.ResponseWriter, err error, logger *slog.Logger) {
+// writeError answers with the problem. Only an unexpected one is logged, with its cause.
+func writeError(ctx context.Context, w http.ResponseWriter, err error, logger *slog.Logger) {
 	var problem *apiError
 	if errors.Is(err, signin.ErrInvalid) {
-		logger.Info("sign-in refused", "reason", err)
+		logger.InfoContext(ctx, "sign-in refused", "reason", err)
 		problem = &apiError{401, "Your session has ended. Sign in again."}
 	} else if errors.Is(err, signin.ErrUnavailable) {
-		logger.Warn("sign-in could not be checked", "reason", err)
+		logger.WarnContext(ctx, "sign-in could not be checked", "reason", err)
 		problem = &apiError{503, "Foglio can’t check your sign-in right now. Try again soon."}
 	} else if !errors.As(err, &problem) {
-		logger.Error("workspace request failed")
-		problem = &apiError{500, "Foglio could not complete this request. Refresh and try again."}
+		if errors.Is(ctx.Err(), context.Canceled) {
+			logger.InfoContext(ctx, "the client left before the answer", logging.Cause(err))
+		} else {
+			logger.ErrorContext(ctx, "request failed", logging.Cause(err))
+		}
+		problem = unexpected
 	}
+	writeProblem(w, problem)
+}
+
+func writeProblem(w http.ResponseWriter, problem *apiError) {
 	w.WriteHeader(problem.status)
 	json.NewEncoder(w).Encode(problem)
 }

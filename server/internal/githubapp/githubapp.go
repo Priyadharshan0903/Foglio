@@ -19,6 +19,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/logging"
 )
 
 const (
@@ -29,9 +31,9 @@ const (
 
 var (
 	// ErrNotFound means the installation is gone, or this person cannot see it.
-	ErrNotFound = errors.New("not found on GitHub")
-	ErrRefused  = errors.New("GitHub returned status 403")
-	ErrTooMany  = errors.New("too many repositories")
+	ErrNotFound = logging.Safe("not found on GitHub")
+	ErrRefused  = logging.Safe("GitHub returned status 403")
+	ErrTooMany  = logging.Safe("too many repositories")
 )
 
 type Config struct {
@@ -155,7 +157,7 @@ func (c *Client) UserToken(ctx context.Context, code, verifier string) (string, 
 		"client_id": c.config.ClientID, "client_secret": c.config.ClientSecret, "code": code,
 		"redirect_uri": c.callback(), "code_verifier": verifier}, &out)
 	if err == nil && out.Token == "" {
-		err = errors.New("GitHub did not accept the code")
+		err = logging.Safe("GitHub did not accept the code")
 	}
 	return out.Token, err
 }
@@ -356,10 +358,10 @@ func (c *Client) send(ctx context.Context, method, address, token string, body, 
 		return ErrRefused
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("GitHub returned status %d", resp.StatusCode)
+		return logging.Safe(fmt.Sprintf("GitHub returned status %d", resp.StatusCode))
 	}
 	if json.NewDecoder(io.LimitReader(resp.Body, maxResponse)).Decode(out) != nil {
-		return errors.New("GitHub returned an unexpected response")
+		return logging.Safe("GitHub returned an unexpected response")
 	}
 	return nil
 }
@@ -367,7 +369,7 @@ func (c *Client) send(ctx context.Context, method, address, token string, body, 
 func (c *Client) request(ctx context.Context, method, address, token string, payload []byte) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, address, bytes.NewReader(payload))
 	if err != nil {
-		return nil, errors.New("invalid GitHub request")
+		return nil, logging.Safe("invalid GitHub request")
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
@@ -378,7 +380,7 @@ func (c *Client) request(ctx context.Context, method, address, token string, pay
 	resp, err := c.http.Do(req)
 	var failed *url.Error
 	if errors.As(err, &failed) {
-		return nil, fmt.Errorf("could not reach GitHub: %w", failed.Err)
+		return nil, logging.While("could not reach GitHub", failed.Err)
 	}
 	return resp, err
 }
