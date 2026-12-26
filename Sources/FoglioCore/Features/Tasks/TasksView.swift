@@ -16,6 +16,7 @@ struct TasksView: View {
     @State private var deletingStatus: TaskBoardStatus?
     @State private var moveError: String?
     @State private var sort: TaskSort = .manual
+    private var access = StatusEditingAccess()
     private var projects: [String] { Array(Set(store.tasks.compactMap(\.project).filter { !$0.isEmpty })).sorted() }
     private var theme: Theme { state.theme }
     private var selectedList: Lane? {
@@ -28,6 +29,8 @@ struct TasksView: View {
     private var visible: [TaskItem] {
         sort.ordered(TaskListQuery.filtered(scopedTasks, status: status, list: nil, search: state.search, preservingOrder: sort == .manual))
     }
+
+    init(state: AppState, store: Store) { self.state = state; self.store = store }
 
     var body: some View {
         Group {
@@ -63,9 +66,9 @@ struct TasksView: View {
         .onChange(of: store.lanes) { _, lanes in
             if let selectedList, !lanes.contains(selectedList) { self.selectedList = nil }
         }
-        .sheet(isPresented: $managingStatuses) { TaskStatusManager(store: store, theme: theme) }
-        .sheet(item: $renamingStatus) { TaskStatusManager(store: store, theme: theme, renaming: $0) }
-        .sheet(item: $deletingStatus) { TaskStatusDeletion(status: $0, store: store, theme: theme) }
+        .sheet(isPresented: $managingStatuses) { TaskStatusManager(store: store, theme: theme, editing: access.editing(store)) }
+        .sheet(item: $renamingStatus) { TaskStatusManager(store: store, theme: theme, editing: access.editing(store), renaming: $0) }
+        .sheet(item: $deletingStatus) { TaskStatusDeletion(status: $0, store: store, theme: theme, editing: access.editing(store)) }
         .alert("The move was not saved", isPresented: Binding(get: { moveError != nil }, set: { if !$0 { moveError = nil } })) {
             Button("OK") { moveError = nil }
         } message: { Text(moveError ?? "") }
@@ -173,7 +176,7 @@ struct TasksView: View {
 
     private var managementOptions: [DropdownOption] {
         var items = [DropdownOption("New list…", .plus) { laneEdit = LaneEdit(lane: nil, text: "") }]
-        if store.canEditStatuses { items.insert(DropdownOption("Manage statuses…", .circleDashed) { managingStatuses = true }, at: 0) }
+        if access.editing(store) != nil { items.insert(DropdownOption("Manage statuses…", .circleDashed) { managingStatuses = true }, at: 0) }
         if let selectedList {
             items.append(DropdownOption("Rename list…", .pencil) { laneEdit = LaneEdit(lane: selectedList, text: selectedList.rawValue) })
             items.append(DropdownOption("Delete list…", .trash, enabled: store.lanes.count > 1) { pendingLaneDeletion = selectedList })
@@ -183,10 +186,10 @@ struct TasksView: View {
 
     private func columnOptions(_ workflow: TaskBoardStatus) -> [DropdownOption] {
         let index = store.statuses.firstIndex { $0.id == workflow.id } ?? 0
-        guard store.canEditStatuses else { return [] }
+        guard let editing = access.editing(store) else { return [] }
         return [
             DropdownOption("Add task", .plus) { create(in: workflow) },
-            DropdownOption("Rename status…", .pencil) { renamingStatus = workflow },
+            DropdownOption(editing.hasColors ? "Edit status…" : "Rename status…", .pencil) { renamingStatus = workflow },
             DropdownOption("Move left", .arrowLeft, enabled: index > 0) { moveColumn(workflow, to: index - 1) },
             DropdownOption("Move right", .arrowRight, enabled: index < store.statuses.count - 1) {
                 moveColumn(workflow, to: index + 1)
@@ -198,12 +201,13 @@ struct TasksView: View {
     }
 
     private func moveColumn(_ workflow: TaskBoardStatus, to index: Int) {
-        moveError = store.failure { try store.updateStatus(id: workflow.id, position: index) }
+        guard let editing = access.editing(store) else { return }
+        Task { moveError = await editing.move(workflow.id, index) }
     }
 
     private var board: some View {
         TaskBoard(state: state, store: store, tasks: visible, filtered: hasFilters || status != .all, completing: completingTaskIDs,
-                  laneOptions: columnOptions, onCreate: create, onAddLane: store.canEditStatuses ? { managingStatuses = true } : nil, onMoved: { sort = .manual },
+                  laneOptions: columnOptions, onCreate: create, onAddLane: access.editing(store) != nil ? { managingStatuses = true } : nil, onMoved: { sort = .manual },
                   onError: { moveError = $0 }) { taskActions($0, cell: $1) }
     }
 
