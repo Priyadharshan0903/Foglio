@@ -84,7 +84,10 @@ func (s *Service) insert(ctx context.Context, w changefeed.Write, f Fields) erro
 	if err := s.pullRequests.LinkNewTask(ctx, w.Queries, w.Team, w.Item); err != nil {
 		return err
 	}
-	return finish(ctx, w, f)
+	if err := saveRelations(ctx, w, f); err != nil {
+		return err
+	}
+	return w.Record(ctx)
 }
 
 // Update refuses to replace a description that changed since the edit began. Other fields
@@ -99,11 +102,18 @@ func (s *Service) Update(ctx context.Context, op changefeed.Operation, edit Edit
 		if err != nil || replayed {
 			return err
 		}
+		before := takeSnapshot(task)
 		if err := update(ctx, w, task, edit); err != nil {
 			return err
 		}
-		task, err = s.Find(ctx, q, op.Team, op.Item)
-		return err
+		change, err := w.RecordNumber(ctx)
+		if err != nil {
+			return err
+		}
+		if task, err = s.Find(ctx, q, op.Team, op.Item); err != nil {
+			return err
+		}
+		return saveHistory(ctx, w, change, before, takeSnapshot(task))
 	})
 	return task, err
 }
@@ -136,7 +146,7 @@ func update(ctx context.Context, w changefeed.Write, current *Task, edit Edit) e
 		ParentID: database.UUID(f.ParentID)}); err != nil {
 		return invalidReference(err)
 	}
-	return finish(ctx, w, f)
+	return saveRelations(ctx, w, f)
 }
 
 // checkAssignee runs only when the assignee changes. A task keeps an assignee who has left
@@ -152,9 +162,9 @@ func checkAssignee(ctx context.Context, w changefeed.Write, id *pgtype.UUID) err
 	return err
 }
 
-// finish saves the blockers, checks relations and records the change. The team lock keeps
-// two edits from each adding half of a cycle.
-func finish(ctx context.Context, w changefeed.Write, f Fields) error {
+// saveRelations saves the blockers and refuses a cycle. The team lock keeps two edits from
+// each adding half of one.
+func saveRelations(ctx context.Context, w changefeed.Write, f Fields) error {
 	if err := w.Queries.ClearBlockers(ctx, db.ClearBlockersParams{TeamID: w.Team, TaskID: w.Item}); err != nil {
 		return err
 	}
@@ -168,7 +178,7 @@ func finish(ctx context.Context, w changefeed.Write, f Fields) error {
 	if circular {
 		return errCircular
 	}
-	return w.Record(ctx)
+	return nil
 }
 
 // invalidReference turns a missing status, parent or blocker into a client error.
@@ -191,6 +201,9 @@ func (s *Service) Delete(ctx context.Context, op changefeed.Operation) error {
 		}
 		if deleted == 0 {
 			return changefeed.ErrItemGone
+		}
+		if err := q.DeleteTaskEvents(ctx, db.DeleteTaskEventsParams{TeamID: w.Team, TaskID: w.Item}); err != nil {
+			return err
 		}
 		return w.Record(ctx)
 	})
