@@ -27,6 +27,7 @@ struct TaskDetailEditor: View {
     @State private var project: String
     @State private var assignee: Assignee
     @State private var labels: String
+    @State private var cycleID: UUID?
     @State private var hasDueDate: Bool
     @State private var dueDate: Date
     @State private var parentID: UUID?
@@ -73,6 +74,7 @@ struct TaskDetailEditor: View {
         _statusID = State(initialValue: shownStatusID); _originalStatusID = State(initialValue: shownStatusID); _lane = State(initialValue: task.lane)
         _priority = State(initialValue: task.taskPriority); _kind = State(initialValue: task.kind)
         _project = State(initialValue: task.project ?? ""); _assignee = State(initialValue: task.assignedTo)
+        _cycleID = State(initialValue: task.cycleID)
         _labels = State(initialValue: (task.labels ?? []).joined(separator: ", "))
         _hasDueDate = State(initialValue: task.dueDate != nil)
         _dueDate = State(initialValue: task.dueDate ?? Calendar.current.startOfDay(for: Clock.now()))
@@ -121,7 +123,7 @@ struct TaskDetailEditor: View {
     private var hasChanges: Bool {
         name != task.label || details != task.meta || statusID != originalStatusID || lane != task.lane
             || kind != task.kind || priority != task.taskPriority || project != (task.project ?? "") || assignee != task.assignedTo
-            || labelValues != (task.labels ?? []) || hasDueDate != (task.dueDate != nil)
+            || labelValues != (task.labels ?? []) || cycleID != task.cycleID || hasDueDate != (task.dueDate != nil)
             || (hasDueDate && dueDate != task.dueDate) || estimate != (task.estimate ?? 0) || parentID != task.parentID || links != originalLinks
             || attachments != (task.attachments ?? []) || !newItemTitle.isEmpty || titleChanged
     }
@@ -297,6 +299,7 @@ struct TaskDetailEditor: View {
             if kind.isSubItem { property("Parent") { parentField } }
             property("Project") { projectField }
             property("Labels") { labelPicker }
+            if cycleID != nil || !store.plan.cycles.isEmpty { property("Cycle") { cycleField } }
             property("List") { listField }
             property("Estimate") { estimateField }
             if !isNew {
@@ -396,6 +399,14 @@ struct TaskDetailEditor: View {
             return DropdownOption(name, .tag, image: store.isTeam ? MarkColorField.swatch(store.plan.color(ofLabel: name, theme)) : nil, selected: selected) {
                 labels = (selected ? labelValues.filter { $0 != name } : labelValues + [name]).joined(separator: ", ")
             }
+        })
+    }
+
+    private var cycleField: some View {
+        let chosen = store.plan.cycles.first { $0.id == cycleID }
+        return ThemedDropdown(title: "Cycle", theme: theme, value: chosen?.label ?? (cycleID == nil ? "No cycle" : "Deleted cycle"), field: true, placeholder: chosen == nil,
+                              search: "Find a cycle", options: [DropdownOption("No cycle", .minus, selected: cycleID == nil) { cycleID = nil }] + store.plan.cycles.reversed().map { cycle in
+            DropdownOption(cycle.label, .calendar, selected: cycle.id == cycleID, hint: cycle.phase() == .running ? "Now" : cycle.dates) { cycleID = cycle.id }
         })
     }
 
@@ -540,6 +551,7 @@ struct TaskDetailEditor: View {
         if assignee != task.assignedTo {
             store.assign(store.choosesPeople ? assignee : Assignee(name: typedAssignee.trimmingCharacters(in: .whitespacesAndNewlines)), to: &updated)
         }
+        if cycleID != task.cycleID { updated.cycleID = cycleID }
         updated.labels = labelValues; updated.dueDate = hasDueDate ? dueDate : nil
         updated.estimate = estimate == 0 ? nil : estimate
         if kind.isSubItem || kind != task.kind { updated.parentID = kind.isSubItem ? parentID : nil }

@@ -32,8 +32,9 @@ struct TaskFilterBar<Trailing: View>: View {
                 if !stories.isEmpty { menu("Story", count: filter.stories.count, search: "Find a story", options: storyOptions) }
                 menu("Type", count: filter.kinds.count, search: "Find a type", options: kindOptions)
                 menu("Priority", count: filter.priorities.count, search: "Find a priority", options: priorityOptions)
+                if !cycles.isEmpty { menu("Cycle", count: filter.cycles.count, search: "Find a cycle", options: cycleOptions) }
             }
-            let hidden = compact ? filter.stories.count + filter.kinds.count + filter.priorities.count : 0
+            let hidden = compact ? filter.stories.count + filter.kinds.count + filter.priorities.count + filter.cycles.count : 0
             ThemedDropdown(title: "More filters and sorting", theme: theme, value: hidden == 0 ? "More" : "More (\(hidden))", symbol: .listFilter,
                            tint: hidden == 0 ? nil : theme.accentDeep, placeholder: true, options: (compact ? compactOptions : []) + more).fixedSize()
             if active {
@@ -55,6 +56,7 @@ struct TaskFilterBar<Trailing: View>: View {
         var options: [DropdownOption] = [
             .submenu("Type", kindOptions, symbol: .shapes), .submenu("Priority", priorityOptions, symbol: .chart)
         ]
+        if !cycles.isEmpty { options.append(.submenu("Cycle", cycleOptions, symbol: .calendar)) }
         if !stories.isEmpty { options.insert(.submenu("Story", storyOptions, symbol: .bookmark), at: 0) }
         return options
     }
@@ -63,6 +65,13 @@ struct TaskFilterBar<Trailing: View>: View {
     private var storyOptions: [DropdownOption] {
         stories.map { story in
             DropdownOption(story.ticketID + " · " + story.label, image: story.kind.image, selected: filter.stories.contains(story.id)) { filter.stories.toggle(story.id) }
+        }
+    }
+    private var cycles: [TeamCycle] { store.plan.cycles }
+    /// The newest first, as those are looked at most.
+    private var cycleOptions: [DropdownOption] {
+        cycles.reversed().map { cycle in
+            DropdownOption(cycle.label, .calendar, selected: filter.cycles.contains(cycle.id), hint: cycle.phase() == .running ? "Now" : cycle.dates) { filter.cycles.toggle(cycle.id) }
         }
     }
     private var kindOptions: [DropdownOption] {

@@ -66,7 +66,8 @@ struct TasksView: View {
             catch { return }
             completingTaskIDs.removeAll()
         }
-        .onChange(of: pageTasks) { _, tasks in filter.prune(to: tasks) }
+        .onChange(of: pageTasks) { _, tasks in filter.prune(to: tasks, cycles: store.plan.cycles) }
+        .onChange(of: store.plan.cycles) { _, cycles in filter.prune(to: pageTasks, cycles: cycles) }
         .onChange(of: store.lanes) { _, lanes in
             if let selectedList, !lanes.contains(selectedList) { self.selectedList = nil }
         }
@@ -102,7 +103,7 @@ struct TasksView: View {
         sort = .manual
     }
     private func createTask(status: TaskBoardStatus? = nil) {
-        state.createTask(in: store, status: status, lane: selectedList, priority: filter.priorities.single, type: filter.kinds.single?.type)
+        state.createTask(in: store, status: status, lane: selectedList, priority: filter.priorities.single, type: filter.kinds.single?.type, cycle: filter.cycles.single)
     }
 
     private var projectSummary: String {
