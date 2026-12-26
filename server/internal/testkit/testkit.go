@@ -4,6 +4,7 @@ package testkit
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -19,6 +20,9 @@ import (
 	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
 	legacy "github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/notes"
+	"github.com/Priyadharshan0903/Foglio/server/internal/modules/tasks"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/changefeed"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -68,6 +72,20 @@ func Database(t *testing.T) (context.Context, *pgxpool.Pool) {
 	return ctx, pool
 }
 
+// Migrate takes turns with other packages. Without that, the migration tool finds its lock
+// taken and tries again only after five seconds.
+func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
+	return pool.AcquireFunc(ctx, func(conn *pgxpool.Conn) error {
+		const turn = 20260107
+		if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock($1)", turn); err != nil {
+			return err
+		}
+		migrated := database.Migrate(ctx, pool)
+		_, err := conn.Exec(ctx, "SELECT pg_advisory_unlock($1)", turn)
+		return errors.Join(migrated, err)
+	})
+}
+
 // Object is a decoded JSON object.
 type Object = map[string]any
 
@@ -92,13 +110,11 @@ func NewTeam(t *testing.T) *Team {
 func NewTeamWith(t *testing.T, app *githubapp.Client, logger *slog.Logger) *Team {
 	t.Helper()
 	ctx, pool := Database(t)
-	if err := database.Migrate(ctx, pool); err != nil {
+	if err := Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
 	s := &Team{Ctx: ctx, Pool: pool, GitHub: legacy.NewGitHub(pool, app, logger), Mux: http.NewServeMux()}
-	router := legacy.NewLocalRouter(s.Mux, pool, logger)
-	legacy.RegisterWorkspaces(router, pool, s.GitHub)
-	notes.Register(router, notes.NewService(pool))
+	AddTeamRoutes(legacy.NewLocalRouter(s.Mux, pool, logger), pool, s.GitHub)
 
 	const create = `{"organizationName":"Studio","teamName":"Platform","ticketKey":"PLAT"}`
 	first, other := s.Send(t, "a", "POST", "/v1/orgs", create, 200), s.Send(t, "c", "POST", "/v1/orgs", create, 200)
@@ -120,8 +136,30 @@ func NewTeamWith(t *testing.T, app *githubapp.Client, logger *slog.Logger) *Team
 	return s
 }
 
+// AddTeamRoutes connects every module, like the real server does.
+func AddTeamRoutes(router *httpapi.Router, pool *pgxpool.Pool, github *legacy.GitHub) {
+	taskService := tasks.NewService(pool, legacy.PullRequests{})
+	legacy.RegisterWorkspaces(router, pool, github, taskService)
+	tasks.Register(router, taskService)
+	notes.Register(router, notes.NewService(pool))
+	changefeed.Register(router, pool, map[string]changefeed.Loader{
+		tasks.Kind: changefeed.Items(taskService.Load),
+		notes.Kind: changefeed.Items(notes.Load),
+	})
+}
+
 // ID is a readable UUID for an item in a test.
 func ID(n int) string { return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }
+
+// NewTask is the body that creates a task. Extra fields start with a comma.
+func NewTask(id int, extra string) string {
+	return fmt.Sprintf(`{"id":%q,"title":"Task %d","statusId":"todo","rank":"n"%s}`, ID(id), id, extra)
+}
+
+// NewNote is the body that creates a note. Extra fields start with a comma.
+func NewNote(id int, extra string) string {
+	return fmt.Sprintf(`{"id":%q,"folder":"Platform"%s}`, ID(id), extra)
+}
 
 // NewOp is an Idempotency-Key that was not used before.
 func (s *Team) NewOp() string { return ID(900000 + int(s.operations.Add(1))) }

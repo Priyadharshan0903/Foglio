@@ -8,10 +8,6 @@ import (
 	"github.com/Priyadharshan0903/Foglio/server/internal/testkit"
 )
 
-func newNote(id int, extra string) string {
-	return fmt.Sprintf(`{"id":%q,"folder":"Platform"%s}`, testkit.ID(id), extra)
-}
-
 func TestNotes(t *testing.T) {
 	s := testkit.NewTeam(t)
 	notes := s.Path + "/notes"
@@ -30,20 +26,20 @@ func TestNotes(t *testing.T) {
 	}
 
 	createOp := s.NewOp()
-	first := s.SendOp(t, "a", "POST", notes, createOp, newNote(1, `,"title":"Plan","body":"# Plan\n"`), 200)
+	first := s.SendOp(t, "a", "POST", notes, createOp, testkit.NewNote(1, `,"title":"Plan","body":"# Plan\n"`), 200)
 	testkit.Expect(t, get(first, "note"), testkit.Object{"id": testkit.ID(1), "title": "Plan", "body": "# Plan\n", "folder": "Platform",
 		"pin": nil, "trashed": false, "trashedAt": nil, "conflictOf": nil, "version": 1.0})
-	s.SendOp(t, "a", "POST", notes, createOp, newNote(1, ""), 200)
-	s.SendOp(t, "a", "POST", s.Path+"/tasks", createOp, `{"id":"`+testkit.ID(1)+`","title":"Task","statusId":"todo","rank":"n"}`, 409)
-	s.Send(t, "a", "POST", notes, newNote(1, ""), 409)
+	s.SendOp(t, "a", "POST", notes, createOp, testkit.NewNote(1, ""), 200)
+	s.SendOp(t, "a", "POST", s.Path+"/tasks", createOp, testkit.NewTask(1, ""), 409)
+	s.Send(t, "a", "POST", notes, testkit.NewNote(1, ""), 409)
 	for _, body := range []string{
-		`{}`, fmt.Sprintf(`{"id":%q}`, testkit.ID(2)), newNote(2, `,"folder":" "`), newNote(2, `,"title":null`), newNote(2, `,"trashed":null`),
-		newNote(2, `,"body":"a\u0000b"`), newNote(2, `,"conflictOf":"`+testkit.ID(1)+`"`), newNote(2, `,"body":"`+strings.Repeat("x", 262_145)+`"`),
+		`{}`, fmt.Sprintf(`{"id":%q}`, testkit.ID(2)), testkit.NewNote(2, `,"folder":" "`), testkit.NewNote(2, `,"title":null`), testkit.NewNote(2, `,"trashed":null`),
+		testkit.NewNote(2, `,"body":"a\u0000b"`), testkit.NewNote(2, `,"conflictOf":"`+testkit.ID(1)+`"`), testkit.NewNote(2, `,"body":"`+strings.Repeat("x", 262_145)+`"`),
 	} {
 		s.Send(t, "a", "POST", notes, body, 400)
 	}
 	for _, c := range []struct{ method, path, body string }{
-		{"POST", notes, newNote(9, "")}, {"PATCH", one, `{"title":"Taken"}`}, {"DELETE", one, ""},
+		{"POST", notes, testkit.NewNote(9, "")}, {"PATCH", one, `{"title":"Taken"}`}, {"DELETE", one, ""},
 	} {
 		s.Send(t, "c", c.method, c.path, c.body, 403)
 	}
@@ -85,7 +81,7 @@ func TestNotes(t *testing.T) {
 	s.SendOp(t, "a", "DELETE", one, deleteOp, "", 204)
 	s.SendOp(t, "a", "DELETE", one, deleteOp, "", 204)
 	s.Send(t, "b", "PATCH", one, `{"title":"Back"}`, 404)
-	s.Send(t, "a", "POST", notes, newNote(1, ""), 409)
+	s.Send(t, "a", "POST", notes, testkit.NewNote(1, ""), 409)
 	testkit.Expect(t, get(s.Send(t, "a", "PATCH", notes+"/"+conflictOp, `{"title":"Mine"}`, 200), "note"), testkit.Object{"conflictOf": nil, "body": "B"})
 	page = s.Send(t, "b", "GET", fmt.Sprintf("%s/changes?after=%.0f", s.Path, page["cursor"]), "", 200)
 	testkit.Expect(t, page["changes"].([]any)[0].(testkit.Object), testkit.Object{"id": testkit.ID(1), "kind": "note"})

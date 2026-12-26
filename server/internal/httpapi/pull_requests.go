@@ -12,7 +12,10 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/Priyadharshan0903/Foglio/server/internal/database"
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
+	"github.com/Priyadharshan0903/Foglio/server/internal/modules/tasks"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/changefeed"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/logging"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -23,17 +26,6 @@ var (
 	ticketRef       = regexp.MustCompile(`[A-Za-z][A-Za-z0-9]{0,11}-[1-9][0-9]{0,17}`)
 	pullRequestPath = regexp.MustCompile(`^/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/([1-9][0-9]{0,17})(/.*)?$`)
 )
-
-type pullRequest struct {
-	RepositoryID int64  `json:"repositoryId"`
-	Repository   string `json:"repository"`
-	Number       int64  `json:"number"`
-	Title        string `json:"title"`
-	URL          string `json:"url"`
-	State        string `json:"state"`
-	Review       string `json:"review"`
-	Manual       bool   `json:"manual"`
-}
 
 type repository struct {
 	ID   int64  `json:"id"`
@@ -71,7 +63,7 @@ func syncPullRequest(ctx context.Context, q *db.Queries, repositoryID, number in
 	}
 	repository, only := pgtype.Int8{Int64: repositoryID, Valid: true}, pgtype.Int8{Int64: number, Valid: true}
 	for _, teamID := range teams {
-		tasks, err := q.RemoveStaleLinks(ctx, db.RemoveStaleLinksParams{TeamID: teamID, RepositoryID: repositoryID, Number: number})
+		affected, err := q.RemoveStaleLinks(ctx, db.RemoveStaleLinksParams{TeamID: teamID, RepositoryID: repositoryID, Number: number})
 		if err != nil {
 			return err
 		}
@@ -79,47 +71,40 @@ func syncPullRequest(ctx context.Context, q *db.Queries, repositoryID, number in
 		if err != nil {
 			return err
 		}
-		tasks = append(tasks, added...)
+		affected = append(affected, added...)
 		if changed {
 			linked, err := q.ListLinkedTasks(ctx, db.ListLinkedTasksParams{TeamID: teamID, RepositoryID: repositoryID, Number: only})
 			if err != nil {
 				return err
 			}
-			tasks = append(tasks, linked...)
+			affected = append(affected, linked...)
 		}
-		if err := recordTasks(ctx, q, teamID, pgtype.UUID{}, tasks); err != nil {
+		if err := tasks.RecordChanges(ctx, q, teamID, pgtype.UUID{}, affected); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func recordTasks(ctx context.Context, q *db.Queries, teamID, actor pgtype.UUID, tasks []pgtype.UUID) error {
-	seen := map[pgtype.UUID]bool{}
-	for _, id := range tasks {
-		if seen[id] {
-			continue
-		}
-		seen[id] = true
-		if err := q.RecordChange(ctx, db.RecordChangeParams{TeamID: teamID, Kind: "task", EntityID: id, ActorID: actor}); err != nil {
-			return err
-		}
-	}
-	return nil
+// PullRequests gives the tasks module what it needs from GitHub.
+type PullRequests struct{}
+
+func (PullRequests) LinkNewTask(ctx context.Context, q *db.Queries, team, task pgtype.UUID) error {
+	_, err := q.AddAutomaticLinks(ctx, db.AddAutomaticLinksParams{TeamID: team, TaskID: task})
+	return err
 }
 
-func addPullRequests(ctx context.Context, q *db.Queries, teamID pgtype.UUID, tasks map[pgtype.UUID]*task, ids []pgtype.UUID) error {
-	rows, err := q.ListTaskPullRequests(ctx, db.ListTaskPullRequestsParams{TeamID: teamID, Ids: ids})
+func (PullRequests) ForTasks(ctx context.Context, q *db.Queries, team pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID][]tasks.PullRequest, error) {
+	rows, err := q.ListTaskPullRequests(ctx, db.ListTaskPullRequestsParams{TeamID: team, Ids: ids})
 	if err != nil {
-		return err
+		return nil, err
 	}
+	linked := map[pgtype.UUID][]tasks.PullRequest{}
 	for _, row := range rows {
-		if t := tasks[row.TaskID]; t != nil {
-			t.PullRequests = append(t.PullRequests, pullRequest{RepositoryID: row.RepositoryID, Repository: row.Repository,
-				Number: row.Number, Title: row.Title, URL: row.Url, State: row.State, Review: row.Review, Manual: row.Manual})
-		}
+		linked[row.TaskID] = append(linked[row.TaskID], tasks.PullRequest{RepositoryID: row.RepositoryID, Repository: row.Repository,
+			Number: row.Number, Title: row.Title, URL: row.Url, State: row.State, Review: row.Review, Manual: row.Manual})
 	}
-	return nil
+	return linked, nil
 }
 
 // parsePullRequestURL accepts only github.com, including its Files and Commits tabs.
@@ -136,7 +121,10 @@ func parsePullRequestURL(raw string) (name string, number int64, ok bool) {
 	return match[1], number, err == nil
 }
 
-func linkPullRequest(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, error) {
+// links are the routes that connect a pull request to a task by hand.
+type links struct{ tasks *tasks.Service }
+
+func (l links) add(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, error) {
 	var teamID, taskID pgtype.UUID
 	var input struct {
 		URL string `json:"url"`
@@ -149,7 +137,7 @@ func linkPullRequest(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, er
 		return nil, newError(400, "Paste a link to a pull request on github.com.")
 	}
 	ctx := r.Context()
-	if err := requireMember(ctx, q, teamID, actor); err != nil {
+	if err := changefeed.RequireMember(ctx, q, teamID, actor); err != nil {
 		return nil, err
 	}
 	found, err := q.FindPullRequest(ctx, db.FindPullRequestParams{TeamID: teamID, Repository: name, Number: number})
@@ -159,32 +147,36 @@ func linkPullRequest(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, er
 	if err := q.LockRepository(ctx, found.RepositoryID); err != nil {
 		return nil, err
 	}
-	w, replayed, err := beginWrite(r, q, actor, taskID)
+	w, replayed, err := beginTaskWrite(r, q, actor, taskID)
 	if err != nil {
 		return nil, err
 	}
-	current, err := w.task(ctx)
+	current, err := l.tasks.Find(ctx, q, teamID, taskID)
 	if err != nil || replayed {
 		return current, err
 	}
-	if err := q.LinkPullRequest(ctx, db.LinkPullRequestParams{TeamID: teamID, TaskID: taskID,
-		RepositoryID: found.RepositoryID, Number: found.Number, ChangedBy: actor}); err != nil {
-		return nil, invalidReference(err)
+	err = q.LinkPullRequest(ctx, db.LinkPullRequestParams{TeamID: teamID, TaskID: taskID,
+		RepositoryID: found.RepositoryID, Number: found.Number, ChangedBy: actor})
+	if database.IsInvalidReference(err) {
+		return nil, badInput
+	}
+	if err != nil {
+		return nil, err
 	}
 	if err := w.Record(ctx); err != nil {
 		return nil, err
 	}
-	return w.task(ctx)
+	return l.tasks.Find(ctx, q, teamID, taskID)
 }
 
-func unlinkPullRequest(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, error) {
+func (l links) remove(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, error) {
 	var taskID pgtype.UUID
 	repositoryID, repoErr := strconv.ParseInt(r.PathValue("repository"), 10, 64)
 	number, numberErr := strconv.ParseInt(r.PathValue("number"), 10, 64)
 	if taskID.Scan(r.PathValue("task")) != nil || repoErr != nil || numberErr != nil || r.ContentLength != 0 {
 		return nil, badInput
 	}
-	w, replayed, err := beginWrite(r, q, actor, taskID)
+	w, replayed, err := beginTaskWrite(r, q, actor, taskID)
 	if err != nil || replayed {
 		return nil, err
 	}
@@ -199,12 +191,12 @@ func unlinkPullRequest(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, 
 	return nil, w.Record(r.Context())
 }
 
-func requireMember(ctx context.Context, q *db.Queries, teamID, actor pgtype.UUID) error {
-	member, err := q.IsTeamMember(ctx, db.IsTeamMemberParams{TeamID: teamID, UserID: actor})
-	if err == nil && !member {
-		return noTeamAccess
+func beginTaskWrite(r *http.Request, q *db.Queries, actor, taskID pgtype.UUID) (changefeed.Write, bool, error) {
+	op, err := changefeed.FromRequest(r, actor, tasks.Kind, taskID)
+	if err != nil {
+		return changefeed.Write{}, false, err
 	}
-	return err
+	return changefeed.Begin(r.Context(), q, op)
 }
 
 func requireManager(ctx context.Context, q *db.Queries, teamID, actor pgtype.UUID) error {
@@ -220,7 +212,7 @@ func listRepositories(r *http.Request, q *db.Queries, actor pgtype.UUID) (any, e
 	if teamID.Scan(r.PathValue("team")) != nil {
 		return nil, badInput
 	}
-	if err := requireMember(r.Context(), q, teamID, actor); err != nil {
+	if err := changefeed.RequireMember(r.Context(), q, teamID, actor); err != nil {
 		return nil, err
 	}
 	return teamRepositories(r.Context(), q, teamID)
@@ -264,11 +256,11 @@ func (g *GitHub) connectRepository(r *http.Request, q *db.Queries, actor pgtype.
 		return nil, err
 	}
 	if added == 1 {
-		tasks, err := q.AddAutomaticLinks(ctx, db.AddAutomaticLinksParams{TeamID: teamID, RepositoryID: pgtype.Int8{Int64: id, Valid: true}})
+		affected, err := q.AddAutomaticLinks(ctx, db.AddAutomaticLinksParams{TeamID: teamID, RepositoryID: pgtype.Int8{Int64: id, Valid: true}})
 		if err != nil {
 			return nil, err
 		}
-		if err := recordTasks(ctx, q, teamID, actor, tasks); err != nil {
+		if err := tasks.RecordChanges(ctx, q, teamID, actor, affected); err != nil {
 			return nil, err
 		}
 	}
@@ -307,12 +299,12 @@ func disconnectRepository(r *http.Request, q *db.Queries, actor pgtype.UUID) (an
 }
 
 func dropRepository(ctx context.Context, q *db.Queries, teamID pgtype.UUID, id int64, actor pgtype.UUID) error {
-	tasks, err := q.ListLinkedTasks(ctx, db.ListLinkedTasksParams{TeamID: teamID, RepositoryID: id})
+	affected, err := q.ListLinkedTasks(ctx, db.ListLinkedTasksParams{TeamID: teamID, RepositoryID: id})
 	if err != nil {
 		return err
 	}
 	if err := q.DisconnectRepository(ctx, db.DisconnectRepositoryParams{TeamID: teamID, RepositoryID: id}); err != nil {
 		return err
 	}
-	return recordTasks(ctx, q, teamID, actor, tasks)
+	return tasks.RecordChanges(ctx, q, teamID, actor, affected)
 }

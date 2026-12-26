@@ -391,8 +391,8 @@ func TestConnectGitHub(t *testing.T) {
 func TestSharedRepositories(t *testing.T) {
 	g := newGitHubTeam(t)
 	otherOrg := orgOf(t, g.syncTeam, g.otherPath)
-	g.send(t, "a", "POST", g.path+"/tasks", newTask(1, ""), 200)
-	g.send(t, "c", "POST", g.otherPath+"/tasks", newTask(1, ""), 200)
+	g.send(t, "a", "POST", g.path+"/tasks", newTask(1), 200)
+	g.send(t, "c", "POST", g.otherPath+"/tasks", newTask(1), 200)
 	g.deliver(githubEvent{repository: 7, number: 5, second: 1, title: "PLAT-1"})
 	repo := func(path string, id int) string { return fmt.Sprintf("%s/repositories/%d", path, id) }
 	g.send(t, "a", "PUT", repo(g.path, 7), "", 404)
@@ -462,7 +462,7 @@ func TestConcurrentRepositoryAccess(t *testing.T) {
 	otherOrg := orgOf(t, g.syncTeam, g.otherPath)
 	g.connect(t, "a", g.org)
 	g.connect(t, "c", otherOrg)
-	g.send(t, "a", "POST", g.path+"/tasks", newTask(1, ""), 200)
+	g.send(t, "a", "POST", g.path+"/tasks", newTask(1), 200)
 	for round := range 12 {
 		g.github.set(func(f *fakeGitHub) { f.repos = []int{7, 8} })
 		g.access(t, "installation")
@@ -499,7 +499,7 @@ func TestImportPullRequests(t *testing.T) {
 	g := newGitHubTeam(t)
 	g.connect(t, "a", g.org)
 	for i := 1; i <= 3; i++ {
-		g.send(t, "a", "POST", g.path+"/tasks", newTask(i, ""), 200)
+		g.send(t, "a", "POST", g.path+"/tasks", newTask(i), 200)
 	}
 	pull := func(number int, title, state, at string, merged any) object {
 		return object{"number": number, "title": title, "body": nil, "html_url": fmt.Sprintf("https://github.com/studio/repo7/pull/%d", number),
@@ -669,7 +669,7 @@ func TestCatchUp(t *testing.T) {
 	g := newGitHubTeam(t)
 	g.connect(t, "a", g.org)
 	for i := 1; i <= 3; i++ {
-		g.send(t, "a", "POST", g.path+"/tasks", newTask(i, ""), 200)
+		g.send(t, "a", "POST", g.path+"/tasks", newTask(i), 200)
 	}
 	at := func(ago time.Duration) string { return time.Now().Add(-ago).UTC().Format(time.RFC3339) }
 	pull := func(number int, title, state string, ago time.Duration) object {

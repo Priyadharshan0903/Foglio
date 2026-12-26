@@ -79,9 +79,9 @@ func TestPullRequestLinks(t *testing.T) {
 		}
 	}
 	for i := 1; i <= 3; i++ {
-		g.send(t, "a", "POST", tasks, newTask(i, ""), 200)
+		g.send(t, "a", "POST", tasks, newTask(i), 200)
 	}
-	g.send(t, "c", "POST", g.otherPath+"/tasks", newTask(1, ""), 200)
+	g.send(t, "c", "POST", g.otherPath+"/tasks", newTask(1), 200)
 	cursor := 0.0
 	// changed returns the tasks sent since the last call.
 	changed := func() map[string]object {
@@ -227,9 +227,9 @@ func TestConcurrentPullRequests(t *testing.T) {
 	g.connect(t, "c", orgOf(t, g.syncTeam, g.otherPath))
 	const count = 12
 	for i := 1; i <= count; i++ {
-		g.send(t, "a", "POST", g.path+"/tasks", newTask(i, ""), 200)
+		g.send(t, "a", "POST", g.path+"/tasks", newTask(i), 200)
 	}
-	g.send(t, "c", "POST", g.otherPath+"/tasks", newTask(1, ""), 200)
+	g.send(t, "c", "POST", g.otherPath+"/tasks", newTask(1), 200)
 	g.deliver(githubEvent{repository: 7, number: 100, second: 1, title: "First"})
 	var wg sync.WaitGroup
 	results := make(chan string, 100)
@@ -272,7 +272,7 @@ func TestPullRequestBeforeItsTask(t *testing.T) {
 		return strings.Join(out, " ")
 	}
 	for i := 1; i <= 2; i++ {
-		if got := numbers(g.send(t, "a", "POST", g.path+"/tasks", newTask(i, ""), 200)); got != "1" {
+		if got := numbers(g.send(t, "a", "POST", g.path+"/tasks", newTask(i), 200)); got != "1" {
 			t.Fatalf("new task %d has pull requests %q, want 1", i, got)
 		}
 	}
@@ -294,7 +294,7 @@ func TestTaskAndPullRequestTogether(t *testing.T) {
 	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
 	var wg sync.WaitGroup
 	for i := 1; i <= 12; i++ {
-		wg.Go(func() { g.send(t, "a", "POST", g.path+"/tasks", newTask(i, ""), 200) })
+		wg.Go(func() { g.send(t, "a", "POST", g.path+"/tasks", newTask(i), 200) })
 		wg.Go(func() { g.deliver(githubEvent{repository: 7, number: i, second: i, title: fmt.Sprintf("PLAT-%d", i)}) })
 	}
 	wg.Wait()

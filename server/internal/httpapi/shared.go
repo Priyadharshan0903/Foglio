@@ -3,9 +3,11 @@
 package httpapi
 
 import (
-	"github.com/Priyadharshan0903/Foglio/server/internal/database"
+	"errors"
+
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/changefeed"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
+	"github.com/jackc/pgx/v5"
 )
 
 type apiError = httpapi.Error
@@ -19,11 +21,11 @@ var (
 	forbidden    = httpapi.Forbidden
 	noTeamAccess = changefeed.ErrNoTeamAccess
 	itemGone     = changefeed.ErrItemGone
-	validText    = database.ValidText
-	optionalText = database.ValidOptionalText
-	text         = database.Text
-	textOrNil    = database.TextOrNil
-	uuidValue    = database.UUID
-	uuidOrNil    = database.UUIDOrNil
-	timeOrNil    = database.TimeOrNil
 )
+
+func orNotFound(err error, problem *apiError) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return problem
+	}
+	return err
+}

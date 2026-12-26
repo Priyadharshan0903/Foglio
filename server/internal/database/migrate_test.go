@@ -4,7 +4,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/Priyadharshan0903/Foglio/server/internal/database"
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
 	"github.com/Priyadharshan0903/Foglio/server/internal/testkit"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -24,7 +23,7 @@ func TestTeamFoundation(t *testing.T) {
 		t.Fatal("empty schema reported ready")
 	}
 	for range 2 {
-		if err := database.Migrate(ctx, pool); err != nil {
+		if err := testkit.Migrate(ctx, pool); err != nil {
 			t.Fatal(err)
 		}
 	}

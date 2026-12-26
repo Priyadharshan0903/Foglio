@@ -53,7 +53,7 @@ server/
     testkit/             shared test helpers
 ```
 
-> **We are still moving to this.** [`internal/modules/notes`](internal/modules/notes) is done, so copy its shape. The other features are still in `internal/httpapi` with their API tests in `internal/database`, and move one at a time. Until then `database`, `signin`, `githubapp` and `webpage` stay directly in `internal`. Put a new feature in `internal/modules`. Do not move old code in the same pull request as a feature.
+> **We are still moving to this.** [`notes`](internal/modules/notes) and [`tasks`](internal/modules/tasks) are done. Copy the shape of `notes`, the smaller one. Organizations and GitHub are still in `internal/httpapi` with their API tests in `internal/database`, and move one at a time. Until then `database`, `signin`, `githubapp` and `webpage` stay directly in `internal`. Put a new feature in `internal/modules`. Do not move old code in the same pull request as a feature.
 
 Inside a module:
 
@@ -71,7 +71,7 @@ A small module can use fewer files. Split a large one by topic, such as `service
 
 1. `platform` never imports a module.
 2. A module writes only to its own tables. To change another module's data, call that module's service.
-3. Modules never import each other in a circle. When both need each other, one declares a small interface for what it needs and `cmd/foglio` passes in the other. For example, a new task has to be linked to pull requests that already mention it. `github` imports `tasks`, so `tasks` declares the interface.
+3. Modules never import each other in a circle. When both need each other, one declares a small interface for what it needs and `cmd/foglio` passes in the other. For example, a new task has to be linked to pull requests that already mention it. `github` imports `tasks`, so `tasks` declares the [`PullRequests`](internal/modules/tasks/types.go) interface.
 4. There is one `go.mod`, and one shared list of migrations, because the tables refer to each other.
 
 The linter checks rule 1, and Go refuses circular imports. Rule 2 is checked in review.
@@ -151,7 +151,7 @@ Follow [Effective Go](https://go.dev/doc/effective_go) and [Go Code Review Comme
 
 **Transactions**
 
-- Use `database.Transaction`, which stops after five seconds. For a team's items, call `changefeed.Begin` first and `Record` last. They check access, take the lock, spot a repeated `Idempotency-Key` and tell other Macs.
+- Use `database.Transaction`, which stops after five seconds. For a team's items, call `changefeed.Begin` first and `Record` last. They check access, take the lock, spot a repeated `Idempotency-Key` and tell other Macs. A new kind of item also needs a loader where `cmd/foglio` registers the change feed.
 - A change and its row in `changes` or `org_member_events` are saved together or not at all.
 - Lock in this order: GitHub installation, repository, then teams by ID. A different order can leave two requests waiting for each other forever.
 - Never call another service while holding a transaction. Finish it first.

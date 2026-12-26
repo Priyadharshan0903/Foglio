@@ -1,10 +1,12 @@
 package database
 
 import (
+	"errors"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -49,4 +51,25 @@ func TimeOrNil(t pgtype.Timestamptz) *time.Time {
 	}
 	utc := t.Time.UTC()
 	return &utc
+}
+
+func Time(t *time.Time) pgtype.Timestamptz {
+	if t == nil {
+		return pgtype.Timestamptz{}
+	}
+	return pgtype.Timestamptz{Time: *t, Valid: true}
+}
+
+func Int(n *int32) pgtype.Int4 {
+	if n == nil {
+		return pgtype.Int4{}
+	}
+	return pgtype.Int4{Int32: *n, Valid: true}
+}
+
+// IsInvalidReference is true when a row names another one that does not exist, or breaks a
+// CHECK such as a task being its own parent.
+func IsInvalidReference(err error) bool {
+	var failed *pgconn.PgError
+	return errors.As(err, &failed) && (failed.Code == "23503" || failed.Code == "23514")
 }

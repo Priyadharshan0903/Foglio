@@ -13,7 +13,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Priyadharshan0903/Foglio/server/internal/database"
 	"github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
 	"github.com/Priyadharshan0903/Foglio/server/internal/testkit"
 )
@@ -34,7 +33,7 @@ func review(action, state string, id, reviewer int, second string) string {
 
 func TestGitHubWebhook(t *testing.T) {
 	ctx, pool := testkit.Database(t)
-	if err := database.Migrate(ctx, pool); err != nil {
+	if err := testkit.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
 	var logs bytes.Buffer

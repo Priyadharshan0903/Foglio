@@ -12,7 +12,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const kind = "note"
+// Kind marks a note in the team's changes.
+const Kind = "note"
 
 var errNotInTrash = httpapi.NewError(409, "Move this note to the trash before deleting it.")
 

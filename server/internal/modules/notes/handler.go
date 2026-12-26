@@ -19,7 +19,7 @@ func (h handler) create(r *http.Request, user pgtype.UUID) (any, error) {
 	if !httpapi.Read(r, &input) || !input.ID.Valid {
 		return nil, httpapi.BadInput
 	}
-	op, err := changefeed.FromRequest(r, user, kind, input.ID)
+	op, err := changefeed.FromRequest(r, user, Kind, input.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -61,5 +61,5 @@ func operation(r *http.Request, user pgtype.UUID) (changefeed.Operation, error) 
 	if id.Scan(r.PathValue("note")) != nil {
 		return changefeed.Operation{}, httpapi.BadInput
 	}
-	return changefeed.FromRequest(r, user, kind, id)
+	return changefeed.FromRequest(r, user, Kind, id)
 }
