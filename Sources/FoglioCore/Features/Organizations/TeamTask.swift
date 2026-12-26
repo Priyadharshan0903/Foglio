@@ -1,8 +1,8 @@
 #if FOGLIO_DEV
 import Foundation
 
-/// The task fields that teammates share. Lanes, attachments, related links and the
-/// free-text assignee have no place on the server yet and stay on this Mac.
+/// The task fields that teammates share. Lanes, attachments, related links and a typed
+/// assignee have no place on the server and stay on this Mac.
 struct TeamTaskFields: Codable, Equatable {
     var title: String
     var description: String
@@ -10,6 +10,8 @@ struct TeamTaskFields: Codable, Equatable {
     var rank: String
     var type: TaskType
     var priority: Int
+    /// Absent in files from before people could be assigned.
+    var assigneeId: UUID?
     var project: String?
     var labels: [String]
     var dueAt: Date?
@@ -29,6 +31,7 @@ struct TeamTaskFields: Codable, Equatable {
         self.rank = rank
         type = task.taskType
         priority = task.taskPriority.rawValue
+        assigneeId = task.assigneeID
         project = task.project.flatMap { $0.isEmpty ? nil : $0 }
         labels = task.labels ?? []
         dueAt = task.dueDate.map { Date(timeIntervalSince1970: $0.timeIntervalSince1970.rounded(.down)) }
@@ -49,6 +52,7 @@ struct TeamTaskFields: Codable, Equatable {
         add("rank", \.rank) { $0 }
         add("type", \.type) { $0.rawValue }
         add("priority", \.priority) { $0 }
+        add("assigneeId", \.assigneeId) { $0?.uuidString }
         add("project", \.project) { $0 }
         add("labels", \.labels) { $0 }
         add("dueAt", \.dueAt) { $0?.formatted(.iso8601) }
@@ -65,7 +69,7 @@ struct TeamTaskFields: Codable, Equatable {
             if self[keyPath: path] == base[keyPath: path] { result[keyPath: path] = server[keyPath: path] }
         }
         take(\.title); take(\.description); take(\.statusId); take(\.rank); take(\.type); take(\.priority)
-        take(\.project); take(\.labels); take(\.dueAt); take(\.estimate); take(\.parentId); take(\.blockedBy)
+        take(\.assigneeId); take(\.project); take(\.labels); take(\.dueAt); take(\.estimate); take(\.parentId); take(\.blockedBy)
         return result
     }
 }
@@ -148,6 +152,7 @@ struct TeamChanges: Decodable {
 
 protocol TeamTaskAPI {
     func statuses(team: UUID) async throws -> [TaskBoardStatus]
+    func members(team: UUID) async throws -> [OrganizationMember]
     func changes(team: UUID, after cursor: Int) async throws -> TeamChanges
     func createTask(team: UUID, id: UUID, fields: [String: Any]) async throws -> TeamTask
     func updateTask(team: UUID, id: UUID, fields: [String: Any]) async throws -> TeamTask
