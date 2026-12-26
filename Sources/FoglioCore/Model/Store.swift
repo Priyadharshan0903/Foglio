@@ -55,6 +55,9 @@ final class Store {
         return TaskSort.newest.ordered(tasks.filter { !seen.contains($0.id) }) + known
     }
 
+    /// Unused in Personal, which never sends anything.
+    private(set) var teamNotes = TeamNoteMarks()
+
     /// Set by team sync, and empty in Personal.
     var pullRequests: [UUID: [TaskPullRequest]] = [:]
     /// Set by team sync, and empty in Personal. Includes people who left.
@@ -63,10 +66,16 @@ final class Store {
 
     let root: URL
     private let teamKey: String?
+    var isTeam: Bool { teamKey != nil }
     @ObservationIgnored private(set) var persistenceError: String?
     @ObservationIgnored var editingTaskIds: Set<UUID> = []
     /// Called after a task or its order changes, but not for changes that sync applies.
     @ObservationIgnored var onTaskChange: (() -> Void)?
+    /// The same, for notes.
+    @ObservationIgnored var onNoteChange: (() -> Void)?
+    @ObservationIgnored private var editingNoteFields: [UUID: Set<NoteField>] = [:]
+    /// Notes with the cursor in them.
+    var editingNoteIds: Set<UUID> { Set(editingNoteFields.keys) }
     func clearPersistenceError() { persistenceError = nil }
     private var loaded = false
 
@@ -83,6 +92,8 @@ final class Store {
 
     /// Pending debounced disk writes, keyed by note.
     private var pendingSaves: [UUID: Task<Void, Never>] = [:]
+    /// Notes whose latest text could not be written, so it is only in memory.
+    @ObservationIgnored private var unwritten: Set<UUID> = []
 
     init(root: URL? = nil, teamKey: String? = nil) {
         self.teamKey = teamKey
@@ -95,6 +106,7 @@ final class Store {
 
     private var notesDir: URL { root.appendingPathComponent("notes", isDirectory: true) }
     private var trashDir: URL { root.appendingPathComponent("trash", isDirectory: true) }
+    private var teamNotesURL: URL { root.appendingPathComponent("team-notes.json") }
     private var foldersURL: URL { root.appendingPathComponent("folders.json") }
     private var lanesURL: URL { root.appendingPathComponent("lanes.json") }
     private var workspaceURL: URL { root.appendingPathComponent("task-workspace.json") }
@@ -113,6 +125,7 @@ final class Store {
 
         notes = loadNotes()
         trash = loadTrash()
+        if isTeam { loadTeamNotes() }
 
         // Only a genuinely new directory receives the welcome note. Emptying
         // a library or importing an empty archive must stay empty on relaunch.
@@ -323,6 +336,17 @@ final class Store {
     /// deleting is `trashNote`, and the only routes to real destruction are
     /// emptying the trash, deleting from inside it, or the ten-day purge.
     private func destroyNote(id: UUID) {
+        if isTeam {
+            var marks = teamNotes
+            if marks.onlyHere.remove(id) == nil, !marks.deleted.contains(id) { marks.deleted.append(id) }
+            guard save(marks) else { return }
+        }
+        forgetNote(id: id)
+        onNoteChange?()
+    }
+
+    private func forgetNote(id: UUID) {
+        unwritten.remove(id)
         pendingSaves[id]?.cancel()
         pendingSaves[id] = nil
 
@@ -467,6 +491,7 @@ final class Store {
         if (try? NoteFile.encode(note).write(to: to, atomically: true, encoding: .utf8)) != nil {
             try? FileManager.default.removeItem(at: source.appendingPathComponent(name))
         }
+        onNoteChange?()
     }
 
     // MARK: - Folders
@@ -540,6 +565,12 @@ final class Store {
     private func saveFolders() { write(folders, to: foldersURL) }
 
     private func saveNote(_ note: Note) {
+        writeNote(note)
+        onNoteChange?()
+    }
+
+    @discardableResult
+    private func writeNote(_ note: Note) -> Bool {
         // A folder move or link change can happen while a typing save is
         // queued. That older snapshot must not overwrite this newer value.
         pendingSaves[note.id]?.cancel()
@@ -554,7 +585,13 @@ final class Store {
                 try FileManager.default.removeItem(at: notesDir.appendingPathComponent(previous))
             }
             fileNames[note.id] = name
-        } catch { persistenceError = error.localizedDescription }
+            unwritten.remove(note.id)
+            return true
+        } catch {
+            persistenceError = error.localizedDescription
+            unwritten.insert(note.id)
+            return false
+        }
     }
 
     private func saveNotes() { notes.forEach(saveNote) }
@@ -1012,6 +1049,133 @@ final class Store {
         saveTasks()
     }
 
+    // MARK: - Team notes
+
+    /// Before team notes were shared, Foglio said that notes stay on this Mac. The ones it
+    /// finds without this file were written under that promise, so they are not sent.
+    private func loadTeamNotes() {
+        if let marks = decode(TeamNoteMarks.self, from: teamNotesURL) { teamNotes = marks; return }
+        teamNotes.onlyHere = Set((notes + trash).map(\.id))
+        // A file without an ID gets a new one at each launch, and would then look new.
+        for note in notes where !hasID(note, at: notesDir.appendingPathComponent(fileNames[note.id] ?? "")) { writeNote(note) }
+        for note in trash {
+            let url = trashDir.appendingPathComponent(trashFileNames[note.id] ?? "")
+            if !hasID(note, at: url) { try? NoteFile.encode(note).write(to: url, atomically: true, encoding: .utf8) }
+        }
+        save(teamNotes)
+    }
+
+    private func hasID(_ note: Note, at url: URL) -> Bool {
+        (try? String(contentsOf: url, encoding: .utf8))?.range(of: note.id.uuidString, options: .caseInsensitive) != nil
+    }
+
+    @discardableResult
+    private func save(_ marks: TeamNoteMarks) -> Bool {
+        guard write(marks, to: teamNotesURL) else { return false }
+        if marks != teamNotes { teamNotes = marks }
+        return true
+    }
+
+    /// The notes that teammates cannot see yet.
+    var unsharedNotes: [Note] { teamNotes.onlyHere.isEmpty ? [] : notes.filter { teamNotes.onlyHere.contains($0.id) } }
+
+    func shareNotes(_ ids: some Sequence<UUID>) {
+        var marks = teamNotes
+        marks.onlyHere.subtract(ids)
+        if save(marks) { onNoteChange?() }
+    }
+
+    func setEditing(_ field: NoteField, of note: UUID, _ editing: Bool) {
+        if editing { editingNoteFields[note, default: []].insert(field); return }
+        guard editingNoteFields[note]?.remove(field) != nil, editingNoteFields[note]?.isEmpty == true else { return }
+        stopEditing(note)
+    }
+
+    /// Teammates' changes to the note were held back until now.
+    func stopEditing(_ note: UUID) {
+        if editingNoteFields.removeValue(forKey: note) != nil { onNoteChange?() }
+    }
+
+    /// The text must be on disk before the server has it. After a crash, an older file
+    /// would otherwise look like a newer edit. A new note is always written, because a
+    /// file added by hand has no ID yet.
+    func saveBeforeSending(_ id: UUID, new: Bool = false) -> Bool {
+        guard let note = note(id: id), new || pendingSaves[id] != nil || unwritten.contains(id) else { return true }
+        return writeNote(note)
+    }
+
+    /// Writes the result of a sync. Each file is replaced on its own, so after a failed
+    /// write the next sync does the rest.
+    func applyTeamNotes(_ changed: [Note], removed: Set<UUID>, returned: Set<UUID>, shared: Set<UUID>) -> Bool {
+        let before = Dictionary((notes + trash).map { ($0.id, $0) }) { note, _ in note }
+        var list = folders, left: Set<Folder> = []
+        for note in changed {
+            guard place(note) else { return false }
+            let old = before[note.id]?.folder
+            if let old, old != note.folder { left.insert(old) }
+            guard note.deletedAt == nil else { continue }
+            if let index = list.firstIndex(of: note.folder) {
+                // A teammate changed only the capitals in the folder's name.
+                if old == note.folder, old?.rawValue != note.folder.rawValue { list[index] = note.folder }
+            } else { list.append(note.folder) }
+        }
+        for id in removed { forgetNote(id: id) }
+        if changed.contains(where: { before[$0.id] == nil }) {
+            notes.sort { $0.updatedAt > $1.updatedAt }
+            trash.sort { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
+        }
+        // Teammates never see an empty folder, so a renamed one must not stay behind here.
+        let used = Set((notes + trash).map(\.folder))
+        list.removeAll { $0 != .scratch && left.contains($0) && !used.contains($0) }
+        if list.map(\.rawValue) != folders.map(\.rawValue) {
+            folders = list
+            saveFolders()
+        }
+        var marks = teamNotes
+        marks.deleted.removeAll(where: returned.contains)
+        marks.onlyHere.subtract(shared)
+        return marks == teamNotes || save(marks)
+    }
+
+    /// Puts a note in the list and directory it belongs to, and removes its old file last.
+    private func place(_ note: Note) -> Bool {
+        pendingSaves.removeValue(forKey: note.id)?.cancel()
+        let trashed = note.deletedAt != nil, name = NoteFile.filename(for: note)
+        let directory = trashed ? trashDir : notesDir, url = directory.appendingPathComponent(name)
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try NoteFile.encode(note).write(to: url, atomically: true, encoding: .utf8)
+        } catch { persistenceError = error.localizedDescription; return false }
+        for old in [fileNames[note.id].map(notesDir.appendingPathComponent), trashFileNames[note.id].map(trashDir.appendingPathComponent)] {
+            if let old, old.path != url.path { try? FileManager.default.removeItem(at: old) }
+        }
+        (fileNames[note.id], trashFileNames[note.id]) = trashed ? (nil, name) : (name, nil)
+        unwritten.remove(note.id)
+        if trashed {
+            notes.removeAll { $0.id == note.id }
+            if let index = trash.firstIndex(where: { $0.id == note.id }) { trash[index] = note } else { trash.insert(note, at: 0) }
+        } else {
+            trash.removeAll { $0.id == note.id }
+            if let index = notes.firstIndex(where: { $0.id == note.id }) { notes[index] = note } else { notes.insert(note, at: 0) }
+        }
+        return true
+    }
+
+    func forgetDeletedNote(_ id: UUID) {
+        var marks = teamNotes
+        marks.deleted.removeAll { $0 == id }
+        save(marks)
+    }
+
+    /// Gives a note a new ID, because the server never reuses the one of a deleted note.
+    func replaceNoteID(_ old: UUID) -> UUID? {
+        guard var note = note(id: old) ?? trash.first(where: { $0.id == old }) else { return nil }
+        note.id = UUID()
+        guard place(note) else { return nil }
+        forgetNote(id: old)
+        return note.id
+    }
+
     var pinTargets: [String] {
         tasks.filter { !$0.done }.map(\.label)
     }
@@ -1031,6 +1195,10 @@ final class Store {
 
         notes = archive.notes
         trash = archive.trash ?? []
+        if isTeam {
+            let imported = Set((notes + trash).map(\.id))
+            save(TeamNoteMarks(deleted: teamNotes.deleted.filter { !imported.contains($0) }, onlyHere: teamNotes.onlyHere.intersection(imported)))
+        }
         tasks = archive.tasks
         // A person from another team keeps only their name here.
         for i in tasks.indices where !people.contains(where: { $0.id == tasks[i].assigneeID }) { tasks[i].assigneeID = nil }
