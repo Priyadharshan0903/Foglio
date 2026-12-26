@@ -371,6 +371,7 @@ private func checkDisposableAPIIfRequested() async {
         let discussed = UUID()
         _ = try await owner.createTask(team: id, id: discussed, fields: ["title": "Discussed", "statusId": "todo", "rank": "zz"])
         await commentScenarios("Go server", team: id, task: discussed, first: FakeCommentAPI(owner), second: FakeCommentAPI(guest))
+        try await inboxScenario(team: added.organizations[0].teams.first { $0.id == id }!, owner: owner, guest: guest)
         await checkPullRequests(port: port, owner: owner, guest: guest, team: added.organizations[0].teams.first { $0.id == id }!)
         try await checkMembers(organization: organization.id, owner: owner, guest: guest)
     } catch { Check.expect(false, "native client integration failed — \(error.localizedDescription)") }
