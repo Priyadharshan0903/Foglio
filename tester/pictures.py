@@ -42,16 +42,19 @@ def build():
 
 
 def take(person, team, program, folder, tickets=None):
+    """The app's library and settings are removed here, because an app that fails cannot do it."""
     folder.mkdir(parents=True, exist_ok=True)
     for old in folder.glob("*.png"):
         old.unlink()
     env = {**os.environ, "TESTER_PORT": str(person.port), "TESTER_KEY": person.key, "TESTER_TEAM": team, "TESTER_OUTPUT": str(folder)}
     if tickets:
         env["TESTER_TICKETS"] = tickets
-    try:
-        done = subprocess.run([program], env=env, cwd=APP, capture_output=True, text=True, timeout=120)
-    except subprocess.TimeoutExpired:
-        raise Problem("The app took more than two minutes to take its pictures.") from None
+    with tempfile.TemporaryDirectory(prefix="foglio-tester-", ignore_cleanup_errors=True) as temporary:
+        env["TESTER_TEMPORARY"] = temporary
+        try:
+            done = subprocess.run([program], env=env, cwd=APP, capture_output=True, text=True, timeout=120)
+        except subprocess.TimeoutExpired:
+            raise Problem("The app took more than two minutes to take its pictures.") from None
     if done.returncode:
         raise Problem(f"No pictures for {person.name}. {done.stderr.strip()[-1500:]}")
     return sorted(folder.glob("*.png"))

@@ -4,7 +4,7 @@ import SwiftUI
 
 // The tester puts this in place of the start of the app's own tests, in a copy of the app.
 // It signs in as one person on the test server, takes pictures of the team's pages, and
-// writes down what the app holds. Its library and settings are temporary.
+// writes down what the app holds. The tester removes its library and settings.
 
 @MainActor
 func stop(_ problem: String) -> Never {
@@ -35,16 +35,15 @@ func scrollToEnd(_ view: NSView) {
 func takePictures() {
     let environment = ProcessInfo.processInfo.environment
     guard let port = environment["TESTER_PORT"].flatMap(UInt16.init), let key = environment["TESTER_KEY"],
-          let team = environment["TESTER_TEAM"].flatMap(UUID.init(uuidString:)), let path = environment["TESTER_OUTPUT"] else {
+          let team = environment["TESTER_TEAM"].flatMap(UUID.init(uuidString:)), let path = environment["TESTER_OUTPUT"], let temporary = environment["TESTER_TEMPORARY"] else {
         stop("This is started by tester/tester pictures.")
     }
     _ = NSApplication.shared
     Typo.registerBundledFonts()
     let output = URL(fileURLWithPath: path)
-    let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("foglio-tester-\(UUID())")
-    let suite = "FoglioTester-\(UUID())"
-    let defaults = UserDefaults(suiteName: suite)!
-    defer { try? FileManager.default.removeItem(at: root); defaults.removePersistentDomain(forName: suite) }
+    let root = URL(fileURLWithPath: temporary)
+    // A full path keeps the settings in that folder. Under a plain name, macOS leaves a file in Library/Preferences.
+    let defaults = UserDefaults(suiteName: root.appendingPathComponent("settings").path)!
     let personal = Store(root: root)
     personal.load()
     let state = AppState(defaults: defaults)
