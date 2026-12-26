@@ -246,6 +246,8 @@ struct TaskItem: Identifiable, Equatable, Codable {
     var priority: TaskPriority?
     var project: String?
     var assignee: String?
+    /// Only in a team, where `assignee` is this person's name.
+    var assigneeID: UUID?
     var labels: [String]?
     var dueDate: Date?
     var estimate: Int?

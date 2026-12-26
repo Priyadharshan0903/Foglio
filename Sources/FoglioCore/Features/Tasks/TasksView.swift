@@ -115,7 +115,7 @@ struct TasksView: View {
                 Spacer(minLength: 0)
                 ThemedDropdown(title: "Manage board", theme: theme, symbol: .ellipsis, options: managementOptions)
             }
-            TaskFilterBar(state: state, tasks: pageTasks, filter: $filter, active: hasFilters || status != .all || sort != .manual,
+            TaskFilterBar(state: state, store: store, tasks: pageTasks, filter: $filter, active: hasFilters || status != .all || sort != .manual,
                           more: moreOptions, clear: clearFilters) { compact in
                 if state.taskLayout == .board { groupMenu(compact: compact) }
             }

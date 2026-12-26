@@ -12,14 +12,14 @@ func taskGroupingTests() {
         for task in [story, other, sub, bug] { store.addTask(task) }
         let tasks = store.manuallyOrderedTasks
         @MainActor func current(_ task: TaskItem) -> TaskItem { store.tasks.first { $0.id == task.id }! }
-        Check.equal(TaskGrouping.assignee.groups(of: tasks, among: tasks).map(\.value), [.person("Jonah"), .person("Mira"), .person("")], "unassigned comes last")
+        Check.equal(TaskGrouping.assignee.groups(of: tasks, among: tasks).map(\.value), [.person(.name("Jonah")), .person(.name("Mira")), .person(.nobody)], "unassigned comes last")
         Check.equal(TaskGrouping.priority.groups(of: tasks, among: tasks).map(\.value), [.priority(.high), .priority(.none)], "only priorities in use")
         let rows = TaskGrouping.story.groups(of: tasks, among: tasks)
         Check.equal(rows.map(\.value), [.story(story.id), .story(nil)], "a story with sub-items is a row")
         Check.equal(rows.last?.tasks.map(\.label), ["Bug", "Other story"], "everything else comes last, without that story")
         Check.equal(TaskGrouping.story.groups(of: [sub], among: tasks).map(\.value), [.story(story.id)], "a filtered-out story still names its row")
 
-        try! store.moveCard(sub.id, to: "in_progress", group: .person(""), relativeTo: nil, after: false)
+        try! store.moveCard(sub.id, to: "in_progress", group: .person(.nobody), relativeTo: nil, after: false)
         Check.expect(current(sub).assignee == nil && store.status(for: current(sub)).id == "in_progress", "a drop sets the status and the row's value")
         try! store.moveCard(sub.id, to: "todo", group: .story(other.id), relativeTo: bug.id, after: false)
         Check.equal(current(sub).parentID, other.id, "a sub-item can move to another story")
@@ -43,16 +43,16 @@ func taskListQueryTests() {
             return tasks.filter(filter.matches).map(\.label)
         }
         Check.equal(found { _ in }.count, 4, "an empty filter hides nothing")
-        Check.equal(found { $0.people = ["Mira", ""] }, ["Story", "Bug", "Loose"], "several people, and unassigned tasks")
+        Check.equal(found { $0.people = [.name("Mira"), .nobody] }, ["Story", "Bug", "Loose"], "several people, and unassigned tasks")
         Check.equal(found { $0.stories = [story.id] }, ["Story", "Sub-bug"], "a story brings its sub-items")
-        Check.equal(found { $0.kinds = [.bug, .subBug]; $0.people = ["Mira"] }, ["Bug"], "different filters narrow each other")
+        Check.equal(found { $0.kinds = [.bug, .subBug]; $0.people = [.name("Mira")] }, ["Bug"], "different filters narrow each other")
         Check.equal(found { $0.priorities = [.high]; $0.kinds = [.subBug] }, ["Sub-bug"], "priority and type")
-        Check.equal(TaskFilter.people(in: tasks), ["Mira", "Jonah", ""], "the busiest people come first and unassigned last")
+        Check.equal(TaskFilter.people(in: tasks), [.name("Mira"), .name("Jonah"), .nobody], "the busiest people come first and unassigned last")
         let tied = ["Zoe", "Élodie", "alice"].map { TaskItem(label: $0, assignee: $0) }
-        Check.equal(TaskFilter.people(in: tied), ["alice", "Élodie", "Zoe"], "equally busy people are alphabetical")
-        var stale = TaskFilter(); stale.people = ["Mira", "Nobody"]; stale.stories = [story.id, UUID()]
+        Check.equal(TaskFilter.people(in: tied), [.name("alice"), .name("Élodie"), .name("Zoe")], "equally busy people are alphabetical")
+        var stale = TaskFilter(); stale.people = [.name("Mira"), .name("Nobody")]; stale.stories = [story.id, UUID()]
         stale.prune(to: tasks)
-        Check.expect(stale.people == ["Mira"] && stale.stories == [story.id], "choices still offered are kept")
+        Check.expect(stale.people == [.name("Mira")] && stale.stories == [story.id], "choices still offered are kept")
         stale.prune(to: [loose])
         Check.expect(stale.isEmpty, "choices the page no longer offers are dropped")
         var chosen: Set<String> = ["Mira"]; chosen.toggle("Mira")

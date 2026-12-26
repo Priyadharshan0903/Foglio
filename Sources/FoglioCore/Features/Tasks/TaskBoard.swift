@@ -274,7 +274,7 @@ private struct TaskGroupHeading: View {
     }
     private var name: String {
         switch group.value {
-        case .person(let name): name.isEmpty ? "Unassigned" : name
+        case .person(let person): store.label(of: person)
         case .priority(let priority): priority.label
         case .story: story?.label ?? "Everything else"
         }
@@ -284,7 +284,7 @@ private struct TaskGroupHeading: View {
     }
     @ViewBuilder private var mark: some View {
         switch group.value {
-        case .person(let name): if !name.isEmpty { AssigneeMark(name: name, size: Theme.scaled(22)) }
+        case .person(let person): if person != .nobody { AssigneeMark(name: store.name(of: person), size: Theme.scaled(22)) }
         case .priority(let priority): if priority != .none { PriorityMark(priority: priority) }
         case .story: if let story { TypeMark(kind: story.kind) }
         }
