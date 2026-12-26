@@ -1,4 +1,4 @@
-package database_test
+package github_test
 
 import (
 	"bytes"
@@ -16,6 +16,8 @@ import (
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/github"
 	"github.com/Priyadharshan0903/Foglio/server/internal/testkit"
 )
+
+type object = testkit.Object
 
 const webhookSecret = "a-test-secret-with-at-least-32-characters"
 

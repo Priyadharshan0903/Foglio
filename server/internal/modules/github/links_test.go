@@ -1,4 +1,4 @@
-package database_test
+package github_test
 
 import (
 	"crypto/hmac"
@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/Priyadharshan0903/Foglio/server/internal/testkit"
 )
 
 type githubEvent struct {
@@ -21,7 +23,7 @@ type githubEvent struct {
 }
 
 type githubSender struct {
-	*syncTeam
+	*testkit.Team
 	lock       sync.Mutex
 	deliveries int
 }
@@ -53,7 +55,7 @@ func (g *githubSender) deliver(e githubEvent) int {
 func (g *githubSender) signed(name, body string) int {
 	g.lock.Lock()
 	g.deliveries++
-	delivery := testID(700000 + g.deliveries)
+	delivery := testkit.ID(700000 + g.deliveries)
 	g.lock.Unlock()
 	mac := hmac.New(sha256.New, []byte(webhookSecret))
 	mac.Write([]byte(body))
@@ -63,15 +65,15 @@ func (g *githubSender) signed(name, body string) int {
 	req.Header.Set("X-GitHub-Delivery", delivery)
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
-	g.mux.ServeHTTP(rec, req)
+	g.Mux.ServeHTTP(rec, req)
 	return rec.Code
 }
 
 func TestPullRequestLinks(t *testing.T) {
 	g := newGitHubTeam(t)
-	g.connect(t, "a", g.org)
-	g.connect(t, "c", orgOf(t, g.syncTeam, g.otherPath))
-	tasks, repositories := g.path+"/tasks", g.path+"/repositories"
+	g.connect(t, "a", g.settings)
+	g.connect(t, "c", settingsPath(t, g.Team, g.OtherPath))
+	tasks, repositories := g.Path+"/tasks", g.Path+"/repositories"
 	hook := func(e githubEvent) {
 		t.Helper()
 		if code := g.deliver(e); code != 204 {
@@ -79,14 +81,14 @@ func TestPullRequestLinks(t *testing.T) {
 		}
 	}
 	for i := 1; i <= 3; i++ {
-		g.send(t, "a", "POST", tasks, newTask(i), 200)
+		g.Send(t, "a", "POST", tasks, testkit.NewTask(i, ""), 200)
 	}
-	g.send(t, "c", "POST", g.otherPath+"/tasks", newTask(1), 200)
+	g.Send(t, "c", "POST", g.OtherPath+"/tasks", testkit.NewTask(1, ""), 200)
 	cursor := 0.0
 	// changed returns the tasks sent since the last call.
 	changed := func() map[string]object {
 		t.Helper()
-		page := g.send(t, "b", "GET", fmt.Sprintf("%s/changes?after=%.0f", g.path, cursor), "", 200)
+		page := g.Send(t, "b", "GET", fmt.Sprintf("%s/changes?after=%.0f", g.Path, cursor), "", 200)
 		cursor = page["cursor"].(float64)
 		found := map[string]object{}
 		for _, raw := range page["changes"].([]any) {
@@ -105,7 +107,7 @@ func TestPullRequestLinks(t *testing.T) {
 	only := func(id int, want string) {
 		t.Helper()
 		got := changed()
-		if len(got) != 1 || got[testID(id)] == nil || links(got[testID(id)]) != want {
+		if len(got) != 1 || got[testkit.ID(id)] == nil || links(got[testkit.ID(id)]) != want {
 			t.Fatalf("want one change to task %d with %q, got %v", id, want, got)
 		}
 	}
@@ -120,12 +122,12 @@ func TestPullRequestLinks(t *testing.T) {
 	// Nothing is linked until a manager connects the repository.
 	hook(githubEvent{repository: 7, number: 5, second: 1, title: "Search", branch: "feature/plat-1-search"})
 	quiet()
-	g.send(t, "b", "PUT", repositories+"/7", "", 403)
-	g.send(t, "c", "PUT", repositories+"/7", "", 403)
-	g.send(t, "c", "GET", repositories, "", 403)
+	g.Send(t, "b", "PUT", repositories+"/7", "", 403)
+	g.Send(t, "c", "PUT", repositories+"/7", "", 403)
+	g.Send(t, "c", "GET", repositories, "", 403)
 	for range 2 {
-		list := g.send(t, "a", "PUT", repositories+"/7", "", 200)
-		expect(t, list, object{"repositories": []any{object{"id": 7.0, "name": "studio/repo7"}}})
+		list := g.Send(t, "a", "PUT", repositories+"/7", "", 200)
+		testkit.Expect(t, list, object{"repositories": []any{object{"id": 7.0, "name": "studio/repo7"}}})
 	}
 	only(1, "studio/repo7#5:open:none:false")
 
@@ -159,77 +161,77 @@ func TestPullRequestLinks(t *testing.T) {
 	hook(one)
 	quiet()
 	var status string
-	if err := g.pool.QueryRow(g.ctx, "SELECT status_id FROM tasks WHERE team_id = $1 AND id = $2", strings.TrimPrefix(g.path, "/v1/teams/"), testID(1)).Scan(&status); err != nil || status != "todo" {
+	if err := g.Pool.QueryRow(g.Ctx, "SELECT status_id FROM tasks WHERE team_id = $1 AND id = $2", strings.TrimPrefix(g.Path, "/v1/teams/"), testkit.ID(1)).Scan(&status); err != nil || status != "todo" {
 		t.Fatalf("a merge must not move the task, got %q: %v", status, err)
 	}
 
 	// Manual links survive edits. An unlinked pull request stays unlinked until someone relinks it.
 	hook(githubEvent{repository: 7, number: 6, second: 1, title: "Untracked", branch: "tidy"})
 	quiet()
-	link := tasks + "/" + testID(3) + "/pull-requests"
+	link := tasks + "/" + testkit.ID(3) + "/pull-requests"
 	const url6 = `{"url":"https://github.com/studio/repo7/pull/6/files"}`
 	for _, body := range []string{`{"url":"https://example.com/studio/repo7/pull/6"}`, `{"url":"https://github.com/studio/repo7/issues/6"}`, `{}`} {
-		g.send(t, "b", "POST", link, body, 400)
+		g.Send(t, "b", "POST", link, body, 400)
 	}
-	g.send(t, "b", "POST", link, `{"url":"https://github.com/studio/repo7/pull/99"}`, 404)
-	g.send(t, "b", "POST", tasks+"/"+testID(99)+"/pull-requests", url6, 404)
-	g.send(t, "c", "POST", link, url6, 403)
-	g.send(t, "c", "POST", g.otherPath+"/tasks/"+testID(1)+"/pull-requests", url6, 404)
+	g.Send(t, "b", "POST", link, `{"url":"https://github.com/studio/repo7/pull/99"}`, 404)
+	g.Send(t, "b", "POST", tasks+"/"+testkit.ID(99)+"/pull-requests", url6, 404)
+	g.Send(t, "c", "POST", link, url6, 403)
+	g.Send(t, "c", "POST", g.OtherPath+"/tasks/"+testkit.ID(1)+"/pull-requests", url6, 404)
 	quiet()
-	op := g.newOp()
+	op := g.NewOp()
 	for range 2 {
-		g.sendOp(t, "b", "POST", link, op, url6, 200)
+		g.SendOp(t, "b", "POST", link, op, url6, 200)
 	}
 	only(3, "studio/repo7#6:open:none:true")
 	hook(githubEvent{repository: 7, number: 6, second: 2, title: "Renamed", branch: "tidy"})
 	only(3, "studio/repo7#6:open:none:true")
-	unlink := tasks + "/" + testID(1) + "/pull-requests/7/5"
-	g.send(t, "c", "DELETE", unlink, "", 403)
-	g.send(t, "b", "DELETE", tasks+"/"+testID(1)+"/pull-requests/x/5", "", 400)
-	op = g.newOp()
+	unlink := tasks + "/" + testkit.ID(1) + "/pull-requests/7/5"
+	g.Send(t, "c", "DELETE", unlink, "", 403)
+	g.Send(t, "b", "DELETE", tasks+"/"+testkit.ID(1)+"/pull-requests/x/5", "", 400)
+	op = g.NewOp()
 	for range 2 {
-		g.sendOp(t, "b", "DELETE", unlink, op, "", 204)
+		g.SendOp(t, "b", "DELETE", unlink, op, "", 204)
 	}
 	only(1, "")
-	g.send(t, "b", "DELETE", unlink, "", 404)
+	g.Send(t, "b", "DELETE", unlink, "", 404)
 	hook(githubEvent{repository: 7, number: 5, second: 20, title: "Search PLAT-1", branch: "feature/plat-1-search", merged: true})
 	quiet()
-	g.send(t, "b", "POST", tasks+"/"+testID(1)+"/pull-requests", `{"url":"https://github.com/studio/repo7/pull/5"}`, 200)
+	g.Send(t, "b", "POST", tasks+"/"+testkit.ID(1)+"/pull-requests", `{"url":"https://github.com/studio/repo7/pull/5"}`, 200)
 	only(1, "studio/repo7#5:merged:approved:true")
 
 	// The same PR number in another repository, and the same ticket ID in another organization, stay separate.
 	hook(githubEvent{repository: 8, number: 5, second: 1, title: "PLAT-1 elsewhere"})
-	g.send(t, "c", "PUT", g.otherPath+"/repositories/8", "", 200)
+	g.Send(t, "c", "PUT", g.OtherPath+"/repositories/8", "", 200)
 	quiet()
-	g.send(t, "a", "PUT", repositories+"/8", "", 200)
+	g.Send(t, "a", "PUT", repositories+"/8", "", 200)
 	only(1, "studio/repo7#5:merged:approved:true studio/repo8#5:open:none:false")
-	other := g.send(t, "c", "GET", g.otherPath+"/changes", "", 200)["changes"].([]any)
+	other := g.Send(t, "c", "GET", g.OtherPath+"/changes", "", 200)["changes"].([]any)
 	if got := links(other[0].(object)["task"].(object)); len(other) != 1 || got != "studio/repo8#5:open:none:false" {
 		t.Fatalf("the other team sees %q", got)
 	}
 
-	g.send(t, "b", "DELETE", repositories+"/7", "", 403)
-	g.send(t, "a", "DELETE", repositories+"/7", "", 204)
+	g.Send(t, "b", "DELETE", repositories+"/7", "", 403)
+	g.Send(t, "a", "DELETE", repositories+"/7", "", 204)
 	got := changed()
-	if len(got) != 2 || links(got[testID(1)]) != "studio/repo8#5:open:none:false" || links(got[testID(3)]) != "" {
+	if len(got) != 2 || links(got[testkit.ID(1)]) != "studio/repo8#5:open:none:false" || links(got[testkit.ID(3)]) != "" {
 		t.Fatalf("disconnecting must clear its pull requests: %v", got)
 	}
 	hook(githubEvent{repository: 7, number: 5, second: 30, title: "PLAT-1 again"})
 	quiet()
-	g.send(t, "a", "DELETE", tasks+"/"+testID(1), "", 204)
+	g.Send(t, "a", "DELETE", tasks+"/"+testkit.ID(1), "", 204)
 }
 
 // Deliveries, connections, manual links and edits at the same time must neither
 // deadlock nor leave a task without its link.
 func TestConcurrentPullRequests(t *testing.T) {
 	g := newGitHubTeam(t)
-	g.connect(t, "a", g.org)
-	g.connect(t, "c", orgOf(t, g.syncTeam, g.otherPath))
+	g.connect(t, "a", g.settings)
+	g.connect(t, "c", settingsPath(t, g.Team, g.OtherPath))
 	const count = 12
 	for i := 1; i <= count; i++ {
-		g.send(t, "a", "POST", g.path+"/tasks", newTask(i), 200)
+		g.Send(t, "a", "POST", g.Path+"/tasks", testkit.NewTask(i, ""), 200)
 	}
-	g.send(t, "c", "POST", g.otherPath+"/tasks", newTask(1), 200)
+	g.Send(t, "c", "POST", g.OtherPath+"/tasks", testkit.NewTask(1, ""), 200)
 	g.deliver(githubEvent{repository: 7, number: 100, second: 1, title: "First"})
 	var wg sync.WaitGroup
 	results := make(chan string, 100)
@@ -241,26 +243,26 @@ func TestConcurrentPullRequests(t *testing.T) {
 	for i := 1; i <= count; i++ {
 		wg.Go(func() {
 			check("delivery", g.deliver(githubEvent{repository: 7, number: i, second: 1, title: fmt.Sprintf("PLAT-%d", i)}), 204)
-			check("edit", g.do("b", "PATCH", g.path+"/tasks/"+testID(i), g.newOp(), `{"priority":1}`).Code, 200)
+			check("edit", g.Do("b", "PATCH", g.Path+"/tasks/"+testkit.ID(i), g.NewOp(), `{"priority":1}`).Code, 200)
 		})
 	}
-	wg.Go(func() { check("connect", g.do("a", "PUT", g.path+"/repositories/7", "", "").Code, 200) })
-	wg.Go(func() { check("connect", g.do("c", "PUT", g.otherPath+"/repositories/7", "", "").Code, 200) })
+	wg.Go(func() { check("connect", g.Do("a", "PUT", g.Path+"/repositories/7", "", "").Code, 200) })
+	wg.Go(func() { check("connect", g.Do("c", "PUT", g.OtherPath+"/repositories/7", "", "").Code, 200) })
 	wg.Wait()
 	close(results)
 	for problem := range results {
 		t.Error(problem)
 	}
 	var linked int
-	if err := g.pool.QueryRow(g.ctx, "SELECT count(*) FROM task_pull_requests").Scan(&linked); err != nil || linked != count+1 {
+	if err := g.Pool.QueryRow(g.Ctx, "SELECT count(*) FROM task_pull_requests").Scan(&linked); err != nil || linked != count+1 {
 		t.Fatalf("%d links, want %d: %v", linked, count+1, err)
 	}
 }
 
 func TestPullRequestBeforeItsTask(t *testing.T) {
 	g := newGitHubTeam(t)
-	g.connect(t, "a", g.org)
-	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
+	g.connect(t, "a", g.settings)
+	g.Send(t, "a", "PUT", g.Path+"/repositories/7", "", 200)
 	g.deliver(githubEvent{repository: 7, number: 1, second: 1, title: "PLAT-1 and PLAT-2"})
 	g.deliver(githubEvent{repository: 7, number: 2, second: 2, title: "PLAT-12"})
 	g.deliver(githubEvent{repository: 8, number: 3, second: 3, title: "PLAT-1 in a repository this team does not see"})
@@ -272,34 +274,34 @@ func TestPullRequestBeforeItsTask(t *testing.T) {
 		return strings.Join(out, " ")
 	}
 	for i := 1; i <= 2; i++ {
-		if got := numbers(g.send(t, "a", "POST", g.path+"/tasks", newTask(i), 200)); got != "1" {
+		if got := numbers(g.Send(t, "a", "POST", g.Path+"/tasks", testkit.NewTask(i, ""), 200)); got != "1" {
 			t.Fatalf("new task %d has pull requests %q, want 1", i, got)
 		}
 	}
-	for _, raw := range g.send(t, "b", "GET", g.path+"/changes", "", 200)["changes"].([]any) {
+	for _, raw := range g.Send(t, "b", "GET", g.Path+"/changes", "", 200)["changes"].([]any) {
 		if got := numbers(raw.(object)["task"].(object)); got != "1" {
 			t.Fatalf("a teammate sees %q, want 1", got)
 		}
 	}
 	// The pull request can stop naming a task it was linked to this way.
 	g.deliver(githubEvent{repository: 7, number: 1, second: 4, title: "PLAT-2 only"})
-	if got := numbers(g.send(t, "a", "PATCH", g.path+"/tasks/"+testID(1), `{"title":"Renamed"}`, 200)); got != "" {
+	if got := numbers(g.Send(t, "a", "PATCH", g.Path+"/tasks/"+testkit.ID(1), `{"title":"Renamed"}`, 200)); got != "" {
 		t.Fatalf("a stale link stayed: %q", got)
 	}
 }
 
 func TestTaskAndPullRequestTogether(t *testing.T) {
 	g := newGitHubTeam(t)
-	g.connect(t, "a", g.org)
-	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
+	g.connect(t, "a", g.settings)
+	g.Send(t, "a", "PUT", g.Path+"/repositories/7", "", 200)
 	var wg sync.WaitGroup
 	for i := 1; i <= 12; i++ {
-		wg.Go(func() { g.send(t, "a", "POST", g.path+"/tasks", newTask(i), 200) })
+		wg.Go(func() { g.Send(t, "a", "POST", g.Path+"/tasks", testkit.NewTask(i, ""), 200) })
 		wg.Go(func() { g.deliver(githubEvent{repository: 7, number: i, second: i, title: fmt.Sprintf("PLAT-%d", i)}) })
 	}
 	wg.Wait()
 	var linked int
-	if err := g.pool.QueryRow(g.ctx, `SELECT count(*) FROM task_pull_requests l JOIN tasks k ON k.id = l.task_id WHERE k.ticket_number = l.number`).Scan(&linked); err != nil || linked != 12 {
+	if err := g.Pool.QueryRow(g.Ctx, `SELECT count(*) FROM task_pull_requests l JOIN tasks k ON k.id = l.task_id WHERE k.ticket_number = l.number`).Scan(&linked); err != nil || linked != 12 {
 		t.Fatalf("%d of 12 linked, %v", linked, err)
 	}
 }
@@ -307,8 +309,8 @@ func TestTaskAndPullRequestTogether(t *testing.T) {
 // Comparing every task with every pull request took longer than a request may.
 func TestConnectBusyRepository(t *testing.T) {
 	g := newGitHubTeam(t)
-	g.connect(t, "a", g.org)
-	team := strings.TrimPrefix(g.path, "/v1/teams/")
+	g.connect(t, "a", g.settings)
+	team := strings.TrimPrefix(g.Path, "/v1/teams/")
 	for _, sql := range []string{
 		`INSERT INTO tasks (team_id, id, ticket_number, title, status_id, rank, type, priority)
 			SELECT $1, gen_random_uuid(), n, 'Task', 'todo', 'n', 'task', 0 FROM generate_series(1, 10000) n`,
@@ -317,13 +319,13 @@ func TestConnectBusyRepository(t *testing.T) {
 				ARRAY['XPLAT-' || n, 'PLAT-' || CASE WHEN n <= 100 THEN n ELSE 999999999999999999 END]
 			FROM generate_series(1, 10000) n JOIN teams t ON t.id = $1`,
 	} {
-		if _, err := g.pool.Exec(g.ctx, sql, team); err != nil {
+		if _, err := g.Pool.Exec(g.Ctx, sql, team); err != nil {
 			t.Fatal(err)
 		}
 	}
-	g.send(t, "a", "PUT", g.path+"/repositories/7", "", 200)
+	g.Send(t, "a", "PUT", g.Path+"/repositories/7", "", 200)
 	var linked, right int
-	if err := g.pool.QueryRow(g.ctx, `SELECT count(*), count(*) FILTER (WHERE l.number = k.ticket_number + 1)
+	if err := g.Pool.QueryRow(g.Ctx, `SELECT count(*), count(*) FILTER (WHERE l.number = k.ticket_number + 1)
 		FROM task_pull_requests l JOIN tasks k ON k.id = l.task_id`).Scan(&linked, &right); err != nil || linked != 100 || right != 100 {
 		t.Fatalf("%d links, %d right, want 100: %v", linked, right, err)
 	}
