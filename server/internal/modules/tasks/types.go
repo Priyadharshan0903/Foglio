@@ -2,6 +2,8 @@ package tasks
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"regexp"
 	"strings"
 	"time"
@@ -25,11 +27,31 @@ type Fields struct {
 	Priority    *int32        `json:"priority"`
 	Project     *string       `json:"project"`
 	AssigneeID  *pgtype.UUID  `json:"assigneeId"`
-	Labels      []string      `json:"labels"`
+	Labels      Labels        `json:"labels"`
 	DueAt       *time.Time    `json:"dueAt"`
 	Estimate    *int32        `json:"estimate"`
 	ParentID    *pgtype.UUID  `json:"parentId"`
 	BlockedBy   []pgtype.UUID `json:"blockedBy"`
+}
+
+// Labels checks each name while it is decoded, so only labels that are being sent can be
+// refused. A task that already has an empty one stays editable.
+type Labels []string
+
+func (l *Labels) UnmarshalJSON(data []byte) error {
+	var names []*string
+	if err := json.Unmarshal(data, &names); err != nil || names == nil {
+		*l = nil
+		return err
+	}
+	*l = make(Labels, 0, len(names))
+	for _, name := range names {
+		if name == nil || strings.TrimSpace(*name) == "" {
+			return errors.New("a label needs a name")
+		}
+		*l = append(*l, *name)
+	}
+	return nil
 }
 
 func (f *Fields) valid() bool {
