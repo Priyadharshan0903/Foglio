@@ -103,6 +103,8 @@ This adds a temporary webhook to the repository. Pressing **Control-C** or closi
 | **You need to be an admin of every repository** | Share only repositories you administer, or ask an owner of the GitHub account. |
 | A repository is missing from the list | Choose **Manage on GitHub** and share it, then return to Foglio. |
 | A pull request does not appear | Check that its repository is on and that it contains the task's ID. Then wait three minutes. |
+| Forwarding is on, but the server answers `401` | The secrets do not match. Keep one `GITHUB_WEBHOOK_SECRET` line in `.env`, run `make dev-backend` and start forwarding again. |
+| Forwarding is on, but the server answers `404` | The server started without the secret. Check that `.env` has it, then run `make dev-backend`. |
 | New changes take a few minutes | This is normal without forwarding. If you use forwarding, check that it is still running. |
 
 The [server guide](../server/README.md#connect-github) covers the settings, the API and a hosted server.

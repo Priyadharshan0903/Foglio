@@ -82,7 +82,7 @@ The linter checks rule 1, and Go refuses circular imports. Rule 2 is checked in 
 
 - The **router** checks who is calling, limits the body, and turns the result or error into an answer.
 - The **handler** knows about HTTP. It reads and checks the shape of the input, calls the service once, and writes the answer. It has no rules and no SQL.
-- The **service** knows about Foglio. It checks permissions, applies the rules and owns the transaction. It takes a `context.Context` and plain values, and never an `*http.Request`, so a background job can use it too.
+- The **service** knows about Foglio. It checks permissions, applies the rules and owns the transaction. It takes a `context.Context` and plain values, and never an `*http.Request`, so a background job can use it too. For an edit, it takes a function that changes the saved fields, so those that were not sent keep the latest value.
 - The **queries** come from sqlc. Do not wrap them in a repository layer or an interface.
 
 ## Go code
