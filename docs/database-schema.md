@@ -1,6 +1,6 @@
 # Foglio team database
 
-PostgreSQL 17 stores **who can access each team**, team tasks and notes, and the pull request changes GitHub reports. Foglio Dev syncs team tasks through the [sync API](../server/README.md#team-tasks-and-changes) and keeps a copy in a separate library on each Mac. The personal library never leaves the Mac.
+PostgreSQL 17 stores **who can access each team**, team tasks and notes, and the pull request changes GitHub reports. Foglio Dev syncs tasks and notes through the [sync API](../server/README.md#team-tasks-and-changes) and keeps a copy in the team’s library on each Mac. Attachments stay on the Mac, and so does the personal library.
 
 Run `make dev-db` from the repository root, then [open the live schema in Adminer](http://127.0.0.1:8790/?pgsql=postgres&username=foglio&db=foglio&ns=public&schema=). See [local login and example queries](local-development.md#browse-postgresql). The diagram below follows the [Goose migrations](../server/internal/platform/database/migrations) through `00020`. `task_blocks`, `tasks.labels` and `tasks.project` are still in the database but no longer used, and a later migration removes them. It leaves out the GitHub connection tables from `00008` and `00009`. The extra `goose_db_version` table in Adminer tracks migrations.
 

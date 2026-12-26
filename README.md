@@ -36,7 +36,7 @@ Folders are filters above the notes, which are listed by when you last edited th
 
 **Contributing?** Follow the [local setup guide](docs/local-development.md) for prerequisites, onboarding, team invites, tests and troubleshooting.
 
-For a local test on a Mac with Swift, Go 1.26+ and Docker Desktop running, run `make dev` from the repo root. It starts PostgreSQL and the Go API, checks [readiness](http://127.0.0.1:8788/healthz), then opens **Foglio Dev**. Use `make dev-app` to try notes and tasks without Docker. The development build keeps its own preferences, local agent socket and library in `~/Library/Application Support/Foglio Dev/`. Your test notes and tasks stay there across restarts. They do not sync to the team API.
+For a local test on a Mac with Swift, Go 1.26+ and Docker Desktop running, run `make dev` from the repo root. It starts PostgreSQL and the Go API, checks [readiness](http://127.0.0.1:8788/healthz), then opens **Foglio Dev**. Use `make dev-app` to try notes and tasks without Docker. The development build keeps its own preferences, local agent socket and library in `~/Library/Application Support/Foglio Dev/`. Your test notes and tasks stay there across restarts. Only those in a team are sent to the team API.
 
 Use `make dev-backend` to start just the backend and `make dev-stop` to stop its containers while keeping the database. Quit Foglio Dev with **⌘Q**. The installed app is untouched.
 
@@ -66,7 +66,7 @@ Open **http://127.0.0.1:4173** and keep the server running. The site has no npm 
 
 The [team roadmap](docs/roadmap.md) links each GitHub issue to its local implementation, remaining work and acceptance checks.
 
-Run `make dev` for team onboarding. In **Settings → Organizations**, create an organization and its first team or join with a code. Use `make dev-invite` to get a local demo code. The sidebar shows the active team and organization. **Connected** means the local server is reachable. Team tasks are shared through that server and also kept on this Mac, so you can work offline. Notes stay in separate local libraries.
+Run `make dev` for team onboarding. In **Settings → Organizations**, create an organization and its first team or join with a code. Use `make dev-invite` to get a local demo code. The sidebar shows the active team and organization. **Connected** means the local server is reachable. Team tasks and notes are shared through that server and also kept on this Mac, so you can work offline. Files you attach stay on your Mac, and nothing in Personal is sent.
 
 To see pull requests on team tasks, follow [Connect GitHub on your Mac](docs/connect-github.md).
 
