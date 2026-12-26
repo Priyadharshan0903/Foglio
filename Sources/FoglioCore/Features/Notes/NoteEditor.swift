@@ -50,6 +50,8 @@ struct NoteEditor: View {
         .onChange(of: state.sourceMode) { _, _ in store.flushPendingSaves() }
     }
 
+    private var isOnlyHere: Bool { store.teamNotes.onlyHere.contains(note.id) }
+
     private var isEmpty: Bool { note.title.isEmpty && note.body.isEmpty }
 
     /// Not when the note is only shown in place of one that was filtered out,
@@ -90,6 +92,9 @@ struct NoteEditor: View {
                 DropdownOption(folder.label, selected: folder == note.folder) { store.move(noteIds: [note.id], to: folder) }
             }).fixedSize()
             linkedTask
+            if isOnlyHere {
+                Label("Only on this Mac", icon: .lock).font(Theme.font(.label, .medium)).foregroundStyle(theme.muted).lineLimit(1).padding(.horizontal, 8)
+            }
             Spacer(minLength: 8)
             if width >= Theme.scaled(520) {
                 Text("Edited \(Relative.label(for: note.updatedAt))")
@@ -144,7 +149,8 @@ struct NoteEditor: View {
             DropdownOption("Add checklist items to Tasks", .listChecks, enabled: checklist.contains { block in
                 if case .todo(let text, false) = block { return !text.isEmpty && !store.hasTask(labelled: text) }
                 return false
-            }) { addChecklistTasks() },
+            }) { addChecklistTasks() }
+        ] + (isOnlyHere ? [DropdownOption("Share with the team", .users) { store.shareNotes([note.id]) }] : []) + [
             .divider,
             DropdownOption("Delete note…", .trash, action: onDelete)
         ])

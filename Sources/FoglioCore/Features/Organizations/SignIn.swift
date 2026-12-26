@@ -29,7 +29,7 @@ final class SignIn {
             case .offline: "You’re offline. Connect to the internet, then sign in again."
             case .unavailable: "The sign-in service isn’t answering. Try again in a few minutes."
             case .notSaved: "Foglio couldn’t save your sign-in. Unlock your login keychain, then try again."
-            case .ended: "Your session ended. Sign in again to sync your team’s tasks. Your work is still on this Mac."
+            case .ended: "Your session ended. Sign in again to sync your team’s tasks and notes. Your work is still on this Mac."
             }
         }
     }
