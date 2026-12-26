@@ -201,6 +201,24 @@ func taskWorkspaceTests() {
         let before = store.tasks
         var loop = links("C"); loop.set(.blocks, a)
         do { try save(loop, on: "C"); Check.expect(false, "a circular blocker must fail") } catch { Check.equal(store.tasks, before, "a refused link changes nothing") }
+        @MainActor func turn(_ from: String, _ kind: TaskLinkKind, _ to: UUID) {
+            var task = store.tasks.first { $0.label == from }!, turned = links(from)
+            turned.set(kind, to)
+            let others = try! turned.apply(to: &task, among: store.tasks)
+            store.update([task] + others)
+        }
+        store.clearPersistenceError()
+        turn("B", .blockedBy, c)
+        Check.expect(store.persistenceError == nil && links("B")[.blockedBy].contains(c) && links("B")[.blocks].isEmpty, "a blocker can be turned around")
+        turn("B", .blocks, c)
+        Check.expect(store.persistenceError == nil && store.tasks == before, "and back again")
+        var circle = store.tasks.first { $0.id == a }!
+        circle.blockedBy = [c]
+        var closing = store.tasks.first { $0.id == b }!
+        closing.blockedBy = [a]
+        store.update([circle, closing])
+        Check.expect(store.persistenceError != nil && store.tasks == before, "a real circle across two tasks is refused as a whole")
+        store.clearPersistenceError()
         var edited = TaskLinks(); edited.set(.relatesTo, b)
         var original = TaskLinks(); original.set(.relatesTo, c)
         var current = original; current.set(.blocks, a)

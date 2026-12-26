@@ -726,13 +726,22 @@ final class Store {
         saveTasks()
     }
 
-    func update(_ task: TaskItem) {
-        guard let i = tasks.firstIndex(where: { $0.id == task.id }) else { return }
-        do { try TaskRelations.validate(task, among: tasks) } catch { persistenceError = error.localizedDescription; return }
-        var updated = task
-        updated.ticketNumber = tasks[i].ticketNumber
-        updated.ticketKey = tasks[i].ticketKey
-        tasks[i] = updated
+    func update(_ task: TaskItem) { update([task]) }
+
+    /// Checks only the result, because a link that is turned around looks circular while
+    /// just one of its two tasks has changed.
+    func update(_ items: [TaskItem]) {
+        var result = tasks, changed: [TaskItem] = []
+        for var item in items {
+            guard let i = result.firstIndex(where: { $0.id == item.id }) else { continue }
+            item.ticketNumber = result[i].ticketNumber
+            item.ticketKey = result[i].ticketKey
+            result[i] = item
+            changed.append(item)
+        }
+        guard !changed.isEmpty else { return }
+        do { for item in changed { try TaskRelations.validate(item, among: result) } } catch { persistenceError = error.localizedDescription; return }
+        tasks = result
         saveTasks()
     }
 
