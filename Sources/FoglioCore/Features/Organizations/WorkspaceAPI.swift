@@ -261,7 +261,7 @@ final class LocalWorkspaceAPI: NSObject, WorkspaceAPI, URLSessionTaskDelegate {
         return try JSONDecoder().decode(T.self, from: data)
     }
 
-    private func send(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil,
+    func send(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil,
                       headers: [String: String] = [:], timeout: TimeInterval = 7) async throws -> Data {
         var url = server.appendingPathComponent("v1").appendingPathComponent(path)
         if !query.isEmpty { url.append(queryItems: query) }
