@@ -48,7 +48,7 @@ struct HistorySection: View {
                     Text(person).font(Theme.font(.body, .medium)).foregroundStyle(theme.text).lineLimit(1)
                     if let deed = entry.deed { Text(deed).font(Theme.font(.body)).foregroundStyle(theme.muted).fixedSize() }
                     Spacer(minLength: 8)
-                    Text(text.time(entry.occurredAt)).font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted).fixedSize()
+                    Text(TaskHistoryText.time(entry.occurredAt)).font(Theme.font(.label)).monospacedDigit().foregroundStyle(theme.muted).fixedSize()
                 }.frame(minHeight: Theme.scaled(24))
                 ForEach(entry.knownChanges, id: \.field) { field, change in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {

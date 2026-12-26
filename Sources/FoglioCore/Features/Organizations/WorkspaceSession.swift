@@ -46,6 +46,8 @@ final class WorkspaceSession {
     var waitingForGitHub = false
     private(set) var changingRepository: Int?
     @ObservationIgnored private let openPage: (URL) -> Void
+    /// Comments on the active team's tasks.
+    private(set) var comments: TeamComments?
     /// A note whose other version the person should look at.
     private(set) var noteConflict: TeamNoteSync.Conflict?
     @ObservationIgnored private var sync: TeamTaskSync?
@@ -254,6 +256,7 @@ final class WorkspaceSession {
             let noteProblem = try await syncNotes()
             guard sync === self.sync else { return }
             syncProblem = outcome.problem ?? noteProblem
+            await comments?.refresh()
         } catch {
             guard sync === self.sync, !Task.isCancelled else { return }
             if sessionEnded(error) { return }
@@ -376,7 +379,7 @@ final class WorkspaceSession {
         return await loadGitHub()
     }
 
-    private static func explain(_ error: Error) -> String {
+    static func explain(_ error: Error) -> String {
         (error as? WorkspaceError)?.message ?? "Can’t reach the server. Try again when you’re online."
     }
 
@@ -521,10 +524,12 @@ final class WorkspaceSession {
         scheduledSync?.cancel()
         sync?.stop()
         noteSync?.stop()
+        comments?.stop()
         (store.onTaskChange, store.onNoteChange) = (nil, nil)
         store = next
         sync = team.map { TeamTaskSync(store: next, team: $0, api: api) { [weak self] in self?.projectRenamed($0, $1) } }
         noteSync = team.map { TeamNoteSync(store: next, team: $0, api: api) { [weak self] in self?.follow($0, $1) } }
+        comments = team.map { TeamComments(team: $0.id, folder: next.root, api: api) }
         if team != nil {
             next.onTaskChange = { [weak self] in self?.scheduleSync() }
             next.onNoteChange = { [weak self] in self?.scheduleSync() }

@@ -121,6 +121,7 @@ struct ContinuousNoteEditor: NSViewRepresentable {
         view.linkTextAttributes = [.foregroundColor: linkColor ?? checklistAccent, .underlineStyle: NSUnderlineStyle.single.rawValue]
         view.selectedTextAttributes = [.backgroundColor: checklistAccent.withAlphaComponent(0.22), .foregroundColor: color]
         view.insertionPointColor = checklistAccent
+        view.isEditable = context.environment.isEnabled
         if view.textContainerInset.width != inset { view.textContainerInset.width = inset }
         view.configureChecklists(accent: checklistAccent, ink: checklistInk, outline: checklistOutline)
         (view.layoutManager as? NoteChecklistLayoutManager)?.codeBackground = codeBackground

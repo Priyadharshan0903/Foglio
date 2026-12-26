@@ -222,9 +222,12 @@ func renderSettingsPreviewsIfRequested() {
     state.taskLayout = .board
     let people = [("Maya Chen", "maya@north.example"), ("Ben Ortiz", "ben@north.example"), ("Ben Ortiz", "ben.o@north.example"),
                   ("Amber Lind", "amber@north.example"), ("Ruben Marsh", "ruben@north.example"), (nil, nil), ("Dana Kaur", "dana@north.example")].enumerated().map {
-        TeamPerson(id: UUID(uuidString: "3F2A000\($0)-0000-4000-8000-000000000000")!, name: $1.0, email: $1.1, isCurrentUser: $0 == 0)
+        TeamPerson(id: $0 == 0 ? api.me : UUID(uuidString: "3F2A000\($0)-0000-4000-8000-000000000000")!, name: $1.0, email: $1.1, isCurrentUser: $0 == 0)
     }
     _ = team.setPeople(people); _ = team.setPeople(people.dropLast())
+    try! api.server(session.activeTeam!.id).people = people.dropLast().map {
+        OrganizationMember(userId: $0.id, role: "member", joinedAt: Date(timeIntervalSince1970: 1_790_000_000), isCurrentUser: $0.isCurrentUser, name: $0.name, email: $0.email)
+    }
     for (label, person) in zip(["Search team members", "Refresh the download page", "Keep working offline", "Join a team from a link", "Print the old handbook"], [1, 2, 6, 0, 5]) {
         var task = team.tasks.first { $0.label == label }!
         team.assign(.person(people[person].id), to: &task)
@@ -279,6 +282,9 @@ func renderSettingsPreviewsIfRequested() {
         render("task-details-" + mode.rawValue, width: 1040, height: 620,
                content: TaskDetailEditor(task: team.tasks.first { $0.id == example.id }!, isNew: false, store: team, theme: mode.theme, onClose: {}, onDelete: {})
                    .environment(\.theme, mode.theme).background(mode.theme.raised))
+    }
+    renderCommentPreviews(team.tasks.first { $0.label == "Search team members" }!, session: session, api: api) {
+        render($0, width: $1, height: $2, content: $3)
     }
     api.accounts = []
     for (name, wait) in [("empty", false), ("waiting", true)] {
