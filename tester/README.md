@@ -35,12 +35,28 @@ tester/tester show ben
 tester/tester down
 ```
 
+### See it in the Mac app
+
+On a Mac with macOS 26 or newer, the real app can open the same team and take pictures of it:
+
+```sh
+tester/tester up --filled        # a team with stories, tasks, bugs, long names and other scripts
+tester/tester pictures           # Maya's app, then Ben's
+tester/tester pictures ben --task PLAT-1,PLAT-4 --from ../Foglio
+```
+
+The pictures go to `.build/tester/pictures/<person>/`: the board in light, dark and a narrow window, the list, the timeline, open stories, Today, organizations and members. Small windows appear for a few seconds while it works. The command also compares every task in the app with the server and fails if one differs, or if opening the app changed something.
+
+It builds a copy of the app in `.build/tester/app`, with its own empty library and settings. The first build takes a few minutes, later ones a few seconds. Somebody still has to look at the pictures, because the command cannot tell whether they look right.
+
 ## How it is built
 
 | File | What it does |
 | --- | --- |
 | `world.py` | Copies and builds the server, and gives it a database |
 | `people.py` | Maya, Ben and Sam (who was never invited), and the Mac that follows each one's team |
+| `example.py` | The team for pictures, with text that breaks layouts |
+| `pictures.py`, `pictures.swift` | Builds the app, takes the pictures and compares the tasks |
 | `scenarios.py` | What they try, and the rule for each result |
 | `planted.py` | Bugs to put in on purpose |
 | `report.py` | The summary and the report |
@@ -51,6 +67,7 @@ Some rules hold for every request: the server never fails, every success has con
 
 ## What it does not cover
 
-- The Mac app: its screens, clicks, or how it handles an answer. Maya and Ben's Macs here are a small stand-in.
+- Clicks, typing and dragging in the Mac app. Pictures show pages that were opened for it, and `check` and `eval` use a small stand-in for the app.
+- The assignee in the app. It does not show the server's assignee yet (#155), so the comparison leaves it out.
 - GitHub links, real sign-in and invitation emails.
 - Running by itself on a schedule.

@@ -23,6 +23,9 @@ promises if that is different.
 
 **"Find bugs."** Run `check` first, so you do not report what it already covers. Then hunt.
 
+**"How does it look?"** or a branch that changes the Mac app. Run `up --filled`, then
+`pictures --from <version>`, and open every picture. See below.
+
 **"How good is the tester?"** Run `eval` for the scenarios. To test yourself, run
 `up --ready --plant random` and find the bug by using the server. Do not read
 `tester/planted.py`, `planted.txt` or run `reveal` before you have given your answer.
@@ -44,6 +47,20 @@ never break the other's Mac.
 
 For many attempts, write a short script in a temporary folder that uses `Stage` from
 `tester/people.py`, instead of one command at a time.
+
+## Look at the pictures
+
+Open each file yourself, for both people. The command compares the tasks, but only you can see
+these:
+
+- Text that is cut off, overlaps, or leaves its card. Look at PLAT-6 and PLAT-9 first.
+- A value that is in `show` but missing or wrong on the page: counts, dates, parent, blocked.
+- Something unreadable in dark, or squeezed in the narrow window.
+- A difference between Maya's and Ben's pages that their roles do not explain.
+
+To see a special case, make it with `as` first and open it with `--task`. If something looks
+wrong, take the same picture from `origin/main` before you blame the branch. A picture shows
+one moment, so do not claim that a click works.
 
 ## Before you call it a bug
 
