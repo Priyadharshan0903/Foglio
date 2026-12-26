@@ -104,7 +104,7 @@ struct TaskHistoryText {
         }
     }
 
-    func time(_ date: Date) -> String {
+    static func time(_ date: Date) -> String {
         let clock = Clock.hhmm(date), calendar = Calendar.current
         if calendar.isDate(date, inSameDayAs: Clock.now()) { return "Today, \(clock)" }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: Clock.now()), calendar.isDate(date, inSameDayAs: yesterday) { return "Yesterday, \(clock)" }
