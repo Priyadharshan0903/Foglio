@@ -1,0 +1,294 @@
+#!/usr/bin/env python3
+"""Tests Foglio's team server as Maya and Ben, in a throwaway database.
+
+  tester/tester check [--from main] [--only story]   run every scenario and write a report
+  tester/tester eval                                 plant bugs and count how many are found
+
+  tester/tester up [--filled] [--plant random]       start a world to try things in
+  tester/tester as maya POST /v1/orgs '{"organizationName": "Studio", "teamName": "Platform"}'
+  tester/tester show ben                             what Ben's Mac shows, as text
+  tester/tester pictures [ben] [--task PLAT-1]       the real Mac app with that team
+  tester/tester log | reveal | down                  server log, planted bug, stop
+
+--from takes a branch, a commit or a folder. It is origin/main when left out.
+"""
+
+import argparse
+import json
+import pathlib
+import random
+import re
+import shutil
+import signal
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+sys.dont_write_bytecode = True
+
+import example
+import pictures
+import planted
+import report
+import scenarios
+from people import Mac, Person, Stage, Stopped, new_id
+from world import WORK, Database, Problem, Server, build, copy_server, save, stop_saved
+
+STATE = WORK / "world.json"
+PEOPLE = ("maya", "ben", "sam")
+
+
+def play(scenario, port):
+    stage = Stage(port)
+    try:
+        scenario(stage)
+        stage.finish()
+    except Stopped as reason:
+        if str(reason):
+            stage.fail("The scenario can finish", reason)
+    return stage
+
+
+def play_all(port, only=None):
+    chosen = [s for s in scenarios.ALL if not only or s.id == only]
+    if not chosen:
+        raise Problem("There is no such scenario. Choose from: " + ", ".join(s.id for s in scenarios.ALL))
+    with ThreadPoolExecutor(6) as pool:
+        return list(zip(chosen, pool.map(lambda s: play(s, port), chosen)))
+
+
+def check(args):
+    database = Database()
+    with tempfile.TemporaryDirectory(prefix="foglio-tester-") as folder:
+        folder = pathlib.Path(folder)
+        version = copy_server(args.source, folder / "copy")
+        try:
+            binary = build(folder / "copy")
+            database.start()
+            server = Server(binary, database.create("check"), folder / "server.log")
+            server.start()
+            try:
+                results = [(s, first, play(s, server.port) if first.failures else None) for s, first in play_all(server.port, args.only)]
+            finally:
+                server.stop()
+            log = server.log.read_text()
+        finally:
+            database.stop()
+    path = WORK / "report.md"
+    WORK.mkdir(parents=True, exist_ok=True)
+    path.write_text(report.write(version, results, log))
+    print(report.summary(version, results))
+    print(f"\nReport: {path}")
+    return 1 if any(first.failures for _, first, _ in results) else 0
+
+
+def evaluate(args):
+    """Every planted bug gets its own copy, server and database."""
+    database = Database()
+    with tempfile.TemporaryDirectory(prefix="foglio-tester-") as folder:
+        folder = pathlib.Path(folder)
+        version = copy_server(args.source, folder / "clean")
+
+        def attempt(name):
+            copy = folder / (name or "clean")
+            if name:
+                shutil.copytree(folder / "clean" / "server", copy / "server")
+                planted.plant(name, copy)
+            server = Server(build(copy), database.create((name or "clean").replace("-", "_")), copy / "server.log")
+            server.start()
+            try:
+                return [(s.id, f["rule"]) for s, stage in play_all(server.port) for f in stage.failures]
+            finally:
+                server.stop()
+
+        try:
+            database.start()
+            clean = attempt(None)
+            with ThreadPoolExecutor(3) as pool:
+                found = dict(zip(planted.ALL, pool.map(attempt, planted.ALL)))
+        finally:
+            database.stop()
+    # A rule that is also broken without a planted bug says nothing about the planted one.
+    found = {name: [f for f in failures if f not in clean] for name, failures in found.items()}
+    caught = sum(bool(f) for f in found.values())
+    print(f"Found {caught} of {len(found)} planted bugs in {version}.\n")
+    for name, failures in found.items():
+        print(f"{'found ' if failures else 'MISSED'}  {planted.ALL[name][0]}")
+        if failures:
+            print(f"        {failures[0][0]}: {failures[0][1]}")
+    print(f"\nWithout a planted bug, {len(set(clean))} rules were broken." + "".join(f"\n        {s}: {r}" for s, r in dict.fromkeys(clean)))
+    return 0 if caught == len(found) else 1
+
+
+def load():
+    if not STATE.exists():
+        raise Problem("There is no world yet. Start one with: tester/tester up")
+    return json.loads(STATE.read_text())
+
+
+def up(args):
+    if STATE.exists():
+        raise Problem("A world is already running. Stop it with: tester/tester down")
+    WORK.mkdir(parents=True, exist_ok=True)
+    folder = WORK / ("world-" + new_id()[:8])
+    version = copy_server(args.source, folder)
+    bug = random.choice(list(planted.ALL)) if args.plant == "random" else args.plant
+    if bug:
+        planted.plant(bug, folder)
+    database = Database()
+    try:
+        binary = build(folder)
+        # The code would give the planted bug away.
+        shutil.rmtree(folder / "server")
+        database.start()
+        server = Server(binary, database.create("world"), folder / "server.log")
+        server.start()
+    except BaseException:
+        database.stop()
+        raise
+    state = {"version": version, "port": server.port, "pid": server.pid, "binary": server.binary, "log": str(server.log), "source": args.source,
+             "container": database.name, "keys": {}, "names": {}}
+    (folder / "planted.txt").write_text(bug or "nothing")
+    stage = Stage(server.port)
+    if args.ready or args.filled:
+        stage.set_up()
+        if args.filled:
+            example.fill(stage)
+        state["names"] = {"org": stage.org, "team": stage.team, "maya": stage.maya.id, "ben": stage.ben.id}
+    state["keys"] = {name: getattr(stage, name).key for name in PEOPLE}
+    save(STATE, state)
+    print(f"Foglio from {version} is running for Maya, Ben and Sam." + (" Maya's team \"Platform\" has Ben in it." if args.ready or args.filled else ""))
+    if bug:
+        print("It has one planted bug. See which one with: tester/tester reveal")
+
+
+def person(state, name):
+    return Person(name.capitalize(), state["port"], lambda *_: None, state["keys"][name])
+
+
+def act(args):
+    state = load()
+    names = {"new": new_id(), **state["names"]}
+
+    def fill(text):
+        def value(match):
+            if match[1] not in names:
+                raise Problem(f"Nothing is saved as {{{match[1]}}}. Saved: {', '.join(names)}")
+            return names[match[1]]
+        return re.sub(r"\{([a-z][a-z0-9_-]*)\}", value, text)
+
+    path = fill(args.path)
+    if not path.startswith("/"):
+        raise Problem("The path starts with /, such as /v1/orgs.")
+    body = None
+    if args.body:
+        try:
+            body = json.loads(fill(args.body))
+        except ValueError as error:
+            raise Problem(f"The body is not JSON: {error}") from None
+    reply = person(state, args.person).send(args.method.upper(), path, body, fill(args.op) if args.op else new_id())
+    print(f"{reply.status} in {reply.seconds * 1000:.0f} ms")
+    if reply.body is not None:
+        print(json.dumps(reply.body, indent=1, ensure_ascii=False))
+    if isinstance(reply.body, dict):
+        if reply.status == 200 and "selectedTeamId" in reply.body:
+            state["names"]["team"] = reply["selectedTeamId"]
+            state["names"]["org"] = next(o["id"] for o in reply["organizations"] if any(t["id"] == reply["selectedTeamId"] for t in o["teams"]))
+        if args.save:
+            item = reply.body.get("note", reply.body)
+            if not isinstance(item, dict) or not (item.get("id") or item.get("code")):
+                raise Problem("The reply has no ID to save.")
+            state["names"][args.save] = item.get("id") or item["code"]
+    save(STATE, state)
+
+
+def show(args):
+    state = load()
+    if "team" not in state["names"]:
+        raise Problem("There is no team yet. Create an organization first, or start with: tester/tester up --ready")
+    someone, team = person(state, args.person), state["names"]["team"]
+    mac = Mac(someone, team)
+    if (reply := mac.sync()) is not None:
+        print(f"{someone.name}'s Mac cannot sync: {reply}")
+        return 1
+    statuses = someone.send("GET", f"/v1/teams/{team}/statuses")["statuses"]
+    key = next((t["ticketKey"] for o in someone.send("GET", "/v1/orgs")["organizations"] for t in o["teams"] if t["id"] == team), "?")
+    print(mac.board(statuses, key))
+
+
+def show_pictures(args):
+    pictures.need_mac()
+    state = load()
+    if "team" not in state["names"]:
+        raise Problem("There is no team yet. Start with: tester/tester up --filled")
+    team = state["names"]["team"]
+    print("Building the app. The first time takes a few minutes.", flush=True)
+    pictures.copy_app(args.source or state["source"])
+    program, wrong = pictures.build(), 0
+    for name in [args.person] if args.person else ["maya", "ben"]:
+        someone, folder = person(state, name), WORK / "pictures" / name
+        before = pictures.tasks_on_server(someone, team)
+        for path in pictures.take(someone, team, program, folder, args.task):
+            print(path)
+        key = next(t["ticketKey"] for o in someone.send("GET", "/v1/orgs")["organizations"] for t in o["teams"] if t["id"] == team)
+        found = pictures.differences(before, pictures.tasks_on_server(someone, team), key, folder)
+        wrong += len(found)
+        print(f"{someone.name}'s app has the same tasks as the server." if not found else "\n".join(f"DIFFERENT  {f}" for f in found))
+    return 1 if wrong else 0
+
+
+def down(args):
+    state = load()
+    stop_saved(state)
+    STATE.unlink()
+    folder = pathlib.Path(state["log"]).parent
+    if folder.parent == WORK:
+        shutil.rmtree(folder)
+    print("Stopped. Its database is gone.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    def command(name, action, source=False):
+        added = commands.add_parser(name)
+        added.set_defaults(action=action)
+        if source:
+            added.add_argument("--from", dest="source", default="origin/main")
+        return added
+
+    command("check", check, True).add_argument("--only")
+    command("eval", evaluate, True)
+    starting = command("up", up, True)
+    starting.add_argument("--ready", action="store_true")
+    starting.add_argument("--filled", action="store_true", help="ready, with stories, tasks and bugs")
+    starting.add_argument("--plant", choices=["random", *planted.ALL])
+    acting = command("as", act)
+    acting.add_argument("person", choices=PEOPLE)
+    acting.add_argument("method")
+    acting.add_argument("path")
+    acting.add_argument("body", nargs="?")
+    acting.add_argument("--op", help="repeat an operation ID")
+    acting.add_argument("--save", help="keep the ID in the reply, to use as {name} later")
+    command("show", show).add_argument("person", choices=PEOPLE)
+    drawing = command("pictures", show_pictures)
+    drawing.add_argument("person", choices=PEOPLE, nargs="?")
+    drawing.add_argument("--task", help="tickets to open, such as PLAT-1,PLAT-4")
+    drawing.add_argument("--from", dest="source", help="a different version of the app than of the server")
+    command("log", lambda _: print(pathlib.Path(load()["log"]).read_text()[-6000:]))
+    command("reveal", lambda _: print((pathlib.Path(load()["log"]).parent / "planted.txt").read_text()))
+    command("down", down)
+    args = parser.parse_args()
+    # Ctrl-C and a stopped job still remove the database.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    try:
+        sys.exit(args.action(args) or 0)
+    except Problem as problem:
+        print(problem, file=sys.stderr)
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()
