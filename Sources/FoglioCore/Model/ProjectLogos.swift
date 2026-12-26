@@ -36,6 +36,12 @@ extension Store {
         if let previous { try? FileManager.default.removeItem(at: previous) }
     }
 
+    /// Keeps the logo when a project gets a new name.
+    func moveProjectLogo(from old: String, to new: String) {
+        guard let path = taskWorkspace.projectLogos?[old], taskWorkspace.projectLogos?[new] == nil, saveProjectLogo(new, path: path) else { return }
+        _ = saveProjectLogo(old, path: nil)
+    }
+
     /// The whole picture, centred in a transparent square.
     private static func logo(from source: URL) -> Data? {
         guard let image = NSImage(contentsOf: source), image.isValid, image.size.width > 0, image.size.height > 0,

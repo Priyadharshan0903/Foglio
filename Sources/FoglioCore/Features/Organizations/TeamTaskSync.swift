@@ -29,6 +29,8 @@ final class TeamTaskSync {
         var pullRequests: [UUID: [TaskPullRequest]]?
         /// The last known people, for work offline. Absent in files from before they could be assigned.
         var people: [TeamPerson]?
+        /// The last known labels and projects, for work offline.
+        var plan: TeamPlan?
         /// Which fields the version that wrote this knew. Absent in files from before links were shared.
         var format: Int?
         /// Raise this when tasks gain a field, so that everything is read once more.
@@ -44,18 +46,22 @@ final class TeamTaskSync {
     private var statuses: [TaskBoardStatus]?
     /// Whether the server has sent the people since the team was opened, or since it refused one.
     private var peopleLoaded = false
+    private var planLoaded = false
+    /// Called with the old and new name of a project, because this Mac also uses names to find it.
+    private let renamed: (String, String) -> Void
     private var stopped = false
     private var running = false
     private var url: URL { store.root.appendingPathComponent("team-sync.json") }
 
-    init(store: Store, team: WorkspaceTeam, api: TeamTaskAPI) {
-        self.store = store; self.team = team; self.api = api
+    init(store: Store, team: WorkspaceTeam, api: TeamTaskAPI, renamed: @escaping (String, String) -> Void = { _, _ in }) {
+        self.store = store; self.team = team; self.api = api; self.renamed = renamed
         let url = store.root.appendingPathComponent("team-sync.json")
         saved = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) } ?? Saved()
         // Reading from the start finds what an older version skipped.
         if saved.pullRequests == nil || saved.people == nil || saved.format != Saved.currentFormat { saved.cursor = 0 }
         store.pullRequests = saved.pullRequests ?? [:]
         store.people = saved.people ?? []
+        store.plan = saved.plan ?? TeamPlan()
         (saved.pullRequests, saved.people, saved.format) = (store.pullRequests, store.people, Saved.currentFormat)
     }
 
@@ -79,6 +85,7 @@ final class TeamTaskSync {
 
     private func receive(_ outcome: inout Outcome) async throws -> Bool {
         var cursor = saved.cursor, changed: [UUID: TeamTask?] = [:], restarted = cursor == 0, more = true
+        var plan = [(inout TeamPlan) -> Void]()
         while more {
             do {
                 let page = try await api.changes(team: team.id, after: cursor)
@@ -86,6 +93,7 @@ final class TeamTaskSync {
                     switch change {
                     case .task(let id, let task): changed.updateValue(task, forKey: id)
                     case .statuses(let list): statuses = list
+                    case .plan(let change): plan.append(change)
                     case .other: break
                     }
                 }
@@ -94,11 +102,13 @@ final class TeamTaskSync {
             } catch let error as WorkspaceError where error.status == 409 && !restarted {
                 // The server's data was replaced. Read it from the start.
                 (cursor, changed, restarted) = (0, [:], true)
-                statuses = nil
+                (statuses, plan, planLoaded) = (nil, [], false)
             }
             guard !stopped else { return false }
         }
         show(pullRequests: changed)
+        await updatePlan(plan)
+        guard !stopped else { return false }
         // The cursor stays, so the rest is read again once the task closes.
         guard store.editingTaskIds.isEmpty else { return false }
         let assigned = Set(changed.values.compactMap { $0?.fields.assigneeId })
@@ -136,6 +146,34 @@ final class TeamTaskSync {
     func loadPeople() async {
         guard let members = try? await api.members(team: team.id), !stopped, store.setPeople(members.map(\.person)) else { return }
         (saved.people, peopleLoaded) = (store.people, true)
+        try? save()
+    }
+
+    /// The change feed leaves out labels and projects from before the server had them, so
+    /// the lists are read once as well. Without an answer the last ones stay.
+    private func updatePlan(_ changes: [(inout TeamPlan) -> Void]) async {
+        if !planLoaded, let plan = try? await api.plan(team: team.id) {
+            planLoaded = true
+            show(plan)
+        } else if !changes.isEmpty {
+            var plan = store.plan
+            for change in changes { change(&plan) }
+            show(plan)
+        }
+    }
+
+    func show<Item: TeamPlanItem>(_ id: UUID, _ item: Item?) {
+        var plan = store.plan
+        plan.set(id, item)
+        show(plan)
+    }
+
+    private func show(_ plan: TeamPlan) {
+        guard !stopped, plan != store.plan else { return }
+        let names = Dictionary(uniqueKeysWithValues: store.plan.projects.map { ($0.id, $0.name) })
+        store.plan = plan
+        saved.plan = plan
+        for project in plan.projects { if let old = names[project.id], old != project.name { store.moveProjectLogo(from: old, to: project.name); renamed(old, project.name) } }
         try? save()
     }
 
