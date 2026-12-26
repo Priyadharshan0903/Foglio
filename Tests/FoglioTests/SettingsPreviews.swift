@@ -18,11 +18,11 @@ func renderSettingsPreviewsIfRequested() {
     state.agentConnectorStatus = .connected(allowEdits: false)
     state.agentConnectorEnabled = true
     let calendar = CalendarSource(defaults: defaults, cacheRoot: root.appendingPathComponent("calendar"))
-    func render<Content: View>(_ name: String, width: CGFloat = 1200, height: CGFloat = 860, content: Content) {
+    func render<Content: View>(_ name: String, width: CGFloat = 1200, height: CGFloat = 860, loading: TimeInterval = 0.15, content: Content) {
         let host = NSHostingView(rootView: content)
         let window = ActiveWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.contentView = host
-        host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.15)); host.layoutSubtreeIfNeeded()
+        host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(loading)); host.layoutSubtreeIfNeeded()
         if ProcessInfo.processInfo.environment["FOGLIO_PAGE_PREVIEW_LIVE"] != nil, let image = liveImage(of: window) {
             try! NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!.write(to: output.appendingPathComponent(name + ".png"))
         } else if let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
@@ -108,6 +108,8 @@ func renderSettingsPreviewsIfRequested() {
         OrganizationMember(userId: $1, role: "member", joinedAt: Date(), isCurrentUser: $0 == "Maya", name: $0)
     }
     let edits = [
+        (maya, 0.5, #"{"field":"dueAt","old":null,"new":"2027-01-15T11:00:00Z"},{"field":"dueOn","old":null,"new":"2027-01-15"}"#),
+        (maya, 0.7, #"{"field":"trashed","old":true,"new":false}"#), (ben, 0.8, #"{"field":"trashed","old":false,"new":true}"#),
         (ben, 1.0, #"{"field":"description","old":null,"new":null}"#), (maya, 3, #"{"field":"assignee","old":null,"new":"\#(ben)"},{"field":"labels","old":[],"new":["Design"]}"#),
         (ben, 26, #"{"field":"title","old":"Search the people in a team","new":"Search team members"},{"field":"priority","old":0,"new":2}"#),
         (maya, 49, #"{"field":"blockedBy","old":[],"new":[{"id":"\#(ben)","ticketNumber":4}]}"#),
@@ -250,6 +252,33 @@ func renderSettingsPreviewsIfRequested() {
                    content: TaskDetailEditor(task: team.tasks.first { $0.label == label }!, isNew: false, store: team, theme: mode.theme, onClose: {}, onDelete: {})
                        .environment(\.theme, mode.theme).background(mode.theme.raised))
         }
+    }
+    server.people = people.dropLast().map { OrganizationMember(userId: $0.id, role: "member", joinedAt: Clock.now(), isCurrentUser: $0.isCurrentUser, name: $0.name, email: $0.email) }
+    // The editors above were never closed.
+    team.editingTaskIds = []
+    ready = false
+    Task {
+        for label in ["Print the old handbook", "Refresh the download page", "Keep working offline"] { team.deleteTask(id: team.tasks.first { $0.label == label }!.id) }
+        await session.syncTasks(); ready = true
+    }
+    while !ready { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    func deletedTasks(_ name: String, width: CGFloat, height: CGFloat) {
+        for mode in [ThemeMode.dark, .light] {
+            state.themeMode = mode; state.section = .tasks; state.showingDeletedTasks = true
+            if name == "filtered" { state.search = "handbook 2" }
+            render("deleted-tasks-\(name)-" + mode.rawValue, width: width, height: height, loading: 1.5, content: MainWindowView(state: state, store: team, calendar: calendar).environment(session))
+        }
+    }
+    team.taskDetails[example.id] = TeamTaskDetails(createdBy: people[1].id, startedAt: Clock.now().addingTimeInterval(-9 * 86400), canceledAt: Clock.now().addingTimeInterval(-86400))
+    deletedTasks("wide", width: 1100, height: 420); deletedTasks("narrow", width: 760, height: 420); deletedTasks("filtered", width: 900, height: 420)
+    api.offline = true
+    deletedTasks("offline", width: 900, height: 420)
+    api.offline = false
+    state.showingDeletedTasks = false
+    for mode in [ThemeMode.dark, .light] {
+        render("task-details-" + mode.rawValue, width: 1040, height: 620,
+               content: TaskDetailEditor(task: team.tasks.first { $0.id == example.id }!, isNew: false, store: team, theme: mode.theme, onClose: {}, onDelete: {})
+                   .environment(\.theme, mode.theme).background(mode.theme.raised))
     }
     api.accounts = []
     for (name, wait) in [("empty", false), ("waiting", true)] {
