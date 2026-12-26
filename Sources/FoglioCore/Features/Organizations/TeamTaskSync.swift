@@ -7,7 +7,12 @@ import Foundation
 @MainActor
 final class TeamTaskSync {
     struct Conflict: Equatable { let ticketID: String; let noteID: UUID }
-    struct Outcome { var conflict: Conflict?; var problem: String? }
+    struct Outcome {
+        var conflict: Conflict?
+        var problem: String?
+        /// An edit that the server refused and that is undone here, so it is said only once.
+        var undone: String?
+    }
 
     private struct Confirmed: Codable, Equatable {
         var ticketNumber: Int
@@ -308,26 +313,20 @@ final class TeamTaskSync {
             guard let confirmed = saved.confirmed[task.id], let rank = saved.ranks[task.id] else { return false }
             return TeamTaskFields(task, rank: rank, in: store, known: known, confirmed: confirmed.fields.statusId) != confirmed.fields
         }
+        // An edit can depend on one to another task, such as moving the last sub-item away
+        // before a story becomes a task. So a refused one is tried again after the others.
+        var refused: [UUID] = []
         for id in edited.map(\.id) {
-            guard var confirmed = saved.confirmed[id], let fields = fields(of: id), fields != confirmed.fields else { continue }
-            var changes = fields.changes(from: confirmed.fields)
-            if changes["description"] != nil {
-                changes["baseVersion"] = confirmed.version
-                confirmed.sentDescription = fields.description
-                saved.confirmed[id] = confirmed
-                try save()
-            }
             do {
-                let task = try await api.updateTask(team: team.id, id: id, fields: changes)
-                guard !stopped else { return false }
-                // Only what was sent is confirmed. A teammate's change in the same
-                // response arrives with the next read, where it can be merged.
-                saved.confirmed[id] = Confirmed(ticketNumber: task.ticketNumber, version: task.version, fields: fields)
-                sent = true
-            } catch let error as WorkspaceError where error.status == 404 || error.status == 412 {
-                sent = true
+                if try await update(id) { sent = true }
+            } catch let error as WorkspaceError where error.status == 400 { refused.append(id) }
+            guard !stopped else { return false }
+        }
+        for id in refused {
+            do {
+                if try await update(id) { sent = true }
             } catch let error as WorkspaceError where error.status == 400 {
-                outcome.problem = problem(id, error)
+                if try await settle(id, error, &outcome) { sent = true }
             }
             guard !stopped else { return false }
         }
@@ -345,18 +344,64 @@ final class TeamTaskSync {
         return sent
     }
 
+    /// Sends what changed since the last confirmed version. Returns whether there was anything to send.
+    private func update(_ id: UUID, to edited: TeamTaskFields? = nil) async throws -> Bool {
+        guard var confirmed = saved.confirmed[id], let fields = edited ?? fields(of: id), fields != confirmed.fields else { return false }
+        var changes = fields.changes(from: confirmed.fields)
+        if changes["description"] != nil {
+            changes["baseVersion"] = confirmed.version
+            confirmed.sentDescription = fields.description
+            saved.confirmed[id] = confirmed
+            try save()
+        }
+        do {
+            let task = try await api.updateTask(team: team.id, id: id, fields: changes)
+            guard !stopped else { return false }
+            // Only what was sent is confirmed. A teammate's change in the same
+            // response arrives with the next read, where it can be merged.
+            saved.confirmed[id] = Confirmed(ticketNumber: task.ticketNumber, version: task.version, fields: fields)
+        } catch let error as WorkspaceError where error.status == 404 || error.status == 412 {}
+        return true
+    }
+
+    /// Undoes the part of an edit that the server will not accept because of something a
+    /// teammate did, and sends the rest. Otherwise it would be refused again on every sync.
+    private func settle(_ id: UUID, _ error: WorkspaceError, _ outcome: inout Outcome) async throws -> Bool {
+        guard let confirmed = saved.confirmed[id], let edited = fields(of: id) else { return false }
+        let kept = edited.withoutReferences(confirmed.fields)
+        guard kept != edited, store.editingTaskIds.isEmpty else {
+            outcome.problem = problem(id, error)
+            return false
+        }
+        do { _ = try await update(id, to: kept) } catch let error as WorkspaceError where error.status == 400 {
+            outcome.problem = problem(id, error)
+            return false
+        }
+        guard !stopped, store.editingTaskIds.isEmpty, let index = store.tasks.firstIndex(where: { $0.id == id }), let now = fields(of: id) else { return true }
+        var tasks = store.tasks
+        write(now.merged(with: kept, base: edited), over: now, to: &tasks[index], completedAt: tasks[index].completedAt)
+        guard store.applyTeamTasks(tasks, order: store.manuallyOrderedTasks.map(\.id)) else { throw storageError }
+        peopleLoaded = false
+        outcome.undone = "Your change to \(name(id)) was undone. \(error.message)"
+        return true
+    }
+
+    /// Without links to tasks that the server does not have yet. They are sent once it does.
     private func fields(of id: UUID) -> TeamTaskFields? {
         guard let task = store.tasks.first(where: { $0.id == id }) else { return nil }
         if saved.ranks[id] == nil { saved.ranks = TeamRank.assign(store.manuallyOrderedTasks.map(\.id), keeping: saved.ranks) }
-        return TeamTaskFields(task, rank: saved.ranks[id]!, in: store, known: Set(store.tasks.map(\.id)),
+        return TeamTaskFields(task, rank: saved.ranks[id]!, in: store, known: Set(saved.confirmed.keys),
                               confirmed: saved.confirmed[id]?.fields.statusId)
     }
 
     private func problem(_ id: UUID, _ error: WorkspaceError) -> String {
         // The assignee may have left the team.
         peopleLoaded = false
-        let name = store.tasks.first { $0.id == id }.map { $0.ticketNumber == nil ? "“\($0.label)”" : $0.ticketID } ?? "A task"
-        return "\(name) could not be sent. \(error.message)"
+        return "\(name(id)) could not be sent. \(error.message)"
+    }
+
+    private func name(_ id: UUID) -> String {
+        store.tasks.first { $0.id == id }.map { $0.ticketNumber == nil ? "“\($0.label)”" : $0.ticketID } ?? "A task"
     }
 
     private var storageError: WorkspaceError {

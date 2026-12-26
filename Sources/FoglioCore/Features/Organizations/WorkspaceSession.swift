@@ -34,6 +34,8 @@ final class WorkspaceSession {
     /// Why team tasks or notes are not in step with the server, or `nil` when they are.
     private(set) var syncProblem: String?
     private(set) var syncConflict: TeamTaskSync.Conflict?
+    /// Stays until the person has seen it, because the next sync has nothing to say about it.
+    private(set) var undoneEdit: String?
     /// The active team's GitHub repositories, or `nil` until the server has answered.
     private(set) var repositories: [TeamRepository]?
     /// The active organization's GitHub accounts, or `nil` until the server has answered.
@@ -248,6 +250,7 @@ final class WorkspaceSession {
             guard sync === self.sync else { return }
             connection = .connected
             if let conflict = outcome.conflict { syncConflict = conflict }
+            if let undone = outcome.undone { undoneEdit = undone }
             let noteProblem = try await syncNotes()
             guard sync === self.sync else { return }
             syncProblem = outcome.problem ?? noteProblem
@@ -421,6 +424,8 @@ final class WorkspaceSession {
         if state.quickNoteId == old { state.quickNoteId = new }
     }
 
+    func dismissUndoneEdit() { undoneEdit = nil }
+
     /// Waits a moment, so several quick edits are sent together.
     private func scheduleSync() {
         scheduledSync?.cancel()
@@ -520,7 +525,7 @@ final class WorkspaceSession {
             next.onTaskChange = { [weak self] in self?.scheduleSync() }
             next.onNoteChange = { [weak self] in self?.scheduleSync() }
         }
-        (syncProblem, syncConflict, noteConflict, repositories) = (nil, nil, nil, nil)
+        (syncProblem, syncConflict, undoneEdit, noteConflict, repositories) = (nil, nil, nil, nil, nil)
         (github, waitingForGitHub) = (nil, false)
         state.forgetDeletedTask(in: outgoing)
         state.resetForWorkspace(teamID: team?.id)
