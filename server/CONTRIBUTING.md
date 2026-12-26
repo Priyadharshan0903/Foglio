@@ -53,7 +53,7 @@ server/
     testkit/             shared test helpers
 ```
 
-> **We are still moving to this.** [`notes`](internal/modules/notes), [`tasks`](internal/modules/tasks) and [`orgs`](internal/modules/orgs) are done. Copy the shape of `notes`, the smallest one. GitHub is still in `internal/httpapi` with its API tests in `internal/database`, and moves last. Until then `database`, `signin`, `githubapp` and `webpage` stay directly in `internal`. Put a new feature in `internal/modules`. Do not move old code in the same pull request as a feature.
+> **Almost done.** All four modules are in place. Copy the shape of [`notes`](internal/modules/notes), the smallest one. `database`, `signin`, `githubapp` and `webpage` still sit directly in `internal`, and `cmd/foglio` still reads the settings. They move into `platform` later. Put a new feature in `internal/modules`. Do not move old code in the same pull request as a feature.
 
 Inside a module:
 
@@ -65,7 +65,7 @@ Inside a module:
 | `types.go` | Request and response shapes |
 | `notes_test.go` | Tests |
 
-A small module can use fewer files. Split a large one by topic, such as `service_members.go`. Do not add packages named `utils`, `common`, `helpers` or `models`.
+A small module can use fewer files. Split a large one by topic, such as `service_members.go` or `handler_webhook.go`. Do not add packages named `utils`, `common`, `helpers` or `models`.
 
 **Rules between modules**
 
