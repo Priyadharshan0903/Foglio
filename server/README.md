@@ -161,6 +161,10 @@ These routes use the same development credential. Every route checks that the ca
 | `POST /v1/teams/{team}/statuses` | Owners and admins: add a column after the others of its category. |
 | `PATCH /v1/teams/{team}/statuses/{status}` | Owners and admins: rename, color or move a column. |
 | `DELETE /v1/teams/{team}/statuses/{status}?moveTo=<status>` | Owners and admins: delete a column and move its tasks. |
+| `GET /v1/teams/{team}/labels` | The team's labels by name. |
+| `POST /v1/teams/{team}/labels` | Add a label. |
+| `PATCH /v1/teams/{team}/labels/{label}` | Rename or color a label. |
+| `DELETE /v1/teams/{team}/labels/{label}` | Delete a label and take it off every task. |
 | `GET /v1/teams/{team}/changes?after=<cursor>` | Up to 100 items changed since the cursor, each with its current content. |
 | `POST /v1/teams/{team}/tasks` | Create a task with an ID chosen by the client. The server assigns the ticket number. |
 | `PATCH /v1/teams/{team}/tasks/{task}` | Change the fields that are sent. |
@@ -182,6 +186,8 @@ In the change feed, a task in the trash looks deleted, so an app from before the
 A team has up to 20 columns. `backlog`, `todo`, `in_progress` and `done` can be renamed but not deleted, because older apps know only those. The category of a column cannot change. The change feed sends the whole list as one item of kind `status`, whose ID is the team's.
 
 `blockedBy`, `relatesTo` and `duplicates` link tasks. Two tasks have one relation at most, so a new one replaces the old one from either side, and both tasks are sent again. Only blockers are checked for a circle. Marking a duplicate does not cancel it.
+
+Labels belong to a team, and anyone in it can edit them. A task lists their names. A name in another case is the same label, and a name that is new creates one, so older apps need no change. Renaming or deleting a label sends every task that has it again.
 
 A due date is a day, `dueOn`. Older apps send and read `dueAt`, a moment, and the server keeps the two together. `createdBy`, `startedAt`, `completedAt` and `canceledAt` are set by the server. Migration `00012` fills in `createdBy` and `dueOn` for older tasks. It cannot know when they started, so `startedAt` stays empty.
 

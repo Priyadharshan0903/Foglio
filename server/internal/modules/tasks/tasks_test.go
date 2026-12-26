@@ -103,10 +103,6 @@ func TestLabelNames(t *testing.T) {
 		s.Send(t, "a", "POST", tasks, testkit.NewTask(9, `,"labels":`+labels), 400)
 		s.Send(t, "b", "PATCH", one, `{"labels":`+labels+`}`, 400)
 	}
-	if _, err := s.Pool.Exec(s.Ctx, "UPDATE tasks SET labels = '{ui,\"\"}'"); err != nil {
-		t.Fatal(err)
-	}
-	testkit.Expect(t, s.Send(t, "b", "PATCH", one, `{"title":"Still editable"}`, 200), testkit.Object{"labels": []any{"ui", ""}})
 	testkit.Expect(t, s.Send(t, "b", "PATCH", one, `{"labels":["ui"]}`, 200), testkit.Object{"labels": []any{"ui"}})
 }
 
