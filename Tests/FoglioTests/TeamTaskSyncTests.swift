@@ -149,7 +149,16 @@ final class FakeTeamServer: TeamTaskAPI, TeamPlanAPI, TeamStatusAPI {
         announceColumns()
         for task in tasks.keys where tasks[task]!["statusId"] as? String == id { tasks[task]!["statusId"] = other; record(task) }
     }
-    private func isDone(_ status: Any?) -> Bool { columns.contains { $0["id"] as? String == status as? String && $0["category"] as? String == "done" } }
+    /// Who the next tasks are created by.
+    var creator: UUID?
+    private func category(_ status: Any?) -> String? { columns.first { $0["id"] as? String == status as? String }?["category"] as? String }
+    /// The times that follow from the column a task is in.
+    private func setTimes(_ task: inout [String: Any]) {
+        let category = category(task["statusId"])
+        task["completedAt"] = category == "done" ? task["completedAt"] ?? "2026-01-02T10:00:00Z" : nil
+        task["canceledAt"] = category == "canceled" ? task["canceledAt"] ?? "2026-01-03T10:00:00Z" : nil
+        if category == "inProgress" { task["startedAt"] = task["startedAt"] ?? "2026-01-01T12:00:00Z" }
+    }
 
     /// A pull request event that mentions this task.
     func deliver(_ id: UUID, _ number: Int, _ state: String, _ review: String) {
@@ -241,7 +250,8 @@ final class FakeTeamServer: TeamTaskAPI, TeamPlanAPI, TeamStatusAPI {
         try adopt(&fields)
         lastNumber += 1
         tasks[id] = fields.merging(["id": id.uuidString, "ticketNumber": lastNumber, "version": 1, "createdAt": "2026-01-01T10:00:00.123456Z"]) { $1 }
-        if isDone(fields["statusId"]) { tasks[id]!["completedAt"] = "2026-01-02T10:00:00Z" }
+        tasks[id]!["createdBy"] = creator?.uuidString
+        setTimes(&tasks[id]!)
         descriptionVersions[id] = 1
         record(id)
         return try decode(tasks[id]!)
@@ -267,7 +277,7 @@ final class FakeTeamServer: TeamTaskAPI, TeamPlanAPI, TeamStatusAPI {
         }
         try adopt(&task)
         task["version"] = version
-        task["completedAt"] = isDone(task["statusId"]) ? task["completedAt"] ?? "2026-01-02T10:00:00Z" : nil
+        setTimes(&task)
         tasks[id] = task
         record(id)
         return try decode(task)

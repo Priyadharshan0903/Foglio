@@ -35,6 +35,8 @@ final class TeamTaskSync {
         /// zone it can be on a different day, which is not an edit. Absent in files from
         /// before days were shared.
         var dueDates: [UUID: Date]?
+        /// Absent in files from before they were shown.
+        var details: [UUID: TeamTaskDetails]?
         /// Which fields the version that wrote this knew. Absent in files from before links were shared, 1 before cycles and 2 before due days.
         var format: Int?
         /// Raise this when tasks gain a field, so that everything is read once more.
@@ -67,6 +69,7 @@ final class TeamTaskSync {
         store.pullRequests = saved.pullRequests ?? [:]
         store.people = saved.people ?? []
         store.plan = saved.plan ?? TeamPlan()
+        store.taskDetails = saved.details ?? [:]
         (saved.pullRequests, saved.people, saved.format) = (store.pullRequests, store.people, Saved.currentFormat)
     }
 
@@ -112,6 +115,7 @@ final class TeamTaskSync {
             guard !stopped else { return false }
         }
         show(pullRequests: changed)
+        show(details: changed)
         await updatePlan(plan)
         guard !stopped else { return false }
         // The cursor stays, so the rest is read again once the task closes.
@@ -190,6 +194,13 @@ final class TeamTaskSync {
         }
         if all != store.pullRequests { store.pullRequests = all }
         saved.pullRequests = all
+    }
+
+    private func show(details changed: [UUID: TeamTask?]) {
+        var all = store.taskDetails
+        for (id, task) in changed { all[id] = task?.details }
+        if all != store.taskDetails { store.taskDetails = all }
+        saved.details = all
     }
 
     func link(_ url: String, to task: UUID) async throws {

@@ -60,6 +60,8 @@ final class Store {
 
     /// Set by team sync, and empty in Personal.
     var pullRequests: [UUID: [TaskPullRequest]] = [:]
+    /// Set by team sync, and empty in Personal.
+    var taskDetails: [UUID: TeamTaskDetails] = [:]
     /// Set by team sync, and empty in Personal. Includes people who left.
     var people: [TeamPerson] = []
     /// Set by team sync, and empty in Personal.
