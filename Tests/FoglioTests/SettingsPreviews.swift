@@ -187,6 +187,16 @@ func renderSettingsPreviewsIfRequested() {
             task.labels = names; task.project = "Member directory"
             team.update(task)
         }
+        // Around today, so that one of them runs.
+        for (name, from) in [(nil, -16), ("Member search", -2), (nil, 12)] as [(String?, Int)] {
+            let days = [from, from + 13].map { CalendarDay(Calendar.current.date(byAdding: .day, value: $0, to: Clock.now())!).text }
+            _ = await session.save(TeamCycle.self, id: nil, fields: ["name": name ?? NSNull(), "startsOn": days[0], "endsOn": days[1]])
+        }
+        for (index, id) in team.tasks.map(\.id).enumerated() {
+            guard var task = team.tasks.first(where: { $0.id == id }) else { continue }
+            task.cycleID = team.plan.cycles[index % 3 == 0 ? 0 : 1].id
+            team.update(task)
+        }
         await session.syncTasks(); await session.loadPeople(); ready = true
     }
     while !ready { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
@@ -200,6 +210,9 @@ func renderSettingsPreviewsIfRequested() {
         render("project-form-" + mode.rawValue, width: 520, height: 600, content: TeamProjectForm(session: session, theme: state.theme, project: project))
         render("project-new-" + mode.rawValue, width: 520, height: 480, content: TeamProjectForm(session: session, theme: state.theme))
         render("labels-" + mode.rawValue, width: 520, height: 560, content: TeamLabelManager(session: session, theme: state.theme, editing: team.plan.labels[1]))
+        render("cycles-" + mode.rawValue, width: 560, height: 580, content: TeamCycleManager(session: session, theme: state.theme))
+        render("cycle-edit-" + mode.rawValue, width: 560, height: 580, content: TeamCycleManager(session: session, theme: state.theme, editing: team.plan.cycles[1]))
+        render("cycle-task-" + mode.rawValue, width: 900, height: 620, content: TaskDetailEditor(task: team.tasks.first { $0.label == "Keep working offline" }!, isNew: false, store: team, theme: state.theme, onClose: {}, onDelete: {}).environment(\.theme, state.theme).environment(session).background(state.theme.raised))
         state.section = .settings
         render("label-settings-" + mode.rawValue, width: 900, height: 620, content: SettingsView(state: state, store: team, initialPane: .workflow).environment(\.theme, state.theme).environment(session))
         state.section = .tasks

@@ -29,12 +29,12 @@ final class TeamTaskSync {
         var pullRequests: [UUID: [TaskPullRequest]]?
         /// The last known people, for work offline. Absent in files from before they could be assigned.
         var people: [TeamPerson]?
-        /// The last known labels and projects, for work offline.
+        /// The last known labels, projects and cycles, for work offline.
         var plan: TeamPlan?
-        /// Which fields the version that wrote this knew. Absent in files from before links were shared.
+        /// Which fields the version that wrote this knew. Absent in files from before links were shared, and 1 before cycles.
         var format: Int?
         /// Raise this when tasks gain a field, so that everything is read once more.
-        static let currentFormat = 1
+        static let currentFormat = 2
     }
 
     private let store: Store
@@ -285,7 +285,7 @@ final class TeamTaskSync {
         var task = TaskItem(id: server.id, label: server.fields.title, lane: store.defaultLane, createdAt: server.createdAt)
         var empty = server.fields
         empty.description = ""; empty.statusId = ""; empty.type = .task; empty.priority = 0; empty.assigneeId = nil; empty.project = nil
-        empty.labels = []; empty.dueAt = nil; empty.estimate = nil; empty.parentId = nil
+        empty.labels = []; empty.cycleId = nil; empty.dueAt = nil; empty.estimate = nil; empty.parentId = nil
         for (_, path) in TeamTaskFields.links { empty[keyPath: path] = [] }
         write(server.fields, over: empty, to: &task, completedAt: server.completedAt)
         return task
@@ -308,6 +308,7 @@ final class TeamTaskSync {
         if new.assigneeId != old.assigneeId { store.assign(new.assigneeId.map(Assignee.person) ?? .nobody, to: &task) }
         if new.project != old.project { task.project = new.project }
         if new.labels != old.labels { task.labels = new.labels }
+        if new.cycleId != old.cycleId { task.cycleID = new.cycleId }
         if new.dueAt != old.dueAt { task.dueDate = new.dueAt }
         if new.estimate != old.estimate { task.estimate = new.estimate }
         if new.parentId != old.parentId { task.parentID = new.parentId }

@@ -98,12 +98,14 @@ final class AppState {
 
     @MainActor
     func createTask(in store: Store, status: TaskBoardStatus? = nil, lane: Lane? = nil, priority: TaskPriority? = nil,
-                    type: TaskType? = nil, quick: QuickTask? = nil) {
+                    type: TaskType? = nil, cycle: UUID? = nil, quick: QuickTask? = nil) {
         guard taskEdit == nil, let status = status ?? store.statuses.first(where: { $0.id == "todo" }) ?? store.statuses.first else { return }
-        taskEdit = TaskPresentation(task: TaskItem(label: quick?.title ?? "", lane: lane ?? store.defaultLane, done: status.category.isClosed,
-                                                   workflow: status.category, statusID: status.id,
-                                                   priority: quick?.priority ?? priority, project: section == .tasks ? taskProject : nil,
-                                                   dueDate: quick?.dueDate, type: type), isNew: true)
+        var task = TaskItem(label: quick?.title ?? "", lane: lane ?? store.defaultLane, done: status.category.isClosed,
+                            workflow: status.category, statusID: status.id,
+                            priority: quick?.priority ?? priority, project: section == .tasks ? taskProject : nil,
+                            dueDate: quick?.dueDate, type: type)
+        task.cycleID = cycle
+        taskEdit = TaskPresentation(task: task, isNew: true)
     }
 
     @MainActor

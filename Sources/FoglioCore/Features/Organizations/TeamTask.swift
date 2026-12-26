@@ -30,6 +30,8 @@ struct TeamTaskFields: Codable, Equatable {
     var assigneeId: UUID?
     var project: String?
     var labels: [String]
+    /// Absent in files from before cycles.
+    var cycleId: UUID?
     var dueAt: Date?
     var estimate: Int?
     var parentId: UUID?
@@ -52,6 +54,7 @@ struct TeamTaskFields: Codable, Equatable {
         assigneeId = task.assigneeID
         project = task.project.flatMap { $0.isEmpty ? nil : $0 }
         labels = task.labels ?? []
+        cycleId = task.cycleID
         dueAt = task.dueDate.map { Date(timeIntervalSince1970: $0.timeIntervalSince1970.rounded(.down)) }
         estimate = task.estimate
         parentId = task.parentID.flatMap { known.contains($0) ? $0 : nil }
@@ -83,6 +86,7 @@ struct TeamTaskFields: Codable, Equatable {
         add("assigneeId", \.assigneeId) { $0?.uuidString }
         add("project", \.project) { $0 }
         add("labels", \.labels) { $0 }
+        add("cycleId", \.cycleId) { $0?.uuidString }
         add("dueAt", \.dueAt) { $0?.formatted(.iso8601) }
         add("estimate", \.estimate) { $0 }
         add("parentId", \.parentId) { $0?.uuidString }
@@ -97,7 +101,7 @@ struct TeamTaskFields: Codable, Equatable {
             if self[keyPath: path] == base[keyPath: path] { result[keyPath: path] = server[keyPath: path] }
         }
         take(\.title); take(\.description); take(\.statusId); take(\.rank); take(\.type); take(\.priority)
-        take(\.assigneeId); take(\.project); take(\.dueAt); take(\.estimate); take(\.parentId)
+        take(\.assigneeId); take(\.project); take(\.cycleId); take(\.dueAt); take(\.estimate); take(\.parentId)
         result.labels = Self.merged(labels, with: server.labels, base: base.labels)
         for (_, path) in Self.links { result[keyPath: path] = Self.merged(self[keyPath: path], with: server[keyPath: path], base: base[keyPath: path]) }
         return result
@@ -111,11 +115,11 @@ struct TeamTaskFields: Codable, Equatable {
         return Set(result) == Set(mine) ? mine : result
     }
 
-    /// This edit without the fields that depend on other tasks or on who is on the team.
+    /// This edit without the fields that depend on other tasks, on the cycles or on who is on the team.
     /// Only those can be refused because of something a teammate did.
     func withoutReferences(_ confirmed: TeamTaskFields) -> TeamTaskFields {
         var result = self
-        (result.type, result.parentId, result.assigneeId) = (confirmed.type, confirmed.parentId, confirmed.assigneeId)
+        (result.type, result.parentId, result.assigneeId, result.cycleId) = (confirmed.type, confirmed.parentId, confirmed.assigneeId, confirmed.cycleId)
         for (_, path) in Self.links { result[keyPath: path] = confirmed[keyPath: path] }
         return result
     }
@@ -164,12 +168,12 @@ struct TeamChanges: Decodable {
         /// Without a task, it was deleted.
         case task(UUID, TeamTask?)
         case statuses([TaskBoardStatus])
-        /// One label or project, to put in the team's lists.
+        /// One label, project or cycle, to put in the team's lists.
         case plan((inout TeamPlan) -> Void)
         /// A kind from a newer server.
         case other
 
-        private enum CodingKeys: CodingKey { case kind, id, task, status, label, project }
+        private enum CodingKeys: CodingKey { case kind, id, task, status, label, project, cycle }
 
         init(from decoder: Decoder) throws {
             let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -178,6 +182,7 @@ struct TeamChanges: Decodable {
             case "status": self = .statuses(try values.decode(TeamStatuses.self, forKey: .status).list)
             case TeamLabel.kind: self = try Self.plan(TeamLabel.self, values, .label)
             case TeamProject.kind: self = try Self.plan(TeamProject.self, values, .project)
+            case TeamCycle.kind: self = try Self.plan(TeamCycle.self, values, .cycle)
             default: self = .other
             }
         }
@@ -188,7 +193,7 @@ struct TeamChanges: Decodable {
         }
     }
     /// What this reads. Notes and comments have their own sync.
-    static let kinds = ["task", "status", TeamLabel.kind, TeamProject.kind]
+    static let kinds = ["task", "status", TeamLabel.kind, TeamProject.kind, TeamCycle.kind]
     let changes: [Change]
     let cursor: Int
     let hasMore: Bool
