@@ -1,11 +1,11 @@
 -- name: ListNotes :many
-SELECT id, title, body, body_version, folder, pin, conflict_of, version, created_at, updated_at, trashed_at
+SELECT id, title, body, body_version, folder, pin, conflict_of, version, created_by, created_at, updated_at, trashed_at
 FROM notes WHERE team_id = sqlc.arg(team_id) AND id = ANY(sqlc.arg(ids)::uuid[]);
 
 -- name: CreateNote :exec
-INSERT INTO notes (team_id, id, title, body, folder, pin, conflict_of, trashed_at)
+INSERT INTO notes (team_id, id, title, body, folder, pin, conflict_of, created_by, trashed_at)
 VALUES (sqlc.arg(team_id), sqlc.arg(id), sqlc.arg(title), sqlc.arg(body), sqlc.arg(folder), sqlc.narg(pin),
-    sqlc.narg(conflict_of), CASE WHEN sqlc.arg(trashed)::boolean THEN now() END);
+    sqlc.narg(conflict_of), sqlc.arg(created_by), CASE WHEN sqlc.arg(trashed)::boolean THEN now() END);
 
 -- name: UpdateNote :exec
 UPDATE notes n SET title = sqlc.arg(title), body = sqlc.arg(body), folder = sqlc.arg(folder), pin = sqlc.narg(pin),

@@ -103,7 +103,7 @@ func insert(ctx context.Context, w changefeed.Write, f Fields, conflictOf pgtype
 		return err
 	}
 	if err := w.Queries.CreateNote(ctx, db.CreateNoteParams{TeamID: w.Team, ID: w.Item, Title: *f.Title, Body: *f.Body,
-		Folder: *f.Folder, Pin: database.Text(f.Pin), ConflictOf: conflictOf, Trashed: *f.Trashed}); err != nil {
+		Folder: *f.Folder, Pin: database.Text(f.Pin), ConflictOf: conflictOf, CreatedBy: w.Actor, Trashed: *f.Trashed}); err != nil {
 		return err
 	}
 	return w.Record(ctx)
@@ -160,7 +160,7 @@ func Load(ctx context.Context, q *db.Queries, team pgtype.UUID, ids []pgtype.UUI
 	}
 	for _, row := range rows {
 		notes[row.ID] = &Note{ID: row.ID, Version: row.Version, ConflictOf: database.UUIDOrNil(row.ConflictOf),
-			CreatedAt: row.CreatedAt.Time.UTC(), UpdatedAt: row.UpdatedAt.Time.UTC(), TrashedAt: database.TimeOrNil(row.TrashedAt),
+			CreatedBy: database.UUIDOrNil(row.CreatedBy), CreatedAt: row.CreatedAt.Time.UTC(), UpdatedAt: row.UpdatedAt.Time.UTC(), TrashedAt: database.TimeOrNil(row.TrashedAt),
 			bodyVersion: row.BodyVersion,
 			Fields: Fields{Title: &row.Title, Body: &row.Body, Folder: &row.Folder, Pin: database.TextOrNil(row.Pin),
 				Trashed: &row.TrashedAt.Valid}}
