@@ -150,6 +150,12 @@ final class FixtureWorkspaceAPI: WorkspaceAPI {
         try await commentAPI().resolveComment(team: team, id: id, resolved)
     }
     func deleteComment(team: UUID, id: UUID) async throws { try await commentAPI().deleteComment(team: team, id: id) }
+    let inbox = FakeInbox()
+    func notifications(before: Int?) async throws -> NotificationPage { try check(); return try await inbox.notifications(before: before) }
+    func markNotification(_ id: Int, read: Bool) async throws { try check(); try await inbox.markNotification(id, read: read) }
+    func markNotificationsRead(upTo: Int) async throws { try check(); try await inbox.markNotificationsRead(upTo: upTo) }
+    func follows(team: UUID, task: UUID) async throws -> Bool { try check(); return try await inbox.follows(team: team, task: task) }
+    func follow(_ on: Bool, team: UUID, task: UUID) async throws -> Bool { try check(); return try await inbox.follow(on, team: team, task: task) }
     /// Newest first, as the server sends it.
     var histories: [UUID: String] = [:]
     func history(team: UUID, task: UUID, before: Int?) async throws -> TaskHistory {
