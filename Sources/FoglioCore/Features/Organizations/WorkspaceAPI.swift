@@ -28,7 +28,7 @@ enum WorkspaceAction {
     case join(code: String)
 }
 
-protocol WorkspaceAPI: TeamTaskAPI, TeamStatusAPI, TeamPlanAPI, TeamNoteAPI, TaskCommentAPI {
+protocol WorkspaceAPI: TeamTaskAPI, TeamStatusAPI, TeamPlanAPI, TeamNoteAPI, TaskCommentAPI, InboxAPI {
     func memberships(_ action: WorkspaceAction) async throws -> Memberships
     func invite(team: UUID) async throws -> String
     func members(organization: UUID) async throws -> [OrganizationMember]
