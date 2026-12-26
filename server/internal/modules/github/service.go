@@ -57,14 +57,6 @@ func orgRole(ctx context.Context, q *db.Queries, org, user pgtype.UUID) (string,
 	return role, ifMissing(err, httpapi.Forbidden)
 }
 
-func requireManager(ctx context.Context, q *db.Queries, team, user pgtype.UUID) error {
-	manager, err := q.IsTeamManager(ctx, db.IsTeamManagerParams{TeamID: team, UserID: user})
-	if err == nil && !manager {
-		return httpapi.Forbidden
-	}
-	return err
-}
-
 // ifMissing answers with problem when the query found no row.
 func ifMissing(err error, problem *httpapi.Error) error {
 	if errors.Is(err, pgx.ErrNoRows) {

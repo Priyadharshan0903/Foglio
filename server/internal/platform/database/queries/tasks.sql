@@ -1,6 +1,3 @@
--- name: ListStatuses :many
-SELECT id, name, category FROM statuses WHERE team_id = $1 ORDER BY position, id;
-
 -- name: ListTasks :many
 -- A task never shows a parent or blocker that is in the trash. The link is kept, so it is
 -- back when that task is restored.
