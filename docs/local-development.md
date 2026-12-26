@@ -123,6 +123,14 @@ The card shows how many pull requests are linked and the state that needs attent
 
 Comments are not saved for offline reading. Tasks in Personal have none.
 
+## Inbox
+
+**Inbox** in the sidebar shows what teammates did on tasks you follow, in all of your teams, with the number you have not read. It is there in Personal too. You follow a task when you create it, are assigned to it or comment on it. **Follow** and **Unfollow** are beside **Comments** in the task.
+
+- **Opening one** switches to its team, syncs and shows the task. It is then marked as read. With unsaved changes in another task, Foglio asks about those first.
+- **Mark as read:** use the check mark, or the options of a row to mark it as unread again. **Mark all as read** leaves out what arrived after the list was loaded.
+- **New ones** are loaded every 30 seconds while Foglio is the active app, and when you come back to it. There are no Mac notifications or emails.
+
 ## Task history
 
 **History** at the end of a team task shows who created it and what each edit changed, newest first. It is read when you open the task, so close and reopen it to see an edit you just made. Moves within a column and pull request updates are left out. Edits made before the server had this feature are missing, so run `make dev-backend` first.

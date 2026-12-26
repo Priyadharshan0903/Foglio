@@ -1,6 +1,6 @@
 # Foglio team API
 
-Start with the [contributor setup guide](../docs/local-development.md). Before changing code, read [how we work on the backend](CONTRIBUTING.md). The [HTTP contract](../contracts/openapi.yaml) covers readiness, GitHub webhooks and development-only organization, team, invite, task and note routes. Membership, team tasks and team notes are stored in PostgreSQL. Foglio Dev syncs team tasks and notes, and shows comments, through these routes. The personal library, attachments and agent connections remain on the Mac.
+Start with the [contributor setup guide](../docs/local-development.md). Before changing code, read [how we work on the backend](CONTRIBUTING.md). The [HTTP contract](../contracts/openapi.yaml) covers readiness, GitHub webhooks and development-only organization, team, invite, task and note routes. Membership, team tasks and team notes are stored in PostgreSQL. Foglio Dev syncs team tasks and notes, and shows comments and notifications, through these routes. The personal library, attachments and agent connections remain on the Mac.
 
 ## Local development
 
@@ -47,7 +47,7 @@ make server-check
 
 This lints the code and runs every test against a throwaway PostgreSQL in Docker. `make server-test` runs only the tests. Without Docker, set `TEST_DATABASE_URL` to a disposable PostgreSQL database. Database tests fail when there is none, and `go test -short ./...` skips them. Each test creates and drops its own schema. The suite checks migrations, permissions, multiple organizations, invitations, expiration and membership removal. It never defaults to `DATABASE_URL`. The [backend workflow](../.github/workflows/server.yml) runs the database tests and checks the packaged API with Compose.
 
-To exercise the Swift HTTP client against a separate disposable API, set `FOGLIO_TEST_API_PORT` to its loopback port when running `make dev-test` on the Mac. The test creates two random device identities, an organization, two teams and an invite, then syncs tasks and notes between two libraries and exchanges comments. It rejects the normal development port 8788 and skips this check when the variable is unset.
+To exercise the Swift HTTP client against a separate disposable API, set `FOGLIO_TEST_API_PORT` to its loopback port when running `make dev-test` on the Mac. The test creates two random device identities, an organization, two teams and an invite, then syncs tasks and notes between two libraries and exchanges comments and notifications. It rejects the normal development port 8788 and skips this check when the variable is unset.
 
 Add versioned SQL files with Goose Up and Down sections in `internal/platform/database/migrations/`. Change queries in `internal/platform/database/queries/`, run `sqlc generate` with sqlc 1.32.0 from this directory and commit the resulting `internal/platform/database/db/` files.
 
