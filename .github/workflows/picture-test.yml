@@ -1,5 +1,5 @@
-# A trial on a temporary branch: can GitHub's Macs take pictures of Foglio, and run its
-# server? It never belongs on main.
+# A trial on a temporary branch: can GitHub's Macs run the tester and take full-size
+# pictures of the app? It never belongs on main.
 name: Picture test
 
 on:
@@ -10,118 +10,73 @@ permissions:
   contents: read
 
 jobs:
-  pictures:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-26]
-    runs-on: ${{ matrix.os }}
+  tester:
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-
-      - name: This Mac
-        run: |
-          sw_vers
-          swift --version
-          xcrun --sdk macosx --show-sdk-version
-          system_profiler SPDisplaysDataType | head -30
-
-      - name: Build
-        run: ./scripts/swiftpm.sh dev build --product FoglioTests
-
-      - name: Use the largest screen
-        run: |
-          cat > "$RUNNER_TEMP/screen.swift" <<'SWIFT'
-          import CoreGraphics
-          let screen = CGMainDisplayID()
-          let modes = (CGDisplayCopyAllDisplayModes(screen, nil) as! [CGDisplayMode]).sorted { $0.width * $0.height < $1.width * $1.height }
-          print("Sizes:", modes.map { "\($0.width)x\($0.height)" })
-          if let largest = modes.last { print("Changed:", CGDisplaySetDisplayMode(screen, largest, nil) == .success) }
-          SWIFT
-          swift "$RUNNER_TEMP/screen.swift"
-          sleep 3
-          system_profiler SPDisplaysDataType | grep -i resolution || true
-
-      - name: Read back from the screen
-        if: always()
-        env:
-          FOGLIO_PREVIEWS_ONLY: 1
-          FOGLIO_PAGE_PREVIEW_LIVE: 1
-          FOGLIO_PAGE_PREVIEWS: ${{ runner.temp }}/pictures/screen/pages
-          FOGLIO_PAGE_PREVIEW_ONLY: sample-board,sample-story,today-light,notes-light
-          FOGLIO_SETTINGS_PREVIEWS: ${{ runner.temp }}/pictures/screen/settings
-        run: ./scripts/swiftpm.sh dev run FoglioTests
-
-      - name: The whole screen
-        if: always()
-        run: |
-          mkdir -p "$RUNNER_TEMP/pictures"
-          screencapture -x "$RUNNER_TEMP/pictures/whole-screen.png" && sips -g pixelWidth -g pixelHeight "$RUNNER_TEMP/pictures/whole-screen.png"
-
-      - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: pictures-${{ matrix.os }}
-          path: ${{ runner.temp }}/pictures
-          retention-days: 3
-
-  server:
-    runs-on: macos-26
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
+          fetch-depth: 0
 
       - uses: actions/setup-go@v5
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
 
-      - name: Start PostgreSQL and the server
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: PostgreSQL
         run: |
           brew list postgresql@17 >/dev/null 2>&1 || brew install --quiet postgresql@17
-          bin="$(brew --prefix postgresql@17)/bin"
-          "$bin/initdb" -D "$RUNNER_TEMP/data" -U postgres --auth=trust >/dev/null
-          "$bin/pg_ctl" -D "$RUNNER_TEMP/data" -o '-p 55432 -c listen_addresses=127.0.0.1' -l "$RUNNER_TEMP/postgres.log" -w start
-          "$bin/createdb" -h 127.0.0.1 -p 55432 -U postgres foglio
-          go build -C server -o "$RUNNER_TEMP/foglio" ./cmd/foglio
-          export DATABASE_URL='postgres://postgres@127.0.0.1:55432/foglio?sslmode=disable' HTTP_ADDR=127.0.0.1:18788 FOGLIO_LOCAL_DEV=1
-          "$RUNNER_TEMP/foglio" migrate
-          nohup "$RUNNER_TEMP/foglio" > "$RUNNER_TEMP/server.log" 2>&1 &
-          curl --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:18788/healthz
+          echo "TESTER_POSTGRES=$(brew --prefix postgresql@17)/bin" >> "$GITHUB_ENV"
 
-      - name: The app's tests as two people on this server
-        env:
-          FOGLIO_TEST_API_PORT: 18788
+      # It finds problems that are already known, so its exit code does not stop the trial.
+      - name: Check the server
+        run: time tester/tester check || echo "exit $?"
+
+      - name: Fill a team
+        run: time tester/tester up --filled
+
+      # macOS takes a screen change back when the program that made it ends, so this one
+      # keeps running while the pictures are taken.
+      - name: Take pictures on a large screen
         run: |
-          ./scripts/swiftpm.sh dev build --product FoglioMCP
-          ./scripts/swiftpm.sh dev build --product FoglioTests
-          tests="$(./scripts/swiftpm.sh dev build --show-bin-path)/FoglioTests"
-          started=$SECONDS
-          # A terminal shows each line at once, so the last one is where it stopped.
-          script -q "$RUNNER_TEMP/tests.log" "$tests" > /dev/null &
-          while pgrep -x FoglioTests > /dev/null || [ $((SECONDS - started)) -lt 5 ]; do
-            if [ $((SECONDS - started)) -gt 240 ]; then
-              echo "Stuck after:"; tail -5 "$RUNNER_TEMP/tests.log"
-              screencapture -x "$RUNNER_TEMP/stuck.png" || true
-              sample "$(pgrep -x FoglioTests)" 3 -mayDie 2>/dev/null | grep -A60 'main-thread\|com.apple.main-thread' | head -90
-              pkill -x FoglioTests; exit 1
-            fi
-            sleep 2
+          cat > "$RUNNER_TEMP/screen.swift" <<'SWIFT'
+          import CoreGraphics
+          import Foundation
+          setvbuf(stdout, nil, _IONBF, 0)
+          let screen = CGMainDisplayID()
+          let options = [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary
+          let modes = (CGDisplayCopyAllDisplayModes(screen, options) as! [CGDisplayMode]).sorted {
+              ($0.width * $0.height, $0.pixelWidth) < ($1.width * $1.height, $1.pixelWidth)
+          }
+          print("Sizes:", modes.map { "\($0.width)x\($0.height)@\($0.pixelWidth / $0.width)" })
+          if let largest = modes.last { print("Changed:", CGDisplaySetDisplayMode(screen, largest, nil) == .success) }
+          sleep(1500)
+          SWIFT
+          swiftc "$RUNNER_TEMP/screen.swift" -o "$RUNNER_TEMP/screen"
+          "$RUNNER_TEMP/screen" & large=$!
+          sleep 4
+          system_profiler SPDisplaysDataType | grep -i resolution || true
+          time tester/tester pictures
+          screencapture -x .build/tester/pictures/whole-screen.png || true
+          kill "$large"
+          for picture in .build/tester/pictures/ben/*.png; do
+            sips -g pixelWidth -g pixelHeight "$picture" | awk -v name="$(basename "$picture")" '/pixel/ { size = size " " $2 } END { print name size }'
           done
-          tail -5 "$RUNNER_TEMP/tests.log"
-          echo "Took $((SECONDS - started)) s"
-          grep -q ' 0 failed' "$RUNNER_TEMP/tests.log"
+
+      - name: Stop
+        if: always()
+        run: tester/tester down
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: tests
+          name: tester
           path: |
-            ${{ runner.temp }}/tests.log
-            ${{ runner.temp }}/stuck.png
+            .build/tester/pictures
+            .build/tester/report.md
+          include-hidden-files: true
           retention-days: 3
-
-      - name: Server log
-        if: always()
-        run: grep -c '"route"' "$RUNNER_TEMP/server.log"; grep '"level":"ERROR"' "$RUNNER_TEMP/server.log" | head -20 || true
