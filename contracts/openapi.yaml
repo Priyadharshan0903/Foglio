@@ -682,7 +682,7 @@ components:
           type: array
           maxItems: 20
           default: []
-          items: {type: string, maxLength: 80}
+          items: {type: string, minLength: 1, maxLength: 80, description: Must contain more than spaces.}
         dueAt: {type: [string, 'null'], format: date-time, description: The year in UTC must be from 0000 to 9999.}
         estimate: {type: [integer, 'null'], format: int32, minimum: 0}
         parentId: {type: [string, 'null'], format: uuid}
