@@ -562,6 +562,113 @@ paths:
           description: It is the project’s only team, or the operation ID was used for a different item.
           content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
         default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/tasks/{task}/comments:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+      - name: task
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      operationId: listComments
+      summary: Read a task's comments, oldest first
+      description: >-
+        For the next page, send the ID of the last comment as after, while hasMore is true. The change feed sends comments
+        that are added, edited or deleted later. A task that comes back from the trash has its comments again, but the feed
+        does not repeat them.
+      security: [{signIn: []}, {localDevice: []}]
+      parameters:
+        - name: after
+          in: query
+          description: The last comment of the page before. It returns 404 when that comment was deleted, and then start again.
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Up to 100 comments.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [comments, hasMore]
+                properties:
+                  comments:
+                    type: array
+                    maxItems: 100
+                    items: {$ref: '#/components/schemas/Comment'}
+                  hasMore: {type: boolean}
+        '404': {$ref: '#/components/responses/Gone'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: addComment
+      summary: Comment on a task, or reply to a comment
+      description: The client chooses the ID, and a repeated request does not post twice.
+      security: [{signIn: []}, {localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, body]
+              properties:
+                id: {type: string, format: uuid}
+                parentId:
+                  type: [string, 'null']
+                  format: uuid
+                  description: The first comment of a thread on this task. A reply to a reply returns 400.
+                body: {type: string, minLength: 1, maxLength: 20000, description: Markdown.}
+      responses:
+        '200': {$ref: '#/components/responses/Comment'}
+        '404': {$ref: '#/components/responses/Gone'}
+        '409': {$ref: '#/components/responses/OperationInUse'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/comments/{comment}:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+      - name: comment
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    patch:
+      operationId: editComment
+      summary: Edit your own comment, or resolve and reopen a thread
+      description: Only the fields that are sent change. Only the author can change body. Anyone on the team can change resolved.
+      security: [{signIn: []}, {localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                body: {type: string, minLength: 1, maxLength: 20000}
+                resolved: {type: boolean, description: Only for the first comment of a thread.}
+      responses:
+        '200': {$ref: '#/components/responses/Comment'}
+        '404': {$ref: '#/components/responses/Gone'}
+        '409': {$ref: '#/components/responses/OperationInUse'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deleteComment
+      summary: Delete a comment, as its author or an owner or admin on the team
+      description: >-
+        A comment with replies keeps its place in the thread, with an empty body and a deletedAt. It goes for good with its
+        last reply.
+      security: [{signIn: []}, {localDevice: []}]
+      parameters:
+        - $ref: '#/components/parameters/Operation'
+      responses:
+        '204':
+          description: Deleted.
+        '404': {$ref: '#/components/responses/Gone'}
+        '409': {$ref: '#/components/responses/OperationInUse'}
+        default: {$ref: '#/components/responses/Error'}
   /v1/teams/{team}/changes:
     parameters:
       - $ref: '#/components/parameters/Team'
@@ -584,7 +691,7 @@ paths:
           description: >-
             Only changes of these kinds. Repeat it for more than one. Leave it out for all of them. A cursor counts every
             kind, so keep a separate one for each combination.
-          schema: {type: array, items: {type: string, enum: [task, note, status, label, project]}}
+          schema: {type: array, items: {type: string, enum: [task, note, status, label, project, comment]}}
           explode: true
       responses:
         '200':
@@ -1061,6 +1168,19 @@ components:
         teamIds: {type: array, items: {type: string, format: uuid}}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
+    Comment:
+      type: object
+      required: [id, taskId, parentId, authorId, body, createdAt, editedAt, resolvedAt, deletedAt]
+      properties:
+        id: {type: string, format: uuid}
+        taskId: {type: string, format: uuid}
+        parentId: {type: [string, 'null'], format: uuid, description: The comment it replies to. Threads are one level deep.}
+        authorId: {type: [string, 'null'], format: uuid, description: Null when the account was deleted.}
+        body: {type: string, description: 'Markdown, or empty when deletedAt is set.'}
+        createdAt: {type: string, format: date-time}
+        editedAt: {type: [string, 'null'], format: date-time}
+        resolvedAt: {type: [string, 'null'], format: date-time}
+        deletedAt: {type: [string, 'null'], format: date-time}
     StatusList:
       type: object
       required: [statuses]
@@ -1246,13 +1366,14 @@ components:
       description: An item without its content was deleted.
       properties:
         seq: {type: integer, format: int64, minimum: 1}
-        kind: {type: string, description: 'task, note, status, label or project. More can be added, so ignore one you do not know.'}
+        kind: {type: string, description: 'task, note, status, label, project or comment. More can be added, so ignore one you do not know.'}
         id: {type: string, format: uuid, description: For a status, the ID of the team.}
         task: {$ref: '#/components/schemas/Task'}
         note: {$ref: '#/components/schemas/Note'}
         status: {$ref: '#/components/schemas/StatusList'}
         label: {$ref: '#/components/schemas/Label'}
         project: {$ref: '#/components/schemas/Project'}
+        comment: {$ref: '#/components/schemas/Comment'}
     Member:
       type: object
       additionalProperties: false
@@ -1323,6 +1444,9 @@ components:
     Project:
       description: The project as it is now.
       content: {application/json: {schema: {$ref: '#/components/schemas/Project'}}}
+    Comment:
+      description: The comment as it is now.
+      content: {application/json: {schema: {$ref: '#/components/schemas/Comment'}}}
     Statuses:
       description: Board columns in order.
       content: {application/json: {schema: {$ref: '#/components/schemas/StatusList'}}}
