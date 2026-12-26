@@ -556,10 +556,9 @@ struct TaskDetailEditor: View {
         catch { saveError = error.localizedDescription; return }
         if isNew && !store.tasks.contains(where: { $0.id == task.id }) { updated.done = false; updated.completedAt = nil }
         store.clearPersistenceError()
-        if isNew && !store.tasks.contains(where: { $0.id == task.id }) { store.addTask(updated) }
-        else { store.update(updated) }
+        if isNew && !store.tasks.contains(where: { $0.id == task.id }) { store.addTask(updated); store.update(linked) }
+        else { store.update([updated] + linked) }
         if isNew || statusID != originalStatusID { store.setStatus(taskId: task.id, statusID: statusID) }
-        linked.forEach(store.update)
         if let error = store.persistenceError { saveError = "Could not save: " + error; return }
         guard addSubItem(), commitTitle() else { return }
         finish()
