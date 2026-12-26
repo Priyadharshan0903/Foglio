@@ -96,11 +96,12 @@ func teamAssigneeTests() async {
     Check.expect(a.task(typed.id)?.done == true, "but can move inside its own row")
 
     server.people.removeAll { $0.id == unnamed.id }
+    let earlier = b.task(search.id)?.assigneeID
     assign(b, search.id, unnamed)
-    let problem = await b.run()?.problem
-    Check.equal(problem, "\(b.task(search.id)!.ticketID) could not be sent. Choose an assignee from this team.", "the app says when the server refuses a person")
+    let undone = await b.run()?.undone
+    Check.equal(undone, "Your change to \(b.task(search.id)!.ticketID) was undone. Choose an assignee from this team.", "the app says when the server refuses a person")
     await b.run()
-    Check.equal(name(b, search.id), "Person \(code) (left the team)", "and then learns who is still on the team")
+    Check.expect(b.task(search.id)?.assigneeID == earlier && !b.store.assignablePeople.contains { $0.id == unnamed.id }, "and then learns who is still on the team")
     assign(b, search.id, maya)
     let fixed = await b.run()?.problem
     await a.run()

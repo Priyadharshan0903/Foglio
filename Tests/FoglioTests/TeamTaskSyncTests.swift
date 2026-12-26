@@ -92,12 +92,40 @@ final class FakeTeamServer: TeamTaskAPI, TeamStatusAPI {
     private func decode<T: Decodable>(_ value: Any) throws -> T {
         try TeamChanges.decoder.decode(T.self, from: JSONSerialization.data(withJSONObject: value))
     }
+    private static let links = ["blockedBy", "relatesTo", "duplicates"]
+    private func linked(_ task: [String: Any], _ kind: String) -> [String] { task[kind] as? [String] ?? [] }
+    /// Two tasks have one relation, so a new link takes the place of the one on the other task.
+    private func replaceLinks(of id: UUID, before: [String: Any]?, _ task: inout [String: Any]) {
+        for kind in Self.links {
+            for other in linked(task, kind) where before.map({ linked($0, kind).contains(other) }) != true {
+                for rest in Self.links where rest != kind { task[rest] = linked(task, rest).filter { $0 != other } }
+                let other = UUID(uuidString: other)!
+                for rest in Self.links { tasks[other]![rest] = linked(tasks[other]!, rest).filter { $0 != id.uuidString } }
+                record(other)
+            }
+        }
+    }
+    private func checkParent(_ task: [String: Any], id: UUID) throws {
+        func refuse(_ message: String) -> WorkspaceError { WorkspaceError(inputRejected: true, status: 400, message: message) }
+        let story = task["type"] as? String == "story"
+        let parent = (task["parentId"] as? String).flatMap(UUID.init(uuidString:))
+        if story, parent != nil { throw refuse("A story has no parent. Link it to the other task instead.") }
+        if !story, tasks.values.contains(where: { $0["parentId"] as? String == id.uuidString }) {
+            throw refuse("This has sub-items, so it must be a story without a parent. Move them to another story first.")
+        }
+        if let parent, tasks[parent]?["type"] as? String != "story" { throw refuse("Only a story can have sub-items.") }
+        var seen = Set<String>(), next = linked(task, "blockedBy")
+        while let blocker = next.popLast() {
+            if blocker == id.uuidString { throw refuse("This relation would create a circular task hierarchy or dependency.") }
+            if seen.insert(blocker).inserted, let task = tasks[UUID(uuidString: blocker)!] { next += linked(task, "blockedBy") }
+        }
+    }
     private func check(_ task: [String: Any], id: UUID) throws {
         if let person = task["assigneeId"] as? String, person != tasks[id]?["assigneeId"] as? String, !people.contains(where: { $0.id.uuidString == person }) {
             throw WorkspaceError(inputRejected: true, status: 400, message: "Choose an assignee from this team.")
         }
         let title = task["title"] as? String ?? ""
-        let linked = (task["blockedBy"] as? [String] ?? []) + [task["parentId"] as? String].compactMap { $0 }
+        let linked = Self.links.flatMap { self.linked(task, $0) } + [task["parentId"] as? String].compactMap { $0 }
         guard !title.trimmingCharacters(in: .whitespaces).isEmpty, title.count <= 500, columns.contains(where: { $0["id"] as? String == task["statusId"] as? String }),
               linked.allSatisfy({ $0 != id.uuidString && tasks[UUID(uuidString: $0)!] != nil }) else { throw reject(400) }
     }
@@ -113,6 +141,7 @@ final class FakeTeamServer: TeamTaskAPI, TeamStatusAPI {
     func createTask(team: UUID, id: UUID, fields: [String: Any]) async throws -> TeamTask {
         guard changed[id] == nil else { throw reject(409) }
         try check(fields, id: id)
+        try checkParent(fields, id: id)
         lastNumber += 1
         tasks[id] = fields.merging(["id": id.uuidString, "ticketNumber": lastNumber, "version": 1, "createdAt": "2026-01-01T10:00:00.123456Z"]) { $1 }
         if isDone(fields["statusId"]) { tasks[id]!["completedAt"] = "2026-01-02T10:00:00Z" }
@@ -130,6 +159,14 @@ final class FakeTeamServer: TeamTaskAPI, TeamStatusAPI {
         }
         task.merge(fields.filter { $0.key != "baseVersion" }) { $1 }
         try check(task, id: id)
+        let saved = tasks
+        replaceLinks(of: id, before: tasks[id], &task)
+        do {
+            try checkParent(task, id: id)
+        } catch {
+            tasks = saved
+            throw error
+        }
         task["version"] = version
         task["completedAt"] = isDone(task["statusId"]) ? task["completedAt"] ?? "2026-01-02T10:00:00Z" : nil
         tasks[id] = task
@@ -139,7 +176,7 @@ final class FakeTeamServer: TeamTaskAPI, TeamStatusAPI {
     func deleteTask(team: UUID, id: UUID) async throws {
         guard tasks.removeValue(forKey: id) != nil else { throw reject(404) }
         for other in tasks.keys where tasks[other]!["parentId"] as? String == id.uuidString { tasks[other]!["parentId"] = NSNull() }
-        for other in tasks.keys { tasks[other]!["blockedBy"] = (tasks[other]!["blockedBy"] as! [String]).filter { $0 != id.uuidString } }
+        for other in tasks.keys { for kind in Self.links { tasks[other]![kind] = linked(tasks[other]!, kind).filter { $0 != id.uuidString } } }
         record(id)
     }
 }
@@ -229,7 +266,7 @@ final class TestMac {
     var board: [String] {
         store.manuallyOrderedTasks.map { task in
             "\(task.ticketID) \(task.label) \(task.meta) \(store.status(for: task).category) \(task.taskType) \(task.taskPriority) \(task.project ?? "") "
-                + "\(task.labels ?? []) \(task.dueDate?.timeIntervalSince1970 ?? 0) \(task.estimate ?? 0) \(task.parentID?.uuidString ?? "") \((task.blockedBy ?? []).map(\.uuidString).sorted())"
+                + "\(task.labels ?? []) \(task.dueDate?.timeIntervalSince1970 ?? 0) \(task.estimate ?? 0) \(task.parentID?.uuidString ?? "") \([task.blockedBy, task.relatedTo, task.duplicateOf].map { ($0 ?? []).map(\.uuidString).sorted() })"
         }
     }
 }
@@ -264,6 +301,8 @@ func teamTaskSyncTests() async {
     let server = FakeTeamServer()
     await syncScenarios("in-memory server", team: team, first: server, second: server)
     await statusScenarios("in-memory server", team: team, owner: server, member: server)
+    let links = FakeTeamServer()
+    await linkScenarios("in-memory server", team: team, first: links, second: links)
     let other = FakeTeamServer()
     await pullRequestScenarios("in-memory server", team: team, first: other, second: other) { task, number, state, review in
         other.deliver(task.id, number, state, review)
@@ -439,6 +478,104 @@ func syncScenarios(_ name: String, team: WorkspaceTeam, first: TeamTaskAPI, seco
     a.relaunch()
     await settle()
     Check.expect(b.task(fine.id)?.label == "Switched away" && a.board == b.board, "and the change still arrives next time")
+}
+
+@MainActor
+func linkScenarios(_ name: String, team: WorkspaceTeam, first: TeamTaskAPI, second: TeamTaskAPI) async {
+    Check.suite("Links between team tasks — \(name)") {}
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("FoglioLinks-\(UUID())")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let a = TestMac(folder.appendingPathComponent("a"), team, first), b = TestMac(folder.appendingPathComponent("b"), team, second)
+    func settle() async { await a.run(); await b.run(); await a.run(); await b.run() }
+    func link(_ mac: TestMac, _ from: UUID, _ kind: TaskLinkKind?, _ to: UUID) {
+        var task = mac.task(from)!, links = TaskLinks(of: task, among: mac.store.tasks)
+        if let kind { links.set(kind, to) } else { links.remove(to) }
+        let changed = try! links.apply(to: &task, among: mac.store.tasks)
+        mac.store.update([task] + changed)
+    }
+    func seen(_ mac: TestMac, _ id: UUID) -> [TaskLinkKind: Set<UUID>] { TaskLinks(of: mac.task(id)!, among: mac.store.tasks).ids }
+
+    let items = ["One", "Two", "Three", "Four"].map { TaskItem(label: "Link \($0)") }
+    let (one, two, three, four) = (items[0].id, items[1].id, items[2].id, items[3].id)
+    items.forEach(a.store.addTask)
+    link(a, one, .relatesTo, two); link(a, one, .duplicates, three)
+    await settle()
+    Check.expect(seen(b, two) == [.relatesTo: [one]] && seen(b, three) == [.duplicatedBy: [one]] && a.board == b.board, "every kind of link reaches the other Mac")
+
+    link(b, two, .blockedBy, one)
+    await settle()
+    Check.expect(seen(a, one) == [.blocks: [two], .duplicates: [three]] && a.board == b.board, "a new link replaces the old one from the other side")
+    link(a, one, .blockedBy, two)
+    await settle()
+    Check.expect(seen(b, two) == [.blocks: [one]] && a.board == b.board, "blocking can be turned around")
+
+    link(a, one, .relatesTo, two); link(b, one, .duplicates, two)
+    await settle()
+    Check.expect(seen(a, one)[.duplicates] == [two, three] && seen(a, one).count == 1 && a.board == b.board, "two people who link the same tasks end with one link")
+    link(a, one, nil, two); link(a, one, nil, three)
+    await settle()
+    Check.expect(seen(b, one).isEmpty && a.board == b.board, "a removed link goes away everywhere")
+
+    // The version before this one read past the links without keeping them.
+    link(b, one, .relatesTo, two)
+    await settle()
+    let file = a.root.appendingPathComponent("team-sync.json")
+    var json = try! JSONSerialization.jsonObject(with: Data(contentsOf: file)) as! [String: Any]
+    json["format"] = nil
+    json["confirmed"] = (json["confirmed"] as! [Any]).map { item -> Any in
+        guard var item = item as? [String: Any], var fields = item["fields"] as? [String: Any] else { return item }
+        fields["relatesTo"] = nil; fields["duplicates"] = nil
+        item["fields"] = fields
+        return item
+    }
+    try! JSONSerialization.data(withJSONObject: json).write(to: file)
+    for id in [one, two] { a.edit(id) { $0.relatedTo = nil } }
+    a.relaunch()
+    link(a, three, .duplicates, four)
+    await settle()
+    Check.expect(seen(a, one) == [.relatesTo: [two]] && seen(b, three) == [.duplicates: [four]] && a.board == b.board, "updating the app brings earlier links and keeps the ones made here")
+    link(a, one, nil, two); link(a, three, nil, four)
+    await settle()
+
+    // Each edit is fine here, and only the second one to arrive makes a circle.
+    link(a, one, .blockedBy, two)
+    await settle()
+    link(b, two, .blockedBy, three)
+    await b.run()
+    link(a, three, .blockedBy, one)
+    a.edit(three) { $0.priority = .urgent }
+    let stale = b.board
+    let undone = await a.run()?.undone
+    Check.expect(undone?.contains("circular") == true && undone?.contains(a.task(three)!.ticketID) == true, "a refused link is explained with its ticket")
+    Check.expect(a.task(three)?.blockedBy?.isEmpty != false && a.task(three)?.taskPriority == .urgent && b.board == stale, "only the link is undone, and the rest is sent")
+    let quiet = await a.run()
+    await settle()
+    Check.expect(quiet?.undone == nil && quiet?.problem == nil && a.board == b.board, "it is said once")
+
+    // The order in which tasks are sent must not decide whether an edit is accepted.
+    var story = TaskItem(label: "Link story", type: .story), other = TaskItem(label: "Link other", type: .story)
+    var child = TaskItem(label: "Link child")
+    child.parentID = story.id
+    [story, other, child].forEach(a.store.addTask)
+    await settle()
+    a.edit(child.id) { $0.parentID = other.id }
+    a.edit(story.id) { $0.setType(.task) }
+    let moved = await a.run()
+    await settle()
+    (story, other, child) = (b.task(story.id)!, b.task(other.id)!, b.task(child.id)!)
+    Check.expect(moved?.undone == nil && moved?.problem == nil && story.taskType == .task && child.parentID == other.id && a.board == b.board,
+                 "a story can become a task in the same sync that moves its last sub-item away")
+
+    b.edit(other.id) { $0.label = "Link renamed" }
+    b.edit(child.id) { $0.parentID = nil }
+    b.edit(other.id) { $0.setType(.task) }
+    await b.run()
+    a.edit(two) { $0.parentID = other.id; $0.label = "Link moved" }
+    a.api.beforeWrite = nil
+    let refused = await a.run()
+    await settle()
+    Check.expect(refused?.problem == nil && a.task(two)?.parentID == nil && b.task(two)?.label == "Link moved" && a.board == b.board,
+                 "a parent that is no longer a story is refused, and the new title is kept")
 }
 
 @MainActor
