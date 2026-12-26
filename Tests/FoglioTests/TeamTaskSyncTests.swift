@@ -172,6 +172,11 @@ final class FakeTeamServer: TeamTaskAPI, TeamPlanAPI, TeamStatusAPI {
         record(task)
     }
 
+    /// Whether an app sent `dueAt`, which can be another day for a teammate.
+    private(set) var gotMoment = false
+    func field(_ name: String, of id: UUID) -> String? { tasks[id]?[name] as? String }
+    private func note(_ fields: [String: Any]) { gotMoment = gotMoment || fields["dueAt"] != nil }
+
     private func record(_ id: UUID) { cursor += 1; changed[id] = cursor }
     private func reject(_ status: Int) -> WorkspaceError { WorkspaceError(inputRejected: true, status: status, message: "Check the fields and try again.") }
     private func decode<T: Decodable>(_ value: Any) throws -> T {
@@ -228,6 +233,7 @@ final class FakeTeamServer: TeamTaskAPI, TeamPlanAPI, TeamStatusAPI {
         }])
     }
     func createTask(team: UUID, id: UUID, fields: [String: Any]) async throws -> TeamTask {
+        note(fields)
         guard changed[id] == nil else { throw reject(409) }
         try check(fields, id: id)
         try checkParent(fields, id: id)
@@ -241,6 +247,7 @@ final class FakeTeamServer: TeamTaskAPI, TeamPlanAPI, TeamStatusAPI {
         return try decode(tasks[id]!)
     }
     func updateTask(team: UUID, id: UUID, fields: [String: Any]) async throws -> TeamTask {
+        note(fields)
         guard var task = tasks[id] else { throw reject(404) }
         let version = task["version"] as! Int + 1
         if let text = fields["description"] as? String, text != task["description"] as? String {
@@ -362,7 +369,7 @@ final class TestMac {
     var board: [String] {
         store.manuallyOrderedTasks.map { task in
             "\(task.ticketID) \(task.label) \(task.meta) \(store.status(for: task).category) \(task.taskType) \(task.taskPriority) \(task.project ?? "") "
-                + "\(task.labels ?? []) \(task.dueDate?.timeIntervalSince1970 ?? 0) \(task.estimate ?? 0) \(task.parentID?.uuidString ?? "") \([task.blockedBy, task.relatedTo, task.duplicateOf].map { ($0 ?? []).map(\.uuidString).sorted() })"
+                + "\(task.labels ?? []) \(task.dueDate.map { CalendarDay($0).text } ?? "") \(task.estimate ?? 0) \(task.parentID?.uuidString ?? "") \([task.blockedBy, task.relatedTo, task.duplicateOf].map { ($0 ?? []).map(\.uuidString).sorted() })"
         }
     }
 }

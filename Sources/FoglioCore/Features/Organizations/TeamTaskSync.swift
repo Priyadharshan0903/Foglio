@@ -31,10 +31,14 @@ final class TeamTaskSync {
         var people: [TeamPerson]?
         /// The last known labels, projects and cycles, for work offline.
         var plan: TeamPlan?
-        /// Which fields the version that wrote this knew. Absent in files from before links were shared, and 1 before cycles.
+        /// The moment that stands for each confirmed due day in this library. In another time
+        /// zone it can be on a different day, which is not an edit. Absent in files from
+        /// before days were shared.
+        var dueDates: [UUID: Date]?
+        /// Which fields the version that wrote this knew. Absent in files from before links were shared, 1 before cycles and 2 before due days.
         var format: Int?
         /// Raise this when tasks gain a field, so that everything is read once more.
-        static let currentFormat = 2
+        static let currentFormat = 3
     }
 
     private let store: Store
@@ -59,6 +63,7 @@ final class TeamTaskSync {
         saved = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) } ?? Saved()
         // Reading from the start finds what an older version skipped.
         if saved.pullRequests == nil || saved.people == nil || saved.format != Saved.currentFormat { saved.cursor = 0 }
+        for id in saved.confirmed.keys { saved.confirmed[id]?.fields.settleDueDay() }
         store.pullRequests = saved.pullRequests ?? [:]
         store.people = saved.people ?? []
         store.plan = saved.plan ?? TeamPlan()
@@ -211,6 +216,7 @@ final class TeamTaskSync {
         let known = Set(tasks.map(\.id)).union(changed.compactMap { $0.value?.id })
         var positions = Dictionary(uniqueKeysWithValues: tasks.enumerated().map { ($1.id, $0) })
 
+        for i in tasks.indices { keepDueDay(of: &tasks[i], next) }
         for (id, server) in changed {
             guard let server else {
                 // A task the server never confirmed was restored here after being
@@ -285,7 +291,7 @@ final class TeamTaskSync {
         var task = TaskItem(id: server.id, label: server.fields.title, lane: store.defaultLane, createdAt: server.createdAt)
         var empty = server.fields
         empty.description = ""; empty.statusId = ""; empty.type = .task; empty.priority = 0; empty.assigneeId = nil; empty.project = nil
-        empty.labels = []; empty.cycleId = nil; empty.dueAt = nil; empty.estimate = nil; empty.parentId = nil
+        empty.labels = []; empty.cycleId = nil; empty.dueOn = nil; empty.estimate = nil; empty.parentId = nil
         for (_, path) in TeamTaskFields.links { empty[keyPath: path] = [] }
         write(server.fields, over: empty, to: &task, completedAt: server.completedAt)
         return task
@@ -309,13 +315,32 @@ final class TeamTaskSync {
         if new.project != old.project { task.project = new.project }
         if new.labels != old.labels { task.labels = new.labels }
         if new.cycleId != old.cycleId { task.cycleID = new.cycleId }
-        if new.dueAt != old.dueAt { task.dueDate = new.dueAt }
+        if new.dueOn != old.dueOn { task.dueDate = new.dueOn?.date() }
         if new.estimate != old.estimate { task.estimate = new.estimate }
         if new.parentId != old.parentId { task.parentID = new.parentId }
         if new.blockedBy != old.blockedBy { task.blockedBy = new.blockedBy }
         if new.relatesTo != old.relatesTo { task.relatedTo = new.relatesTo }
         if new.duplicates != old.duplicates { task.duplicateOf = new.duplicates }
     }
+
+    /// After travelling to another time zone, the same moment can be on another day.
+    private func keepDueDay(of task: inout TaskItem, _ saved: Saved) {
+        guard let day = saved.confirmed[task.id]?.fields.dueOn, let date = task.dueDate, CalendarDay(date) != day,
+              saved.dueDates?[task.id] == Self.wholeSeconds(date) else { return }
+        task.dueDate = day.date()
+    }
+
+    private func noteDueDates() {
+        var dates: [UUID: Date] = [:]
+        for task in store.tasks {
+            guard let day = saved.confirmed[task.id]?.fields.dueOn, let date = task.dueDate else { continue }
+            dates[task.id] = CalendarDay(date) == day ? Self.wholeSeconds(date) : saved.dueDates?[task.id]
+        }
+        saved.dueDates = dates
+    }
+
+    /// The library is saved that way.
+    private static func wholeSeconds(_ date: Date) -> Date { Date(timeIntervalSince1970: date.timeIntervalSince1970.rounded(.down)) }
 
     // MARK: - Sending
 
@@ -448,6 +473,7 @@ final class TeamTaskSync {
     }
 
     private func save() throws {
+        noteDueDates()
         guard saved != written else { return }
         do {
             try JSONEncoder().encode(saved).write(to: url, options: .atomic)

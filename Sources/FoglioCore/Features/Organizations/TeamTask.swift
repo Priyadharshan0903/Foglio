@@ -32,15 +32,16 @@ struct TeamTaskFields: Codable, Equatable {
     var labels: [String]
     /// Absent in files from before cycles.
     var cycleId: UUID?
-    var dueAt: Date?
+    var dueOn: CalendarDay?
+    /// Only read, from files and servers that do not know `dueOn` yet.
+    private var dueAt: Date?
     var estimate: Int?
     var parentId: UUID?
     @IDList var blockedBy: [UUID]
     @IDList var relatesTo: [UUID]
     @IDList var duplicates: [UUID]
 
-    /// A due date is saved in whole seconds, so compare it that way too. `confirmed` is
-    /// the status the server last gave the task. Until this Mac has loaded that status, the
+    /// `confirmed` is the status the server last gave the task. Until this Mac has loaded that status, the
     /// task shows in another column, which nobody chose and which must not be sent.
     @MainActor
     init(_ task: TaskItem, rank: String, in store: Store, known: Set<UUID>, confirmed: String?) {
@@ -55,7 +56,7 @@ struct TeamTaskFields: Codable, Equatable {
         project = task.project.flatMap { $0.isEmpty ? nil : $0 }
         labels = task.labels ?? []
         cycleId = task.cycleID
-        dueAt = task.dueDate.map { Date(timeIntervalSince1970: $0.timeIntervalSince1970.rounded(.down)) }
+        dueOn = task.dueDate.map { CalendarDay($0) }
         estimate = task.estimate
         parentId = task.parentID.flatMap { known.contains($0) ? $0 : nil }
         func links(_ ids: [UUID]?) -> [UUID] {
@@ -69,6 +70,12 @@ struct TeamTaskFields: Codable, Equatable {
     /// Every kind of link, by its name on the server.
     static var links: [(String, WritableKeyPath<TeamTaskFields, [UUID]>)] {
         [("blockedBy", \.blockedBy), ("relatesTo", \.relatesTo), ("duplicates", \.duplicates)]
+    }
+
+    /// Before `dueOn`, the moment in the library was shared, so its day here is the one that was meant.
+    mutating func settleDueDay() {
+        dueOn = dueOn ?? dueAt.map { CalendarDay($0) }
+        dueAt = nil
     }
 
     /// The JSON fields that differ from `base`, with null for a cleared value.
@@ -87,7 +94,7 @@ struct TeamTaskFields: Codable, Equatable {
         add("project", \.project) { $0 }
         add("labels", \.labels) { $0 }
         add("cycleId", \.cycleId) { $0?.uuidString }
-        add("dueAt", \.dueAt) { $0?.formatted(.iso8601) }
+        add("dueOn", \.dueOn) { $0?.text }
         add("estimate", \.estimate) { $0 }
         add("parentId", \.parentId) { $0?.uuidString }
         for (key, path) in Self.links { add(key, path) { $0.map(\.uuidString) } }
@@ -101,7 +108,7 @@ struct TeamTaskFields: Codable, Equatable {
             if self[keyPath: path] == base[keyPath: path] { result[keyPath: path] = server[keyPath: path] }
         }
         take(\.title); take(\.description); take(\.statusId); take(\.rank); take(\.type); take(\.priority)
-        take(\.assigneeId); take(\.project); take(\.cycleId); take(\.dueAt); take(\.estimate); take(\.parentId)
+        take(\.assigneeId); take(\.project); take(\.cycleId); take(\.dueOn); take(\.estimate); take(\.parentId)
         result.labels = Self.merged(labels, with: server.labels, base: base.labels)
         for (_, path) in Self.links { result[keyPath: path] = Self.merged(self[keyPath: path], with: server[keyPath: path], base: base[keyPath: path]) }
         return result
@@ -145,6 +152,7 @@ struct TeamTask: Decodable {
         completedAt = try values.decodeIfPresent(Date.self, forKey: .completedAt)
         pullRequests = try values.decodeIfPresent([TaskPullRequest].self, forKey: .pullRequests) ?? []
         fields = try TeamTaskFields(from: decoder)
+        fields.settleDueDay()
         for (_, path) in TeamTaskFields.links { fields[keyPath: path].sort { $0.uuidString < $1.uuidString } }
     }
 }
