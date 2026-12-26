@@ -4,6 +4,7 @@ import SwiftUI
 /// when the window is too narrow for them.
 struct TaskFilterBar<Trailing: View>: View {
     @Bindable var state: AppState
+    let store: Store
     /// Every task on the page before filtering.
     let tasks: [TaskItem]
     @Binding var filter: TaskFilter
@@ -26,7 +27,7 @@ struct TaskFilterBar<Trailing: View>: View {
     private func row(people: Int, compact: Bool) -> some View {
         HStack(spacing: 2) {
             PageFilterField(state: state, placeholder: "Search tasks", width: compact ? 160 : 190).padding(.trailing, 10)
-            PeopleFilter(names: TaskFilter.people(in: tasks), limit: people, selection: $filter.people).padding(.trailing, 10)
+            PeopleFilter(store: store, people: TaskFilter.people(in: tasks), limit: people, selection: $filter.people).padding(.trailing, 10)
             if !compact {
                 if !stories.isEmpty { menu("Story", count: filter.stories.count, search: "Find a story", options: storyOptions) }
                 menu("Type", count: filter.kinds.count, search: "Find a type", options: kindOptions)
@@ -78,40 +79,40 @@ struct TaskFilterBar<Trailing: View>: View {
 
 /// Overlapping avatars that filter by person. The rest are behind a count.
 struct PeopleFilter: View {
-    let names: [String]
+    let store: Store
+    let people: [Assignee]
     let limit: Int
-    @Binding var selection: Set<String>
+    @Binding var selection: Set<Assignee>
     @Environment(\.theme) private var theme
     private var size: CGFloat { Theme.scaled(28) }
 
     var body: some View {
         // A count that hides one person takes the room of that person.
-        let shown = names.count <= limit + 1 ? names : Array(names.prefix(limit)), rest = names.dropFirst(shown.count)
+        let shown = people.count <= limit + 1 ? people : Array(people.prefix(limit)), rest = people.dropFirst(shown.count)
         HStack(spacing: -5) {
-            ForEach(Array(shown.enumerated()), id: \.element) { index, name in
-                let selected = selection.contains(name)
-                Button { selection.toggle(name) } label: {
-                    avatar(name).padding(2).background(theme.page, in: Circle())
+            ForEach(Array(shown.enumerated()), id: \.element) { index, person in
+                let selected = selection.contains(person)
+                Button { selection.toggle(person) } label: {
+                    avatar(person).padding(2).background(theme.page, in: Circle())
                         .overlay { Circle().strokeBorder(selected ? theme.accentDeep : .clear, lineWidth: 2) }
                         .contentShape(Circle())
                 }
                 .buttonStyle(.flat).zIndex(selected ? 100 : Double(shown.count - index))
-                .help(label(name)).accessibilityLabel("Show \(label(name))").accessibilityAddTraits(selected ? .isSelected : [])
+                .help(store.label(of: person)).accessibilityLabel("Show \(store.label(of: person))").accessibilityAddTraits(selected ? .isSelected : [])
             }
             if !rest.isEmpty {
                 let chosen = rest.filter(selection.contains).count
                 ThemedDropdown(title: "More people", theme: theme, value: "+\(rest.count)", outlined: true, tint: chosen > 0 ? theme.accentDeep : nil,
-                               search: "Find a person", multiple: true, options: rest.map { name in
-                    DropdownOption(label(name), .user, selected: selection.contains(name)) { selection.toggle(name) }
+                               search: "Find a person", multiple: true, options: rest.map { person in
+                    DropdownOption(store.label(of: person), .user, selected: selection.contains(person)) { selection.toggle(person) }
                 }).fixedSize().padding(.leading, 10)
             }
         }.accessibilityElement(children: .contain).accessibilityLabel("People")
     }
 
-    private func label(_ name: String) -> String { name.isEmpty ? "Unassigned" : name }
-    @ViewBuilder private func avatar(_ name: String) -> some View {
-        if name.isEmpty {
+    @ViewBuilder private func avatar(_ person: Assignee) -> some View {
+        if person == .nobody {
             GlyphIcon(.user).foregroundStyle(theme.muted).frame(width: size, height: size).background(theme.selected, in: Circle())
-        } else { AssigneeMark(name: name, size: size) }
+        } else { AssigneeMark(name: store.name(of: person), size: size) }
     }
 }

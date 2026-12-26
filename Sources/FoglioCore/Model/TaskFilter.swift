@@ -3,8 +3,7 @@ import Foundation
 /// What the Tasks page is narrowed to. Choices of one kind widen each other,
 /// and different kinds narrow each other: (Mira or Jonah) and (bug or sub-bug).
 struct TaskFilter: Equatable {
-    /// An empty name stands for unassigned tasks.
-    var people: Set<String> = []
+    var people: Set<Assignee> = []
     /// Keeps each story together with its sub-items.
     var stories: Set<UUID> = []
     var kinds: Set<TaskKind> = []
@@ -14,7 +13,7 @@ struct TaskFilter: Equatable {
     var isEmpty: Bool { self == TaskFilter() }
 
     func matches(_ task: TaskItem) -> Bool {
-        (people.isEmpty || people.contains(task.assignee ?? ""))
+        (people.isEmpty || people.contains(task.assignedTo))
             && (stories.isEmpty || stories.contains(task.id) || task.parentID.map(stories.contains) == true)
             && (kinds.isEmpty || kinds.contains(task.kind))
             && (priorities.isEmpty || priorities.contains(task.taskPriority))
@@ -28,12 +27,21 @@ struct TaskFilter: Equatable {
     }
 
     /// The people in these tasks, busiest first, then unassigned if there are any.
-    static func people(in tasks: [TaskItem]) -> [String] {
-        let counts = Dictionary(tasks.map { ($0.assignee ?? "", 1) }, uniquingKeysWith: +)
-        let names = counts.keys.filter { !$0.isEmpty }.sorted {
-            counts[$0] == counts[$1] ? $0.localizedStandardCompare($1) == .orderedAscending : counts[$0]! > counts[$1]!
+    static func people(in tasks: [TaskItem]) -> [Assignee] {
+        let counts = Dictionary(tasks.map { ($0.assignedTo, 1) }, uniquingKeysWith: +), named = byName(in: tasks)
+        return named.filter { $0 != .nobody }.enumerated().sorted { a, b in
+            counts[a.element] == counts[b.element] ? a.offset < b.offset : counts[a.element]! > counts[b.element]!
+        }.map(\.element) + named.filter { $0 == .nobody }
+    }
+
+    /// The people in these tasks in the order of their names, then unassigned if there are any.
+    static func byName(in tasks: [TaskItem]) -> [Assignee] {
+        let names = Dictionary(tasks.map { ($0.assignedTo, $0.assignee ?? "") }) { first, _ in first }
+        return names.keys.sorted { a, b in
+            if a == .nobody || b == .nobody { return b == .nobody && a != b }
+            let order = names[a]!.localizedStandardCompare(names[b]!)
+            return order == .orderedSame ? "\(a)" < "\(b)" : order == .orderedAscending
         }
-        return names + (counts[""] == nil ? [] : [""])
     }
 }
 
