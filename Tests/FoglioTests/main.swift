@@ -73,6 +73,7 @@ Task { @MainActor in
     await teamTrashTests()
     await teamAssigneeTests()
     await teamNoteSyncTests()
+    await teamCommentTests()
     await workspaceTests()
     await signInTests()
     await memberTests()
