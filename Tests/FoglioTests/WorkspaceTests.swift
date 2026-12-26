@@ -62,11 +62,12 @@ final class FixtureWorkspaceAPI: WorkspaceAPI {
     }
 
     private var servers: [UUID: FakeTeamServer] = [:]
-    private func server(_ team: UUID) throws -> FakeTeamServer {
+    func server(_ team: UUID) throws -> FakeTeamServer {
         try check()
         if servers[team] == nil { servers[team] = FakeTeamServer() }
         return servers[team]!
     }
+    func statuses(team: UUID) async throws -> [TaskBoardStatus] { try await server(team).statuses(team: team) }
     func changes(team: UUID, after: Int) async throws -> TeamChanges { try await server(team).changes(team: team, after: after) }
     func createTask(team: UUID, id: UUID, fields: [String: Any]) async throws -> TeamTask {
         try await server(team).createTask(team: team, id: id, fields: fields)

@@ -19,6 +19,8 @@ struct TaskDetailEditor: View {
     @State private var name: String
     @State private var details: String
     @State private var statusID: String
+    /// The column shown when the editor opened. Only choosing another one moves the task.
+    @State private var originalStatusID: String
     @State private var lane: Lane
     @State private var priority: TaskPriority
     @State private var kind: TaskKind
@@ -67,7 +69,8 @@ struct TaskDetailEditor: View {
         self.switchRequests = switchRequests; self.switchTo = switchTo
         _closeOnOutsideClick = closeOnOutsideClick; _placement = placement
         _name = State(initialValue: task.label); _details = State(initialValue: task.meta)
-        _statusID = State(initialValue: store.status(for: task).id); _lane = State(initialValue: task.lane)
+        let shownStatusID = store.status(for: task).id
+        _statusID = State(initialValue: shownStatusID); _originalStatusID = State(initialValue: shownStatusID); _lane = State(initialValue: task.lane)
         _priority = State(initialValue: task.taskPriority); _kind = State(initialValue: task.kind)
         _project = State(initialValue: task.project ?? ""); _assignee = State(initialValue: task.assignee ?? "")
         _labels = State(initialValue: (task.labels ?? []).joined(separator: ", "))
@@ -115,7 +118,7 @@ struct TaskDetailEditor: View {
         return chain
     }
     private var hasChanges: Bool {
-        name != task.label || details != task.meta || statusID != store.status(for: task).id || lane != task.lane
+        name != task.label || details != task.meta || statusID != originalStatusID || lane != task.lane
             || kind != task.kind || priority != task.taskPriority || project != (task.project ?? "") || assignee != (task.assignee ?? "")
             || labelValues != (task.labels ?? []) || hasDueDate != (task.dueDate != nil)
             || (hasDueDate && dueDate != task.dueDate) || estimate != (task.estimate ?? 0) || parentID != task.parentID || links != originalLinks
@@ -544,7 +547,7 @@ struct TaskDetailEditor: View {
         store.clearPersistenceError()
         if isNew && !store.tasks.contains(where: { $0.id == task.id }) { store.addTask(updated) }
         else { store.update(updated) }
-        store.setStatus(taskId: task.id, statusID: statusID)
+        if isNew || statusID != originalStatusID { store.setStatus(taskId: task.id, statusID: statusID) }
         linked.forEach(store.update)
         if let error = store.persistenceError { saveError = "Could not save: " + error; return }
         guard addSubItem(), commitTitle() else { return }

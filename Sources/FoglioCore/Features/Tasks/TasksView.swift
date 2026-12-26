@@ -172,10 +172,8 @@ struct TasksView: View {
     }
 
     private var managementOptions: [DropdownOption] {
-        var items = [
-            DropdownOption("Manage statuses…", .circleDashed) { managingStatuses = true },
-            DropdownOption("New list…", .plus) { laneEdit = LaneEdit(lane: nil, text: "") }
-        ]
+        var items = [DropdownOption("New list…", .plus) { laneEdit = LaneEdit(lane: nil, text: "") }]
+        if store.canEditStatuses { items.insert(DropdownOption("Manage statuses…", .circleDashed) { managingStatuses = true }, at: 0) }
         if let selectedList {
             items.append(DropdownOption("Rename list…", .pencil) { laneEdit = LaneEdit(lane: selectedList, text: selectedList.rawValue) })
             items.append(DropdownOption("Delete list…", .trash, enabled: store.lanes.count > 1) { pendingLaneDeletion = selectedList })
@@ -185,6 +183,7 @@ struct TasksView: View {
 
     private func columnOptions(_ workflow: TaskBoardStatus) -> [DropdownOption] {
         let index = store.statuses.firstIndex { $0.id == workflow.id } ?? 0
+        guard store.canEditStatuses else { return [] }
         return [
             DropdownOption("Add task", .plus) { create(in: workflow) },
             DropdownOption("Rename status…", .pencil) { renamingStatus = workflow },
@@ -204,7 +203,7 @@ struct TasksView: View {
 
     private var board: some View {
         TaskBoard(state: state, store: store, tasks: visible, filtered: hasFilters || status != .all, completing: completingTaskIDs,
-                  laneOptions: columnOptions, onCreate: create, onAddLane: { managingStatuses = true }, onMoved: { sort = .manual },
+                  laneOptions: columnOptions, onCreate: create, onAddLane: store.canEditStatuses ? { managingStatuses = true } : nil, onMoved: { sort = .manual },
                   onError: { moveError = $0 }) { taskActions($0, cell: $1) }
     }
 

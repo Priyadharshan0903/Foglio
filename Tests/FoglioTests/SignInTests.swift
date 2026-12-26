@@ -109,7 +109,7 @@ func signInTests() async {
     Check.expect(session.state.section == .settings && session.state.requestedSettingsPane == .account, "the workspace menu opens the account page")
     await session.signOut()
     let sent = try? await api.changes(team: api.first.id, after: 0)
-    Check.expect(sent?.changes.contains { $0.task?.fields.title == "Sent while signing out" } == true, "signing out sends the waiting edits first")
+    Check.expect(sent?.changes.contains { if case .task(_, let task?) = $0 { task.fields.title == "Sent while signing out" } else { false } } == true, "signing out sends the waiting edits first")
     Check.expect(service.signOuts == 1 && session.needsSignIn && session.onboarding && session.activeTeam == nil && session.organizations.isEmpty,
                  "signing out closes the team")
     Check.expect(session.store === personal && !session.canCapture, "Personal is loaded behind Welcome")

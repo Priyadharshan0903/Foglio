@@ -29,6 +29,8 @@ final class TeamTaskSync {
     private let api: TeamTaskAPI
     private var saved: Saved
     private var written: Saved?
+    /// The team's columns, or `nil` until the server has sent them since the team was opened.
+    private var statuses: [TaskBoardStatus]?
     private var stopped = false
     private var running = false
     private var url: URL { store.root.appendingPathComponent("team-sync.json") }
@@ -65,19 +67,37 @@ final class TeamTaskSync {
         while more {
             do {
                 let page = try await api.changes(team: team.id, after: cursor)
-                for change in page.changes where change.kind == "task" { changed.updateValue(change.task, forKey: change.id) }
+                for change in page.changes {
+                    switch change {
+                    case .task(let id, let task): changed.updateValue(task, forKey: id)
+                    case .statuses(let list): statuses = list
+                    case .other: break
+                    }
+                }
                 more = page.hasMore && page.cursor > cursor
                 cursor = page.cursor
             } catch let error as WorkspaceError where error.status == 409 && !restarted {
                 // The server's data was replaced. Read it from the start.
                 (cursor, changed, restarted) = (0, [:], true)
+                statuses = nil
             }
             guard !stopped else { return false }
         }
         show(pullRequests: changed)
         // The cursor stays, so the rest is read again once the task closes.
         guard store.editingTaskIds.isEmpty else { return false }
+        let columns = try await columns(for: changed.values.compactMap { $0?.fields.statusId })
+        guard !stopped, store.editingTaskIds.isEmpty else { return false }
+        guard store.applyTeamStatuses(columns, confirmed: saved.confirmed.mapValues(\.fields.statusId)) else { throw storageError }
         return try apply(changed, cursor: cursor, complete: restarted, &outcome)
+    }
+
+    /// A teammate may have moved a task to a column that was added after the last load.
+    private func columns(for used: [String]) async throws -> [TaskBoardStatus] {
+        if let statuses, used.allSatisfy({ id in statuses.contains { $0.id == id } }) { return statuses }
+        let list = try await api.statuses(team: team.id)
+        statuses = list
+        return list
     }
 
     private func show(pullRequests changed: [UUID: TeamTask?]) {
@@ -130,7 +150,8 @@ final class TeamTaskSync {
                 next.ranks[id] = server.fields.rank
                 continue
             }
-            let local = TeamTaskFields(tasks[index], rank: next.ranks[id] ?? server.fields.rank, in: store, known: known)
+            let local = TeamTaskFields(tasks[index], rank: next.ranks[id] ?? server.fields.rank, in: store, known: known,
+                                       confirmed: before?.fields.statusId ?? server.fields.statusId)
             // Without a confirmed version, an untouched server copy is an upload whose
             // response was lost, so edits here are newer. Otherwise the server's is safer.
             let base = before?.fields ?? (server.version == 1 ? server.fields : local)
@@ -196,9 +217,13 @@ final class TeamTaskSync {
     private func write(_ new: TeamTaskFields, over old: TeamTaskFields, to task: inout TaskItem, completedAt: Date?) {
         if new.title != old.title { task.label = new.title }
         if new.description != old.description { task.meta = new.description }
-        if new.statusId != old.statusId, let status = store.statuses.first(where: { $0.id == new.statusId }) {
-            task.place(in: status)
-            if task.done, let completedAt { task.completedAt = completedAt }
+        if new.statusId != old.statusId {
+            if let status = store.statuses.first(where: { $0.id == new.statusId }) {
+                task.place(in: status)
+                if task.done, let completedAt { task.completedAt = completedAt }
+            } else {
+                task.wait(for: new.statusId, completedAt: completedAt)
+            }
         }
         if new.type != old.type { task.setType(new.type) }
         if new.priority != old.priority { task.priority = TaskPriority(rawValue: new.priority) }
@@ -242,7 +267,7 @@ final class TeamTaskSync {
         let known = Set(store.tasks.map(\.id))
         let edited = store.tasks.filter { task in
             guard let confirmed = saved.confirmed[task.id], let rank = saved.ranks[task.id] else { return false }
-            return TeamTaskFields(task, rank: rank, in: store, known: known) != confirmed.fields
+            return TeamTaskFields(task, rank: rank, in: store, known: known, confirmed: confirmed.fields.statusId) != confirmed.fields
         }
         for id in edited.map(\.id) {
             guard var confirmed = saved.confirmed[id], let fields = fields(of: id), fields != confirmed.fields else { continue }
@@ -284,7 +309,8 @@ final class TeamTaskSync {
     private func fields(of id: UUID) -> TeamTaskFields? {
         guard let task = store.tasks.first(where: { $0.id == id }) else { return nil }
         if saved.ranks[id] == nil { saved.ranks = TeamRank.assign(store.manuallyOrderedTasks.map(\.id), keeping: saved.ranks) }
-        return TeamTaskFields(task, rank: saved.ranks[id]!, in: store, known: Set(store.tasks.map(\.id)))
+        return TeamTaskFields(task, rank: saved.ranks[id]!, in: store, known: Set(store.tasks.map(\.id)),
+                              confirmed: saved.confirmed[id]?.fields.statusId)
     }
 
     private func problem(_ id: UUID, _ error: WorkspaceError) -> String {
