@@ -62,6 +62,8 @@ final class Store {
     var pullRequests: [UUID: [TaskPullRequest]] = [:]
     /// Set by team sync, and empty in Personal. Includes people who left.
     var people: [TeamPerson] = []
+    /// Set by team sync, and empty in Personal.
+    var plan = TeamPlan()
     var choosesPeople: Bool { teamKey != nil }
 
     let root: URL

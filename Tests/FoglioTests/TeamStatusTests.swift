@@ -19,7 +19,7 @@ func teamStatusTests() async {
     Check.expect(list?.map(\.category) == [.todo, .todo, .canceled] && list?.map(\.color) == [nil, "#12ab9F", nil],
                  "a category from a newer server shows as open work and does not hide the others")
     Check.expect(Shade.hex(list![1].vivid(.light)) == 0x12AB9F && list![2].vivid(.light) == TaskWorkflow.canceled.color(.light), "a column has the team's color, or that of its category")
-    let feed = ##"{"cursor":5,"hasMore":false,"changes":[{"kind":"cycle","id":7,"cycle":{}},{"kind":"label"},{"kind":"status","id":"\##(team.id)","status":\##(sample)}]}"##
+    let feed = ##"{"cursor":5,"hasMore":false,"changes":[{"kind":"cycle","id":7,"cycle":{}},{"kind":"reaction"},{"kind":"status","id":"\##(team.id)","status":\##(sample)}]}"##
     let changes = try? TeamChanges.decoder.decode(TeamChanges.self, from: Data(feed.utf8)).changes
     if changes?.count == 3, case .other = changes![0], case .other = changes![1], case .statuses(let sent) = changes![2] {
         Check.equal(sent.map(\.id), ["todo", "a", "b"], "the change feed can carry the whole list, and unknown kinds are ignored")

@@ -80,6 +80,27 @@ final class FixtureWorkspaceAPI: WorkspaceAPI {
         try answer()
         try await server(team).deleteStatus(team: team, id: id, movingTasksTo: destination)
     }
+    func plan(team: UUID) async throws -> TeamPlan { try await server(team).plan(team: team) }
+    func add<Item: TeamPlanItem>(team: UUID, id: UUID, fields: [String: Any]) async throws -> Item {
+        try answer()
+        return try await server(team).add(team: team, id: id, fields: fields)
+    }
+    func edit<Item: TeamPlanItem>(team: UUID, id: UUID, fields: [String: Any]) async throws -> Item {
+        try answer()
+        return try await server(team).edit(team: team, id: id, fields: fields)
+    }
+    func delete<Item: TeamPlanItem>(_ type: Item.Type, team: UUID, id: UUID) async throws {
+        try answer()
+        try await server(team).delete(type, team: team, id: id)
+    }
+    func share(team: UUID, project: UUID, with other: UUID) async throws -> TeamProject {
+        try answer()
+        return try await server(team).share(team: team, project: project, with: other)
+    }
+    func unshare(team: UUID, project: UUID, from other: UUID) async throws {
+        try answer()
+        try await server(team).unshare(team: team, project: project, from: other)
+    }
     func members(team: UUID) async throws -> [OrganizationMember] { try await server(team).members(team: team) }
     func changes(team: UUID, after: Int) async throws -> TeamChanges { try await server(team).changes(team: team, after: after) }
     func createTask(team: UUID, id: UUID, fields: [String: Any]) async throws -> TeamTask {
@@ -308,6 +329,7 @@ private func checkDisposableAPIIfRequested() async {
         await syncScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, first: owner, second: guest)
         await statusScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, owner: owner, member: guest)
         await linkScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, first: owner, second: guest)
+        await planScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, other: added.organizations[0].teams.first { $0.ticketKey == "PLAT" }!, owner: owner, member: guest)
         await noteScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, first: owner, second: guest)
         await checkPullRequests(port: port, owner: owner, guest: guest, team: added.organizations[0].teams.first { $0.id == id }!)
         try await checkMembers(organization: organization.id, owner: owner, guest: guest)
