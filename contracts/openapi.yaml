@@ -297,6 +297,13 @@ paths:
           in: query
           description: The last cursor this client applied.
           schema: {type: integer, format: int64, minimum: 0, default: 0}
+        - name: kind
+          in: query
+          description: >-
+            Only changes of these kinds. Repeat it for more than one. Leave it out for all of them. A cursor counts every
+            kind, so keep a separate one for each combination.
+          schema: {type: array, items: {type: string, enum: [task, note]}}
+          explode: true
       responses:
         '200':
           description: Up to 100 changes in sequence order.
