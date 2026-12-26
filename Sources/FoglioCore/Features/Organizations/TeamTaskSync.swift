@@ -24,6 +24,10 @@ final class TeamTaskSync {
         var pullRequests: [UUID: [TaskPullRequest]]?
         /// The last known people, for work offline. Absent in files from before they could be assigned.
         var people: [TeamPerson]?
+        /// Which fields the version that wrote this knew. Absent in files from before links were shared.
+        var format: Int?
+        /// Raise this when tasks gain a field, so that everything is read once more.
+        static let currentFormat = 1
     }
 
     private let store: Store
@@ -44,10 +48,10 @@ final class TeamTaskSync {
         let url = store.root.appendingPathComponent("team-sync.json")
         saved = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) } ?? Saved()
         // Reading from the start finds what an older version skipped.
-        if saved.pullRequests == nil || saved.people == nil { saved.cursor = 0 }
+        if saved.pullRequests == nil || saved.people == nil || saved.format != Saved.currentFormat { saved.cursor = 0 }
         store.pullRequests = saved.pullRequests ?? [:]
         store.people = saved.people ?? []
-        (saved.pullRequests, saved.people) = (store.pullRequests, store.people)
+        (saved.pullRequests, saved.people, saved.format) = (store.pullRequests, store.people, Saved.currentFormat)
     }
 
     /// Another store may now own this folder, so a request still in flight must not write to it.
@@ -238,7 +242,8 @@ final class TeamTaskSync {
         var task = TaskItem(id: server.id, label: server.fields.title, lane: store.defaultLane, createdAt: server.createdAt)
         var empty = server.fields
         empty.description = ""; empty.statusId = ""; empty.type = .task; empty.priority = 0; empty.assigneeId = nil; empty.project = nil
-        empty.labels = []; empty.dueAt = nil; empty.estimate = nil; empty.parentId = nil; empty.blockedBy = []
+        empty.labels = []; empty.dueAt = nil; empty.estimate = nil; empty.parentId = nil
+        for (_, path) in TeamTaskFields.links { empty[keyPath: path] = [] }
         write(server.fields, over: empty, to: &task, completedAt: server.completedAt)
         return task
     }
@@ -264,6 +269,8 @@ final class TeamTaskSync {
         if new.estimate != old.estimate { task.estimate = new.estimate }
         if new.parentId != old.parentId { task.parentID = new.parentId }
         if new.blockedBy != old.blockedBy { task.blockedBy = new.blockedBy }
+        if new.relatesTo != old.relatesTo { task.relatedTo = new.relatesTo }
+        if new.duplicates != old.duplicates { task.duplicateOf = new.duplicates }
     }
 
     // MARK: - Sending
@@ -279,7 +286,8 @@ final class TeamTaskSync {
             .sorted { ($0.ticketNumber ?? .max, $0.createdAt, $0.id.uuidString) < ($1.ticketNumber ?? .max, $1.createdAt, $1.id.uuidString) }
         for id in new.map(\.id) {
             guard var fields = fields(of: id) else { continue }
-            (fields.parentId, fields.blockedBy) = (nil, [])
+            fields.parentId = nil
+            for (_, path) in TeamTaskFields.links { fields[keyPath: path] = [] }
             do {
                 let task = try await api.createTask(team: team.id, id: id, fields: fields.changes(from: nil))
                 guard !stopped else { return false }
