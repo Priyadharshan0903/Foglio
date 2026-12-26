@@ -320,6 +320,8 @@ struct TeamSyncStatus: View {
             }.buttonStyle(.flat).modifier(SettingsFocus())
         } else if let conflict = session.noteConflict {
             Button(action: session.openNoteConflict) { link(conflict.message) }.buttonStyle(.flat).modifier(SettingsFocus())
+        } else if let undone = session.undoneEdit {
+            Button(action: session.dismissUndoneEdit) { link("\(undone) Dismiss.") }.buttonStyle(.flat).modifier(SettingsFocus())
         } else if session.needsSignIn {
             Button(action: session.showSignIn) {
                 link("You’re signed out. Sign in to sync your team’s tasks and notes.")
