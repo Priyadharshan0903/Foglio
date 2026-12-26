@@ -34,8 +34,11 @@ struct WorkspaceWindow: View {
                 if session.needsRefresh && NSApp.isActive && session.state.taskEdit == nil && NSApp.keyWindow?.sheetParent == nil {
                     await session.refresh()
                 }
+                if NSApp.isActive { await session.refreshInbox() }
             }
         }
+        // Also when the person joins their first team, signs in or signs out.
+        .task(id: session.hasInbox) { await session.refreshInbox() }
         .task(id: session.activeTeam?.id) {
             guard session.activeTeam != nil else { return }
             while !Task.isCancelled {
@@ -44,6 +47,7 @@ struct WorkspaceWindow: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await session.refreshInbox() }
             guard !session.restoring, session.needsRefresh, session.state.taskEdit == nil && NSApp.keyWindow?.sheetParent == nil else { return }
             Task { await session.refresh() }
         }

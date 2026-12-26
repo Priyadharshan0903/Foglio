@@ -44,6 +44,13 @@ struct Sidebar: View {
                     active: state.section == item && (item != .tasks || state.taskProject == nil),
                     action: { open(item) }) { GlyphIcon(item.icon) }
             }
+            #if FOGLIO_DEV
+            if let workspaces, workspaces.hasInbox {
+                row(Section.inbox.label, count: workspaces.inbox.unread, counted: "unread", active: state.section == .inbox, action: { open(.inbox) }) {
+                    GlyphIcon(Section.inbox.icon)
+                }
+            }
+            #endif
             if projects.isEmpty && !teamActive { Spacer(minLength: 0) } else {
                 HStack(spacing: 0) {
                     Text("Projects").font(Theme.font(.caption, .semibold)).foregroundStyle(theme.muted).accessibilityAddTraits(.isHeader)
@@ -150,7 +157,7 @@ struct Sidebar: View {
         state.section = section
     }
 
-    private func row<Leading: View>(_ label: String, count: Int = 0, active: Bool, action: @escaping () -> Void,
+    private func row<Leading: View>(_ label: String, count: Int = 0, counted: String = "open", active: Bool, action: @escaping () -> Void,
                                     @ViewBuilder leading: () -> Leading) -> some View {
         Button(action: action) {
             HStack(spacing: 9) {
@@ -169,7 +176,7 @@ struct Sidebar: View {
             .hoverHighlight(theme, cornerRadius: Theme.Radius.control, active: !active)
         }
         .buttonStyle(.flat).help(label)
-        .accessibilityLabel(count > 0 ? "\(label), \(count) open" : label)
+        .accessibilityLabel(count > 0 ? "\(label), \(count) \(counted)" : label)
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 }
