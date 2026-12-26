@@ -95,6 +95,57 @@ func (q *Queries) ListOrgMembers(ctx context.Context, arg ListOrgMembersParams) 
 	return items, nil
 }
 
+const listTeamMembers = `-- name: ListTeamMembers :many
+SELECT m.user_id, m.role, tm.joined_at, (m.user_id = viewer.user_id)::boolean AS is_current_user, u.name, u.email
+FROM team_members viewer
+JOIN team_members tm ON tm.team_id = viewer.team_id
+JOIN org_members m ON (m.org_id, m.user_id) = (tm.org_id, tm.user_id)
+JOIN users u ON u.id = m.user_id
+WHERE viewer.team_id = $1 AND viewer.user_id = $2
+ORDER BY tm.joined_at, m.user_id
+`
+
+type ListTeamMembersParams struct {
+	TeamID pgtype.UUID
+	UserID pgtype.UUID
+}
+
+type ListTeamMembersRow struct {
+	UserID        pgtype.UUID
+	Role          string
+	JoinedAt      pgtype.Timestamptz
+	IsCurrentUser bool
+	Name          pgtype.Text
+	Email         pgtype.Text
+}
+
+func (q *Queries) ListTeamMembers(ctx context.Context, arg ListTeamMembersParams) ([]ListTeamMembersRow, error) {
+	rows, err := q.db.Query(ctx, listTeamMembers, arg.TeamID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTeamMembersRow{}
+	for rows.Next() {
+		var i ListTeamMembersRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Role,
+			&i.JoinedAt,
+			&i.IsCurrentUser,
+			&i.Name,
+			&i.Email,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockOrgMembers = `-- name: LockOrgMembers :many
 SELECT m.user_id, m.role
 FROM org_members m
