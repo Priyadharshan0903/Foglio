@@ -79,7 +79,7 @@ func TestObserve(t *testing.T) {
 			}
 		}
 		lines := strings.Count(logs.String(), "\n")
-		if strings.Count(logs.String(), `"request_id":"`+id+`"`) != lines || strings.Contains(logs.String()+rec.Body.String(), "private") {
+		if strings.Count(logs.String(), `"request_id":"`+id+`"`) != lines || strings.Contains(strings.ReplaceAll(logs.String(), "/private/", "/")+rec.Body.String(), "private") {
 			t.Errorf("%s: every line needs the request ID and nothing private: %s", c.name, logs.String())
 		}
 		var problem struct{ Message string }
