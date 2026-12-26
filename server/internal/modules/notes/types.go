@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Priyadharshan0903/Foglio/server/internal/database"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 

@@ -53,7 +53,7 @@ server/
     testkit/             shared test helpers
 ```
 
-> **Almost done.** All four modules are in place. Copy the shape of [`notes`](internal/modules/notes), the smallest one. `database`, `signin`, `githubapp` and `webpage` still sit directly in `internal`, and `cmd/foglio` still reads the settings. They move into `platform` later. Put a new feature in `internal/modules`. Do not move old code in the same pull request as a feature.
+Copy the shape of [`notes`](internal/modules/notes), the smallest module. `platform/config` does not exist yet, so `cmd/foglio` still reads the settings. Do not move old code in the same pull request as a feature.
 
 Inside a module:
 
@@ -137,7 +137,7 @@ Follow [Effective Go](https://go.dev/doc/effective_go) and [Go Code Review Comme
 
 **Migrations**
 
-- Add a file with the next number to `internal/database/migrations`. Never edit one that is on `main`.
+- Add a file with the next number to `internal/platform/database/migrations`. Never edit one that is on `main`.
 - Write a `Down` part that restores what was there.
 - The previous server version keeps running while a migration runs. So add first, move the code over, and remove the old column or table in a later release. A new required column needs a default or a value for existing rows.
 - Let the database protect the data with foreign keys, `CHECK` and `UNIQUE`. Include `team_id` or `org_id` in foreign keys, so a row can never point into another team.
@@ -145,7 +145,7 @@ Follow [Effective Go](https://go.dev/doc/effective_go) and [Go Code Review Comme
 
 **Queries**
 
-- Write SQL in `internal/database/queries`, one file per module. Then run `sqlc generate` with sqlc 1.32.0 in `server/`, and commit the result. Never edit `internal/database/db`, and never build SQL from strings.
+- Write SQL in `internal/platform/database/queries`, one file per module. Then run `sqlc generate` with sqlc 1.32.0 in `server/`, and commit the result. Never edit `internal/platform/database/db`, and never build SQL from strings.
 - Name the columns you need instead of `SELECT *`. Give every list a limit or a natural bound.
 - Do not run a query inside a loop when one query can do it.
 

@@ -56,13 +56,6 @@ linters:
           deny:
             - pkg: github.com/Priyadharshan0903/Foglio/server/internal/modules
               desc: Platform code knows nothing about Foglio's features. Pass in what it needs.
-        # Until these packages move into internal/platform.
-        shared:
-          list-mode: lax
-          files: ["!$test", "**/internal/database/**", "**/internal/githubapp/**", "**/internal/signin/**", "**/internal/webpage/**"]
-          deny:
-            - pkg: github.com/Priyadharshan0903/Foglio/server/internal/modules
-              desc: Shared code knows nothing about Foglio's features. Pass in what it needs.
         everywhere:
           list-mode: lax
           files: ["!$test"]
@@ -98,7 +91,7 @@ linters:
         - (io.ReadCloser).Close
         - (io.Closer).Close
         - (*database/sql.DB).Close
-        - github.com/Priyadharshan0903/Foglio/server/internal/webpage.Render
+        - github.com/Priyadharshan0903/Foglio/server/internal/platform/webpage.Render
     staticcheck:
       # Without the rules about style only.
       checks: ["all", "-QF*", "-S1016", "-ST*"]

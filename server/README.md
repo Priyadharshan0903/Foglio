@@ -49,7 +49,7 @@ This lints the code and runs every test against a throwaway PostgreSQL in Docker
 
 To exercise the Swift HTTP client against a separate disposable API, set `FOGLIO_TEST_API_PORT` to its loopback port when running `make dev-test` on the Mac. The test creates two random device identities, an organization, two teams and an invite. It rejects the normal development port 8788 and skips this check when the variable is unset.
 
-Add versioned SQL files with Goose Up and Down sections in `internal/database/migrations/`. Change queries in `internal/database/queries/`, run `sqlc generate` with sqlc 1.32.0 from this directory and commit the resulting `internal/database/db/` files.
+Add versioned SQL files with Goose Up and Down sections in `internal/platform/database/migrations/`. Change queries in `internal/platform/database/queries/`, run `sqlc generate` with sqlc 1.32.0 from this directory and commit the resulting `internal/platform/database/db/` files.
 
 ## Membership model
 

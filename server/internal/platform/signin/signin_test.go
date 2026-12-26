@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Priyadharshan0903/Foglio/server/internal/signin/signintest"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/signin/signintest"
 	"github.com/golang-jwt/jwt/v5"
 )
 

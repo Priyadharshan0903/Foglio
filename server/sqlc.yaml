@@ -1,12 +1,12 @@
 version: "2"
 sql:
   - engine: postgresql
-    schema: internal/database/migrations
-    queries: internal/database/queries
+    schema: internal/platform/database/migrations
+    queries: internal/platform/database/queries
     gen:
       go:
         package: db
-        out: internal/database/db
+        out: internal/platform/database/db
         sql_package: pgx/v5
         omit_unused_structs: true
         emit_empty_slices: true
