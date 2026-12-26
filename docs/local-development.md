@@ -74,7 +74,8 @@ Foglio sends your changes about a second after you make them and checks for team
 - **Two people edit one description:** the task keeps the first one saved. The other person’s text goes into a note, with a link in the sidebar.
 - **An open task** does not change while you are editing it, except for its pull requests. Syncing continues when you close it.
 - **Statuses:** everyone sees the team’s own columns, with the server’s names and order. The last list stays on this Mac for offline work. The app cannot change a team’s columns yet. If you added a column to a team board in an older version, it goes away once the team’s list has loaded, and its tasks move to the built-in column of the same kind, where teammates already saw them. **Canceled** tasks are closed, but were not completed.
-- **Only on this Mac for now:** the assignee, attachments, lanes, related and duplicate links, and project logos. Uploaded tasks show teammates the upload date as the created or completed date.
+- **Assignee:** you choose someone from the team. Type to find them, use the arrow keys and press Return. Two people with the same name also show their email, someone without a name has a short code, and someone who left the team is marked until the task is given to another person. The last list of people stays on this Mac for offline work. A name that was typed in an older version stays on that Mac until you choose a person.
+- **Only on this Mac for now:** attachments, lanes, related and duplicate links, and project logos. Uploaded tasks show teammates the upload date as the created or completed date.
 
 Sync state is in `team-sync.json` inside the team’s folder. Agent access still uses your Personal tasks only.
 
