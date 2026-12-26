@@ -20,7 +20,7 @@ Set up your Mac with the [local development guide](../docs/local-development.md)
 | --- | --- |
 | `make server-check` | Everything below that checks code. This must pass. |
 | `make server-test` | Every test with the race detector, on a throwaway PostgreSQL in Docker. |
-| `make server-test ARGS="-run TestNotes ./internal/database"` | One test. |
+| `make server-test ARGS="-run TestNotes ./internal/modules/notes"` | One test. |
 | `make server-lint` | Formatting, common bugs and import rules. |
 | `make server-format` | Fix formatting and imports. |
 
