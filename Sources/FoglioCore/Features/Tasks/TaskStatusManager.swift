@@ -37,7 +37,7 @@ struct TaskStatusManager: View {
                     TextField("Status name", text: $name).font(Theme.font(.body)).focused($naming).inputField(focused: naming).onSubmit(save)
                     if editingID == nil {
                         ThemedDropdown(title: "Category", theme: theme, value: category.label, symbol: category.symbol,
-                                       field: true, options: TaskWorkflow.allCases.map { value in
+                                       field: true, options: TaskWorkflow.personal.map { value in
                             DropdownOption(value.label, value.symbol, selected: value == category) { category = value }
                         }).frame(width: Theme.scaled(142))
                     } else {

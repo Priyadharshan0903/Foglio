@@ -271,7 +271,7 @@ final class AgentService {
         return value
     }
     private func workflowCategory(_ raw: String) throws -> TaskWorkflow {
-        guard let value = TaskWorkflow(rawValue: raw == "in_progress" ? "inProgress" : raw) else { throw ConnectorError("invalid_status", "Invalid category.") }
+        guard let value = TaskWorkflow(rawValue: raw == "in_progress" ? "inProgress" : raw), TaskWorkflow.personal.contains(value) else { throw ConnectorError("invalid_status", "Invalid category.") }
         return value
     }
     private func statusJSON(_ status: TaskBoardStatus, position: Int) -> JSON {

@@ -40,7 +40,7 @@ struct TaskTitle: View {
                 }
                 .allowsHitTesting(false).accessibilityHidden(true)
         }
-        .accessibilityValue(task.done ? "Completed" : "Open")
+        .accessibilityValue(task.done ? (task.workflowStatus == .canceled ? "Canceled" : "Completed") : "Open")
         .task(id: [task.done, animateCompletion, reduceMotion]) {
             // Existing completed tasks render struck immediately on opening,
             // filtering, or switching layouts. Only a fresh transition sweeps.

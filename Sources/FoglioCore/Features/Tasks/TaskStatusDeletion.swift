@@ -12,7 +12,7 @@ struct TaskStatusDeletion: View {
     /// Suggests the built-in status of the same category, which keeps open tasks open.
     init(status: TaskBoardStatus, store: Store, theme: Theme) {
         self.status = status; self.store = store; self.theme = theme
-        _destinationID = State(initialValue: TaskBoardStatus.starters.first { $0.category == status.category }!.id)
+        _destinationID = State(initialValue: status.category.builtInID)
     }
 
     private var count: Int { store.tasks.filter { store.status(for: $0).id == status.id }.count }
@@ -48,7 +48,7 @@ struct TaskStatusDeletion: View {
 
     private func effect(of destination: TaskBoardStatus) -> String? {
         let one = count == 1
-        switch (status.category == .done, destination.category == .done) {
+        switch (status.category.isClosed, destination.category.isClosed) {
         case (false, true): return one ? "This completes the task." : "This completes the tasks."
         case (true, false): return one ? "This reopens the task." : "This reopens the tasks."
         default: return nil

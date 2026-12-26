@@ -375,3 +375,40 @@ func taskWorkspaceTests() {
         Check.equal(TaskSort.oldest.ordered([newer, older]).first?.id, older.id, "oldest ordering is available")
     }
 }
+
+/// Only a team's server has canceled statuses, but an imported team library brings them along.
+@MainActor
+func canceledStatusTests() {
+    Check.suite("Canceled work — closed, and never offered in Personal") {
+        let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("foglio-canceled-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = Store(root: root); store.load()
+        Check.equal(TaskBoardStatus.starters.map(\.id), ["backlog", "todo", "in_progress", "done"], "a new library still has four statuses")
+        let saved = String(decoding: try! Data(contentsOf: root.appendingPathComponent("task-workspace.json")), as: UTF8.self)
+        Check.expect(!saved.contains("canceled") && !saved.contains("color"), "and its file has nothing new")
+        let before = store.taskWorkspace
+        Check.expect(store.failure { _ = try store.addStatus(name: "Canceled", category: .canceled) } != nil && store.taskWorkspace == before,
+                     "a canceled status cannot be added")
+
+        var workspace = TaskWorkspace()
+        workspace.statuses.append(TaskBoardStatus(id: "no", name: "Not planned", category: .canceled))
+        let dropped = TaskItem(label: "Dropped", dueDate: Date(timeIntervalSince1970: 100)), waiting = TaskItem(label: "Waiting", blockedBy: [dropped.id])
+        store.replaceAll(with: Archive(tasks: [dropped, waiting], taskWorkspace: workspace))
+        store.setStatus(taskId: dropped.id, statusID: "no")
+        @MainActor func current() -> TaskItem { store.tasks.first { $0.id == dropped.id }! }
+        Check.expect(current().done && current().completedAt == nil && store.status(for: current()).id == "no", "canceled work is closed but was not completed")
+        Check.equal(TaskListQuery.counts(store.tasks, list: nil, search: "")[.open], 1, "it is not counted as open work")
+        let today = TodaySummary(tasks: store.tasks, category: { store.status(for: $0).category })
+        Check.expect(today.overdue == 0 && today.focus.isEmpty, "nor as overdue")
+        Check.expect(Exporter.tasksMarkdown(store.tasks, statuses: store.statuses).contains("Dropped _(Not planned)_"), "the readable export says that it was canceled")
+        let reloaded = Store(root: root); reloaded.load()
+        Check.equal(reloaded.status(for: reloaded.tasks.first { $0.id == dropped.id }!).id, "no", "it survives a relaunch")
+        store.setDone(taskId: dropped.id, done: true)
+        Check.expect(store.status(for: current()).id == "done" && current().completedAt != nil, "it can still be completed")
+        store.setStatus(taskId: dropped.id, statusID: "no"); store.setDone(taskId: dropped.id, done: false)
+        Check.expect(store.status(for: current()).id == "todo" && !current().done, "or reopened")
+        store.setStatus(taskId: dropped.id, statusID: "no")
+        try! store.deleteStatus(id: "no", movingTasksTo: TaskWorkflow.canceled.builtInID)
+        Check.equal(store.status(for: current()).id, "done", "its status can be deleted, and Done is suggested for the tasks")
+    }
+}

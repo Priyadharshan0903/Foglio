@@ -780,7 +780,7 @@ final class Store {
         if done {
             if previousCategory != .done { tasks[i].statusID = "done" }
             tasks[i].workflow = .done
-        } else if tasks[i].workflow == .done || status(for: tasks[i]).category == .done {
+        } else if tasks[i].workflow?.isClosed == true || status(for: tasks[i]).category.isClosed {
             tasks[i].workflow = .todo; tasks[i].statusID = "todo"
         }
         saveTasks()
@@ -793,10 +793,14 @@ final class Store {
 
     func status(for task: TaskItem) -> TaskBoardStatus {
         if let id = task.statusID, let status = statuses.first(where: { $0.id == id }),
-           (status.category == .done) == task.done { return status }
-        let category = task.workflowStatus
-        return statuses.first { $0.id == (category == .inProgress ? "in_progress" : category.rawValue) }
-            ?? TaskBoardStatus.starters.first { $0.category == category }!
+           status.category.isClosed == task.done { return status }
+        return builtInStatus(for: task.workflowStatus)
+    }
+
+    /// Canceled work has no built-in status, so it shows as done without one of its own.
+    func builtInStatus(for category: TaskWorkflow) -> TaskBoardStatus {
+        if category == .canceled, let canceled = statuses.first(where: { $0.category == .canceled }) { return canceled }
+        return (statuses + TaskBoardStatus.starters).first { $0.id == category.builtInID }!
     }
 
     func setStatus(taskId: UUID, statusID: String) {
@@ -807,6 +811,7 @@ final class Store {
     }
 
     func addStatus(name: String, category: TaskWorkflow) throws -> TaskBoardStatus {
+        guard TaskWorkflow.personal.contains(category) else { throw TaskWorkspaceError.unknownCategory }
         let name = try validStatusName(name)
         guard statuses.count < 20 else { throw TaskWorkspaceError.tooManyStatuses }
         let status = TaskBoardStatus(id: UUID().uuidString.lowercased(), name: name, category: category)

@@ -21,6 +21,7 @@ MainActor.assumeIsolated { richEditorTests() }
 MainActor.assumeIsolated { editorUndoTests() }
 MainActor.assumeIsolated { taskWorkflowTests() }
 MainActor.assumeIsolated { taskWorkspaceTests() }
+MainActor.assumeIsolated { canceledStatusTests() }
 MainActor.assumeIsolated { taskOrderingTests() }
 taskDragFeedbackTests()
 MainActor.assumeIsolated { taskDragScrollTests() }

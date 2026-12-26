@@ -143,6 +143,7 @@ func connectorIntegrationTests() async {
         Check.expect(reloaded.tasks.contains { $0.id.uuidString == id.string && $0.workflowStatus == .inProgress }, "task changes survive relaunch")
 
         Check.suite("Agents — custom workflow, ticket IDs, and structured properties") {}
+        await fails("task_status_create", ["name": "Dropped", "category": "canceled"], code: "invalid_arguments")
         let custom = try await call("task_status_create", ["name": "Waiting", "category": "in_progress"])
         let renamedStatus = try await call("task_status_update", ["id": custom["id"]!, "revision": custom["revision"]!, "name": "Review", "position": 0])
         Check.equal(renamedStatus["id"], custom["id"], "renaming preserves the status ID")
