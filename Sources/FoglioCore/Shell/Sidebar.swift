@@ -6,6 +6,8 @@ struct Sidebar: View {
     let store: Store
     #if FOGLIO_DEV
     @Environment(WorkspaceSession.self) private var workspaces: WorkspaceSession?
+    @State private var addingProject = false
+    @State private var editedProject: TeamProject?
     #endif
     @Namespace private var selection
     private var theme: Theme { state.theme.onSidebar }
@@ -19,10 +21,11 @@ struct Sidebar: View {
         #endif
     }
 
-    /// Projects that still have work in them, plus the one being viewed.
+    /// Projects that still have work in them, a team's open ones, and the one being viewed.
     private var projects: [(name: String, count: Int)] {
         var counts: [String: Int] = [:]
         for task in openTasks { if let name = task.project, !name.isEmpty { counts[name, default: 0] += 1 } }
+        for project in store.plan.projects where !project.status.isClosed && counts[project.name] == nil { counts[project.name] = 0 }
         if let current = state.taskProject, counts[current] == nil { counts[current] = 0 }
         return counts.map { ($0.key, $0.value) }.sorted { $0.0.localizedStandardCompare($1.0) == .orderedAscending }
     }
@@ -41,9 +44,19 @@ struct Sidebar: View {
                     active: state.section == item && (item != .tasks || state.taskProject == nil),
                     action: { open(item) }) { GlyphIcon(item.icon) }
             }
-            if projects.isEmpty { Spacer(minLength: 0) } else {
-                Text("Projects").font(Theme.font(.caption, .semibold)).foregroundStyle(theme.muted)
-                    .padding(.horizontal, 9).padding(.top, 20).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
+            if projects.isEmpty && !teamActive { Spacer(minLength: 0) } else {
+                HStack(spacing: 0) {
+                    Text("Projects").font(Theme.font(.caption, .semibold)).foregroundStyle(theme.muted).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 4)
+                    #if FOGLIO_DEV
+                    if teamActive {
+                        Button { addingProject = true } label: {
+                            GlyphIcon(.plus, .small).foregroundStyle(theme.muted).frame(width: Theme.scaled(20), height: Theme.scaled(20))
+                                .hoverHighlight(theme, cornerRadius: Theme.Radius.small)
+                        }.buttonStyle(.flat).help("New project").accessibilityLabel("New project")
+                    }
+                    #endif
+                }.padding(.leading, 9).padding(.trailing, 5).frame(height: Theme.scaled(20)).padding(.top, 16).padding(.bottom, 4)
                 ScrollView {
                     VStack(spacing: 2) {
                         ForEach(projects, id: \.name) { project in
@@ -52,7 +65,12 @@ struct Sidebar: View {
                                 action: { open(.tasks, project: project.name) }) {
                                 ProjectMark(name: project.name, store: store)
                             }
-                            .contextMenu { ProjectLogoActions(name: project.name, store: store) }
+                            .contextMenu {
+                                #if FOGLIO_DEV
+                                if let known = store.plan.project(named: project.name) { Button("Edit Project…") { editedProject = known } }
+                                #endif
+                                ProjectLogoActions(name: project.name, store: store)
+                            }
                         }
                     }
                 }.scrollIndicators(.never)
@@ -72,6 +90,12 @@ struct Sidebar: View {
             }
         }
         .environment(\.theme, theme)
+        #if FOGLIO_DEV
+        .sheet(isPresented: $addingProject) {
+            if let workspaces { TeamProjectForm(session: workspaces, theme: state.theme) { open(.tasks, project: $0) } }
+        }
+        .sheet(item: $editedProject) { project in if let workspaces { TeamProjectForm(session: workspaces, theme: state.theme, project: project) } }
+        #endif
         .padding(.horizontal, 10).padding(.bottom, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // A sidebar color chosen in Settings is shown as it is.

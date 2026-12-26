@@ -77,6 +77,18 @@ func teamPlanTests() async {
     await mate.run()
     Check.expect(problem == nil && mate.store.plan.projects.isEmpty && mate.task(task.id)?.project == nil && mate.task(task.id) != nil, "a deleted project leaves its tasks without one")
 
+    Check.suite("Editing a project") {
+        let ana = TeamPerson(id: UUID(), name: "Ana Reis")
+        let project = TeamProject(id: UUID(), name: "Site", description: "Text", status: .started, leadId: ana.id, startOn: nil, targetOn: nil, teamIds: [])
+        func changes(_ project: TeamProject?, _ name: String, _ status: TeamProject.Status, _ lead: UUID?) -> [String: Any] {
+            TeamProjectForm.changes(project, name: name, details: project?.description ?? "", status: status, lead: lead, start: nil, target: nil)
+        }
+        Check.expect(changes(project, "Site", .started, ana.id).isEmpty && changes(nil, "Site", .backlog, nil).keys.sorted() == ["name"], "only what changed is sent")
+        let sent = changes(project, "Site", .paused, nil)
+        Check.expect(sent.count == 2 && sent["status"] as? String == "paused" && sent["leadId"] is NSNull, "and a removed lead is cleared")
+        Check.expect(project.summary(people: [ana]) == "Started · Led by Ana Reis" && project.summary(people: []) == "Started · Led by Someone outside this team", "the page sums it up")
+    }
+
     Check.suite("Days without a time") {
         func calendar(_ zone: String, _ id: Calendar.Identifier = .gregorian) -> Calendar { var c = Calendar(identifier: id); c.timeZone = TimeZone(identifier: zone)!; return c }
         let day = try! JSONDecoder().decode(CalendarDay.self, from: Data(#""2026-03-29""#.utf8))
