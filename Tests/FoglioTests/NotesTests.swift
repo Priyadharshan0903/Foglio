@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import SwiftUI
 @testable import FoglioCore
 
 func notesTests() {
@@ -225,5 +226,44 @@ func sourceModeTests() {
             spaced,
             "blank lines survive the parser untouched"
         )
+    }
+}
+
+@MainActor
+func noteCursorTests() {
+    Check.suite("Knowing which note has the cursor") {
+        let suite = "FoglioOpenNote-\(UUID())", defaults = UserDefaults(suiteName: suite)!
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
+        let store = Store(root: root, teamKey: "PLAT"), state = AppState(defaults: defaults)
+        store.load()
+        let note = Note(title: "Plan", body: "Text")
+        store.upsert(note)
+        var changes = 0
+        store.onNoteChange = { changes += 1 }
+        func find<T: NSView>(_ type: T.Type, in view: NSView) -> T? { view as? T ?? view.subviews.lazy.compactMap { find(type, in: $0) }.first }
+        func wait() { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+        for source in [false, true] {
+            state.sourceMode = source
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            let host = NSHostingView(rootView: NoteEditor(state: state, store: store, note: note, onDelete: {}).environment(\.theme, state.theme))
+            window.contentView = host
+            host.layoutSubtreeIfNeeded(); wait()
+            let view: NSTextView? = source ? find(SelfSizingTextView.self, in: host) : find(NoteTextView.self, in: host)
+            window.makeFirstResponder(nil)
+            Check.expect(view != nil && store.editingNoteIds.isEmpty, "a note that is only shown can change")
+            window.makeFirstResponder(view)
+            Check.equal(store.editingNoteIds, [note.id], "clicking into its text protects it")
+            changes = 0
+            window.makeFirstResponder(nil)
+            Check.expect(store.editingNoteIds.isEmpty && changes > 0, "leaving it lets waiting changes in at once")
+            var newer = store.note(id: note.id)!
+            newer.body = "Newer \(source)"
+            _ = store.applyTeamNotes([newer], removed: [], returned: [], shared: [note.id])
+            wait()
+            Check.expect(view?.string == newer.body, "a teammate's text then shows in the open note")
+            window.close()
+        }
     }
 }

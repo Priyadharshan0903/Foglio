@@ -44,6 +44,7 @@ struct RawTextEditor: NSViewRepresentable {
     var onBackspaceWhenEmpty: () -> Void
     var onEscape: () -> Void
     var onBlur: () -> Void
+    var onFocus: (Bool) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -51,6 +52,7 @@ struct RawTextEditor: NSViewRepresentable {
         let view = SelfSizingTextView()
         view.minHeight = minHeight
         view.delegate = context.coordinator
+        view.onFocus = { [weak coordinator = context.coordinator] in coordinator?.parent.onFocus($0) }
         view.isRichText = false
         view.isEditable = true
         view.drawsBackground = false
@@ -151,6 +153,18 @@ struct RawTextEditor: NSViewRepresentable {
 /// stack without a scroll view and grow as you type.
 final class SelfSizingTextView: NSTextView {
     var minHeight: CGFloat = 20
+    var onFocus: ((Bool) -> Void)?
+
+    override func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        onFocus?(true)
+        return true
+    }
+    override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        onFocus?(false)
+        return true
+    }
 
     override var intrinsicContentSize: NSSize {
         guard let container = textContainer, let manager = layoutManager else {

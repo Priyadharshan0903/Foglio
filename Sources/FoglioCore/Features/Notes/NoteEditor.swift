@@ -25,7 +25,8 @@ struct NoteEditor: View {
                         text: bodyBinding, font: Typo.noteCodeNSFont(), textColor: NSColor(theme.text),
                         allowsNewlines: true, lineSpacing: Appearance.current.noteLineSpacing, caretAtEnd: false, minHeight: 420,
                         escapeResignsFocus: true, onEnter: {}, onBackspaceWhenEmpty: {},
-                        onEscape: { store.flushPendingSaves() }, onBlur: { store.flushPendingSaves() }
+                        onEscape: { store.flushPendingSaves() }, onBlur: { store.flushPendingSaves() },
+                        onFocus: { store.setEditing(.text, of: note.id, $0) }
                     )
                     .padding(.horizontal, inset).padding(.vertical, 20)
                 }
@@ -34,13 +35,18 @@ struct NoteEditor: View {
                                theme: theme, baseURL: store.root,
                                requestFocus: startsWriting && !isEmpty,
                                inset: inset, showsHistory: false, toolbarBelow: true,
-                               onBlur: { store.flushPendingSaves() })
+                               onBlur: { store.flushPendingSaves() },
+                               onFocus: { store.setEditing(.text, of: note.id, $0) })
             }
         }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
         .background(theme.page)
         .task { if startsWriting && isEmpty { titleFocused = true } }
-        .onDisappear { store.flushPendingSaves() }
+        .onChange(of: titleFocused) { _, focused in store.setEditing(.title, of: note.id, focused) }
+        .onDisappear {
+            store.flushPendingSaves()
+            store.stopEditing(note.id)
+        }
         .onChange(of: state.sourceMode) { _, _ in store.flushPendingSaves() }
     }
 
