@@ -67,14 +67,15 @@ type snapshot struct {
 	status             string
 	parent             []pgtype.UUID
 	links              links
+	labels             []string
 }
 
 // takeSnapshot copies the values, because an edit writes through the pointers in Fields.
-// Labels are sorted, so a different order is not a change.
+// The labels in plain are sorted, so a different order is not a change.
 func takeSnapshot(t *Task) snapshot {
 	labels := append([]string{}, t.Labels...)
 	slices.Sort(labels)
-	s := snapshot{descriptionVersion: t.descriptionVersion, status: *t.StatusID, links: links{}, plain: map[string]any{
+	s := snapshot{descriptionVersion: t.descriptionVersion, status: *t.StatusID, links: links{}, labels: slices.Clone(t.Labels), plain: map[string]any{
 		"title": *t.Title, "type": *t.Type, "priority": *t.Priority, "project": valueOrNil(t.Project), "assignee": valueOrNil(t.AssigneeID),
 		"labels": labels, "dueAt": valueOrNil(t.DueAt), "dueOn": valueOrNil(t.DueOn), "estimate": valueOrNil(t.Estimate),
 	}}

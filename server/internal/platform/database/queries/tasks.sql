@@ -2,7 +2,10 @@
 -- A task never shows a parent or related task that is in the trash. The link is kept, so it is
 -- back when that task is restored.
 SELECT t.id, t.ticket_number, t.title, t.description, t.description_version, t.status_id, t.rank, t.type,
-    t.priority, t.project, t.assignee_id, t.labels, t.due_at, t.due_on, t.estimate,
+    t.priority, t.project, t.assignee_id,
+    ARRAY(SELECT l.name FROM task_labels tl JOIN labels l ON l.team_id = tl.team_id AND l.id = tl.label_id
+          WHERE tl.team_id = t.team_id AND tl.task_id = t.id ORDER BY tl.position, l.id)::text[] AS labels,
+    t.due_at, t.due_on, t.estimate,
     (SELECT p.id FROM tasks p WHERE p.team_id = t.team_id AND p.id = t.parent_id AND p.trashed_at IS NULL) AS parent_id,
     t.version, t.created_by, t.created_at, t.updated_at, t.started_at, t.completed_at, t.canceled_at, t.trashed_at,
     ARRAY(SELECT r.related_id FROM task_relations r JOIN tasks o ON o.team_id = r.team_id AND o.id = r.related_id
@@ -24,10 +27,10 @@ WITH ticket AS (
     SELECT s.category FROM statuses s WHERE s.team_id = sqlc.arg(team_id) AND s.id = sqlc.arg(status_id)::text
 )
 INSERT INTO tasks (team_id, id, ticket_number, title, description, status_id, rank, type, priority,
-    project, assignee_id, labels, due_at, due_on, estimate, parent_id, created_by, started_at, completed_at, canceled_at)
+    project, assignee_id, due_at, due_on, estimate, parent_id, created_by, started_at, completed_at, canceled_at)
 SELECT sqlc.arg(team_id), sqlc.arg(id), last_number, sqlc.arg(title), sqlc.arg(description), sqlc.arg(status_id)::text,
     sqlc.arg(rank), sqlc.arg(type), sqlc.arg(priority), sqlc.narg(project), sqlc.narg(assignee_id),
-    sqlc.arg(labels)::text[], sqlc.narg(due_at), sqlc.narg(due_on), sqlc.narg(estimate), sqlc.narg(parent_id), sqlc.arg(created_by),
+    sqlc.narg(due_at), sqlc.narg(due_on), sqlc.narg(estimate), sqlc.narg(parent_id), sqlc.arg(created_by),
     CASE WHEN (SELECT category FROM picked) = 'inProgress' THEN now() END,
     CASE WHEN (SELECT category FROM picked) = 'done' THEN now() END,
     CASE WHEN (SELECT category FROM picked) = 'canceled' THEN now() END
@@ -41,7 +44,7 @@ WITH picked AS (
 UPDATE tasks t SET
     title = sqlc.arg(title), description = sqlc.arg(description), status_id = sqlc.arg(status_id)::text, rank = sqlc.arg(rank),
     type = sqlc.arg(type), priority = sqlc.arg(priority), project = sqlc.narg(project), assignee_id = sqlc.narg(assignee_id),
-    labels = sqlc.arg(labels)::text[], due_at = sqlc.narg(due_at), due_on = sqlc.narg(due_on), estimate = sqlc.narg(estimate),
+    due_at = sqlc.narg(due_at), due_on = sqlc.narg(due_on), estimate = sqlc.narg(estimate),
     parent_id = CASE WHEN sqlc.arg(keep_parent)::boolean THEN t.parent_id ELSE sqlc.narg(parent_id) END,
     started_at = coalesce(t.started_at, CASE WHEN (SELECT category FROM picked) = 'inProgress' THEN now() END),
     completed_at = CASE WHEN (SELECT category FROM picked) = 'done' THEN coalesce(t.completed_at, now()) END,
