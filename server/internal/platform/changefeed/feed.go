@@ -10,6 +10,7 @@ import (
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database/db"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/logging"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -85,6 +86,8 @@ func (f feed) list(r *http.Request, user pgtype.UUID) (any, error) {
 	return result, err
 }
 
+// read fails when a kind has no loader. Without its content, an item looks deleted, and
+// every Mac would remove it.
 func (f feed) read(ctx context.Context, q *db.Queries, team, user pgtype.UUID, after int64) (page, error) {
 	last, err := q.TeamSeq(ctx, db.TeamSeqParams{TeamID: team, UserID: user})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -107,8 +110,12 @@ func (f feed) read(ctx context.Context, q *db.Queries, team, user pgtype.UUID, a
 		ids[row.Kind] = append(ids[row.Kind], row.EntityID)
 	}
 	items := map[string]map[pgtype.UUID]any{}
-	for kind, load := range f.loaders {
-		if items[kind], err = load(ctx, q, team, ids[kind]); err != nil {
+	for kind, wanted := range ids {
+		load := f.loaders[kind]
+		if load == nil {
+			return page{}, logging.Safe("no loader for changes of kind " + kind)
+		}
+		if items[kind], err = load(ctx, q, team, wanted); err != nil {
 			return page{}, err
 		}
 	}

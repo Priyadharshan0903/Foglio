@@ -98,7 +98,7 @@ func (s *Service) AccessChanged(ctx context.Context, installation int64) error {
 	if s.app == nil {
 		return nil
 	}
-	known, err := db.New(s.pool).HasInstallation(ctx, installation)
+	known, err := database.New(s.pool).HasInstallation(ctx, installation)
 	if err != nil || !known {
 		return err
 	}
@@ -117,8 +117,7 @@ func (s *Service) update(ctx context.Context, id int64) error {
 		}
 		return errUnreachable
 	}
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := db.New(tx)
+	return database.Transaction(ctx, s.pool, func(ctx context.Context, q *db.Queries) error {
 		checked, err := q.LockInstallation(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && gone && checked.Time.After(started)) {
 			return nil

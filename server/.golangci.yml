@@ -73,6 +73,10 @@ linters:
           msg: Use the slog logger that was passed in.
         - pattern: ^os\.(Getenv|LookupEnv)$
           msg: Read settings once at start-up and pass them in.
+        - pattern: ^db\.New$
+          msg: Use database.New, which names the query that failed.
+        - pattern: ^pgx\.Begin(Tx)?Func$
+          msg: Use database.Transaction, which ends after five seconds.
     sloglint:
       context: scope
       static-msg: true
@@ -125,4 +129,7 @@ linters:
       - path: cmd/foglio/
         linters: [forbidigo, noctx]
       - path: internal/platform/config/
+        linters: [forbidigo]
+      # The helpers that the rules above point to.
+      - path: internal/platform/database/
         linters: [forbidigo]

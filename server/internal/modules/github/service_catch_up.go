@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database/db"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/githubapp"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/logging"
@@ -51,7 +52,7 @@ func (s *Service) KeepUp(ctx context.Context) {
 // one at a time, so those it does not reach are first in the next round.
 func (s *Service) CatchUp(ctx context.Context) error {
 	for repositories, reviews := 0, 0; repositories < roundRepositories && reviews < roundReviews; repositories++ {
-		r, err := db.New(s.pool).ClaimRepositoryToCheck(ctx)
+		r, err := database.New(s.pool).ClaimRepositoryToCheck(ctx)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -83,7 +84,7 @@ func (s *Service) catchUp(ctx context.Context, r db.ClaimRepositoryToCheckRow) (
 	if err != nil {
 		return asked, err
 	}
-	return asked, db.New(s.pool).FinishRepositoryCheck(ctx, db.FinishRepositoryCheckParams{InstallationID: r.InstallationID, RepositoryID: r.RepositoryID,
+	return asked, database.New(s.pool).FinishRepositoryCheck(ctx, db.FinishRepositoryCheckParams{InstallationID: r.InstallationID, RepositoryID: r.RepositoryID,
 		CheckedAt: pgtype.Timestamptz{Time: started, Valid: true}, Previous: r.PullsCheckedAt})
 }
 
@@ -117,8 +118,8 @@ func (s *Service) importPullRequests(ctx context.Context, installation, id int64
 				decisions = append(decisions, r)
 			}
 		}
-		if err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-			return savePullRequest(ctx, db.New(tx), id, pr.Base.Repo.Name, pr, decisions)
+		if err := database.Transaction(ctx, s.pool, func(ctx context.Context, q *db.Queries) error {
+			return savePullRequest(ctx, q, id, pr.Base.Repo.Name, pr, decisions)
 		}); err != nil {
 			return asked, logging.While("save a pull request", err)
 		}

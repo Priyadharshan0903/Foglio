@@ -84,6 +84,24 @@ func TestCheck(t *testing.T) {
 	}
 }
 
+// The reason goes into the log, and anyone can send a token.
+func TestRefusalNeverQuotesTheToken(t *testing.T) {
+	p := signintest.New(t)
+	v := verifier(t, p)
+	p.AddKey("")
+	expired, unreadable := p.Claims("maya"), p.Claims("maya")
+	expired["exp"], unreadable["exp"] = time.Now().Add(-time.Minute).Unix(), "made-up text"
+	for want, token := range map[string]string{
+		"invalid access token: token is expired":   p.Sign("first", expired),
+		"invalid access token: token is malformed": p.Sign("first", unreadable),
+		"invalid access token: missing key ID":     p.Sign("", p.Claims("maya")),
+	} {
+		if _, err := v.Check(t.Context(), token); err == nil || err.Error() != want {
+			t.Errorf("got %q, want %q", err, want)
+		}
+	}
+}
+
 func TestKeys(t *testing.T) {
 	p := signintest.New(t)
 	v := verifier(t, p)

@@ -82,7 +82,7 @@ The linter checks rule 1, and Go refuses circular imports. Rule 2 is checked in 
 
 - The **router** checks who is calling, limits the body, and turns the result or error into an answer.
 - The **handler** knows about HTTP. It reads and checks the shape of the input, calls the service once, and writes the answer. It has no rules and no SQL.
-- The **service** knows about Foglio. It checks permissions, applies the rules and owns the transaction. It takes a `context.Context` and plain values, and never an `*http.Request`, so a background job can use it too.
+- The **service** knows about Foglio. It checks permissions, applies the rules and owns the transaction. It takes a `context.Context` and plain values, and never an `*http.Request`, so a background job can use it too. For an edit, it takes a function that changes the saved fields, so those that were not sent keep the latest value.
 - The **queries** come from sqlc. Do not wrap them in a repository layer or an interface.
 
 ## Go code
@@ -105,7 +105,7 @@ Follow [Effective Go](https://go.dev/doc/effective_go) and [Go Code Review Comme
 **Errors**
 
 - Never ignore an error. If it truly does not matter, say why.
-- Add what you were doing when you pass one on: `logging.While("load task", err)`. Its text reaches the log. Text from `fmt.Errorf` does not, because libraries use it to quote values. Compare with `errors.Is` and `errors.As`, never by text.
+- Say which step failed when you pass one on. Queries do this by themselves: an error from `q.ListNotes` reads `ListNotes: timed out` in the log. For any other step use `logging.While("read the key", err)`, whose text reaches the log. Text from `fmt.Errorf` does not, because libraries use it to quote values. Compare with `errors.Is` and `errors.As`, never by text.
 - Handle an error once. Either log it or return it, not both.
 - Errors that a person will see are written for them: what happened and what they can do next. They never contain SQL, table names or another person's data.
 - Do not panic because of input or a failed call.
@@ -151,7 +151,7 @@ Follow [Effective Go](https://go.dev/doc/effective_go) and [Go Code Review Comme
 
 **Transactions**
 
-- Use `database.Transaction`, which stops after five seconds. For a team's items, call `changefeed.Begin` first and `Record` last. They check access, take the lock, spot a repeated `Idempotency-Key` and tell other Macs. A new kind of item also needs a loader where `cmd/foglio` registers the change feed.
+- Use `database.Transaction`, which stops after five seconds. For a query on its own, use `database.New(pool)`. For a team's items, call `changefeed.Begin` first and `Record` last. They check access, take the lock, spot a repeated `Idempotency-Key` and tell other Macs. A new kind of item also needs a loader where `cmd/foglio` registers the change feed. Without one, the feed fails.
 - A change and its row in `changes` or `org_member_events` are saved together or not at all.
 - Lock in this order: GitHub installation, repository, then teams by ID. A different order can leave two requests waiting for each other forever.
 - Never call another service while holding a transaction. Finish it first.
