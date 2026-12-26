@@ -3,6 +3,7 @@ package tasks
 
 import (
 	"context"
+	"strings"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/changefeed"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database"
@@ -27,10 +28,11 @@ var (
 type Service struct {
 	pool         *pgxpool.Pool
 	pullRequests PullRequests
+	projects     Projects
 }
 
-func NewService(pool *pgxpool.Pool, pullRequests PullRequests) *Service {
-	return &Service{pool, pullRequests}
+func NewService(pool *pgxpool.Pool, pullRequests PullRequests, projects Projects) *Service {
+	return &Service{pool, pullRequests, projects}
 }
 
 func (s *Service) Create(ctx context.Context, op changefeed.Operation, f Fields) (task *Task, err error) {
@@ -64,8 +66,12 @@ func (s *Service) insert(ctx context.Context, w changefeed.Write, f Fields) erro
 	if err := checkParent(ctx, w, f); err != nil {
 		return err
 	}
+	project, err := s.findProject(ctx, w, f.Project)
+	if err != nil {
+		return err
+	}
 	if err := w.Queries.CreateTask(ctx, db.CreateTaskParams{TeamID: w.Team, ID: w.Item, Title: *f.Title, Description: *f.Description,
-		StatusID: *f.StatusID, Rank: *f.Rank, Type: *f.Type, Priority: *f.Priority, Project: database.Text(f.Project),
+		StatusID: *f.StatusID, Rank: *f.Rank, Type: *f.Type, Priority: *f.Priority, ProjectID: project,
 		AssigneeID: database.UUID(f.AssigneeID), DueAt: database.Time(f.DueAt), DueOn: database.Date(f.DueOn), Estimate: database.Int(f.Estimate),
 		ParentID: database.UUID(f.ParentID), CreatedBy: w.Actor}); err != nil {
 		return invalidReference(err)
@@ -95,7 +101,7 @@ func (s *Service) Update(ctx context.Context, op changefeed.Operation, edit Edit
 			return err
 		}
 		before := takeSnapshot(task)
-		if err := update(ctx, w, task, before, edit); err != nil {
+		if err := s.update(ctx, w, task, before, edit); err != nil {
 			return err
 		}
 		change, err := w.RecordNumber(ctx)
@@ -112,7 +118,7 @@ func (s *Service) Update(ctx context.Context, op changefeed.Operation, edit Edit
 
 // update keeps a parent that is in the trash, because the edit could not show it. A story
 // cannot have one, so becoming a story clears it.
-func update(ctx context.Context, w changefeed.Write, current *Task, before snapshot, edit Edit) error {
+func (s *Service) update(ctx context.Context, w changefeed.Write, current *Task, before snapshot, edit Edit) error {
 	f, description, assignee := current.Fields, *current.Description, database.UUID(current.AssigneeID)
 	kind, parent := *current.Type, database.UUID(current.ParentID)
 	dueAt, dueOn := database.Time(current.DueAt), database.Date(current.DueOn)
@@ -143,8 +149,14 @@ func update(ctx context.Context, w changefeed.Write, current *Task, before snaps
 			return err
 		}
 	}
+	project := database.UUID(current.ProjectID)
+	if name := database.Text(f.Project); name != before.project {
+		if project, err = s.findProject(ctx, w, f.Project); err != nil {
+			return err
+		}
+	}
 	if err := w.Queries.UpdateTask(ctx, db.UpdateTaskParams{TeamID: w.Team, ID: w.Item, Title: *f.Title, Description: *f.Description,
-		StatusID: *f.StatusID, Rank: *f.Rank, Type: *f.Type, Priority: *f.Priority, Project: database.Text(f.Project),
+		StatusID: *f.StatusID, Rank: *f.Rank, Type: *f.Type, Priority: *f.Priority, ProjectID: project,
 		AssigneeID: database.UUID(f.AssigneeID), DueAt: database.Time(f.DueAt), DueOn: database.Date(f.DueOn), Estimate: database.Int(f.Estimate),
 		ParentID: database.UUID(f.ParentID), KeepParent: sameParent && *f.Type != "story"}); err != nil {
 		return invalidReference(err)
@@ -153,6 +165,14 @@ func update(ctx context.Context, w changefeed.Write, current *Task, before snaps
 		return err
 	}
 	return saveRelations(ctx, w, before.links, f)
+}
+
+// findProject takes the name, because apps from before projects know only that.
+func (s *Service) findProject(ctx context.Context, w changefeed.Write, name *string) (pgtype.UUID, error) {
+	if name == nil || strings.TrimSpace(*name) == "" {
+		return pgtype.UUID{}, nil
+	}
+	return s.projects.Named(ctx, w, strings.TrimSpace(*name))
 }
 
 // checkAssignee runs only when the assignee changes. A task keeps an assignee who has left
@@ -238,7 +258,7 @@ func (s *Service) load(ctx context.Context, q *db.Queries, team pgtype.UUID, ids
 		t := &Task{ID: row.ID, TicketNumber: row.TicketNumber, Version: row.Version,
 			CreatedBy: database.UUIDOrNil(row.CreatedBy), CreatedAt: row.CreatedAt.Time.UTC(), UpdatedAt: row.UpdatedAt.Time.UTC(),
 			StartedAt: database.TimeOrNil(row.StartedAt), CompletedAt: database.TimeOrNil(row.CompletedAt), CanceledAt: database.TimeOrNil(row.CanceledAt),
-			TrashedAt:          database.TimeOrNil(row.TrashedAt),
+			ProjectID: database.UUIDOrNil(row.ProjectID), TrashedAt: database.TimeOrNil(row.TrashedAt),
 			descriptionVersion: row.DescriptionVersion, PullRequests: append([]PullRequest{}, linked[row.ID]...),
 			Fields: Fields{Title: &row.Title, Description: &row.Description, StatusID: &row.StatusID, Rank: &row.Rank,
 				Type: &row.Type, Priority: &row.Priority, Project: database.TextOrNil(row.Project), AssigneeID: database.UUIDOrNil(row.AssigneeID),
