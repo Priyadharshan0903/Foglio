@@ -16,12 +16,16 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Each run gets a private schema. Never fall back to the serving database.
+// Each run gets a private schema. Never fall back to the serving database. A missing
+// database is a failure, because a skipped test looks like a passing one.
 func testDatabase(t *testing.T) (context.Context, *pgxpool.Pool) {
 	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("set TEST_DATABASE_URL to a disposable PostgreSQL database")
+		if testing.Short() {
+			t.Skip("needs PostgreSQL")
+		}
+		t.Fatal("run make server-test, or set TEST_DATABASE_URL to a disposable PostgreSQL database")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	t.Cleanup(cancel)
@@ -72,7 +76,7 @@ func TestTeamFoundation(t *testing.T) {
 	if err := queries.CheckSchema(ctx); err == nil {
 		t.Fatal("empty schema reported ready")
 	}
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		if err := database.Migrate(ctx, pool); err != nil {
 			t.Fatal(err)
 		}

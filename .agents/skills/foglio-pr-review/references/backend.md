@@ -1,5 +1,9 @@
 # What to check in the Go server
 
+[server/CONTRIBUTING.md](../../../../server/CONTRIBUTING.md) is the standard. Report a
+broken rule as a finding, and say which one. While code is still moving into modules,
+do not count the old layout against a PR that did not add to it.
+
 Use the same categories. `swift` stands for correctness and Go here.
 
 - **Access (blocker if wrong):** each endpoint finds the caller, then checks their

@@ -26,7 +26,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	return err
 }
 
-func newProvider(pool *pgxpool.Pool) (*goose.Provider, func() error, error) {
+func newProvider(pool *pgxpool.Pool) (*goose.Provider, func(), error) {
 	files, err := fs.Sub(migrations, "migrations")
 	if err != nil {
 		return nil, nil, err
@@ -41,5 +41,5 @@ func newProvider(pool *pgxpool.Pool) (*goose.Provider, func() error, error) {
 		conn.Close()
 		return nil, nil, err
 	}
-	return provider, conn.Close, nil
+	return provider, func() { conn.Close() }, nil
 }

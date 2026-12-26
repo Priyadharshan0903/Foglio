@@ -119,9 +119,9 @@ Quit Foglio Dev with **⌘Q** before rebuilding the app. Closing the window leav
 | `make dev-stop` | Stop the Compose stack and preserve the database volume. |
 | `make dev-test` | Run Swift checks including onboarding, team isolation, access changes and offline recovery. |
 | `make test` | Run the regular app and connector checks. |
-| `go test -C server ./...` | Run Go tests. Database tests require an explicit disposable database. |
+| `make server-check` | Lint the Go server and run all its tests with a throwaway database. |
 
-See the [backend guide](../server/README.md) for SQL generation and PostgreSQL integration tests. For native UI previews, follow [the screenshot guide](images/README.md). For the landing page, see [website development](../website/README.md).
+Read the [backend standards](../server/CONTRIBUTING.md) before changing the Go server. For native UI previews, follow [the screenshot guide](images/README.md). For the landing page, see [website development](../website/README.md).
 
 ## What persists
 

@@ -53,6 +53,7 @@ type fakeGitHub struct {
 }
 
 func newFakeGitHub(t *testing.T) *fakeGitHub {
+	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
@@ -64,6 +65,7 @@ func newFakeGitHub(t *testing.T) *fakeGitHub {
 }
 
 func (f *fakeGitHub) client(t *testing.T) *githubapp.Client {
+	t.Helper()
 	raw := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(f.key)})
 	app, err := githubapp.New(githubapp.Config{Slug: "foglio-test", ClientID: "client", ClientSecret: "client-secret",
 		PrivateKey: base64.StdEncoding.EncodeToString(raw), PublicURL: "http://127.0.0.1:8788", WebURL: f.URL, APIURL: f.URL})
@@ -188,6 +190,7 @@ type githubTeam struct {
 }
 
 func newGitHubTeam(t *testing.T) *githubTeam {
+	t.Helper()
 	f := newFakeGitHub(t)
 	s := newSyncTeamWith(t, f.client(t))
 	httpapi.RegisterGitHubConnect(s.mux.(*http.ServeMux), s.github)

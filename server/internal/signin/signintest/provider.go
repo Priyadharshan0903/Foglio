@@ -29,6 +29,7 @@ type Provider struct {
 }
 
 func New(t *testing.T) *Provider {
+	t.Helper()
 	p := &Provider{t: t, keys: map[string]*rsa.PrivateKey{}}
 	server := httptest.NewServer(http.HandlerFunc(p.serve))
 	t.Cleanup(server.Close)

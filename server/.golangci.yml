@@ -1,0 +1,128 @@
+# The rules people should not have to argue about in a review. CONTRIBUTING.md explains
+# the ones that need a reason. Run make server-lint.
+version: "2"
+
+run:
+  timeout: 3m
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+
+formatters:
+  enable: [gofmt, goimports]
+
+linters:
+  default: none
+  enable:
+    # Bugs
+    - bodyclose
+    - copyloopvar
+    - durationcheck
+    - errcheck
+    - errorlint
+    - gosec
+    - govet
+    - ineffassign
+    - makezero
+    - nilerr
+    - noctx
+    - rowserrcheck
+    - sqlclosecheck
+    - staticcheck
+    - unparam
+    - unused
+    # Structure
+    - depguard
+    - forbidigo
+    - funlen
+    # Clarity
+    - gocritic
+    - intrange
+    - misspell
+    - nolintlint
+    - revive
+    - thelper
+    - unconvert
+    - usetesting
+
+  settings:
+    depguard:
+      rules:
+        platform:
+          list-mode: lax
+          files: ["**/internal/platform/**"]
+          deny:
+            - pkg: github.com/Priyadharshan0903/Foglio/server/internal/modules
+              desc: Platform code knows nothing about Foglio's features. Pass in what it needs.
+        # Until these packages move into internal/platform.
+        shared:
+          list-mode: lax
+          files: ["!$test", "**/internal/database/**", "**/internal/githubapp/**", "**/internal/signin/**", "**/internal/webpage/**"]
+          deny:
+            - pkg: github.com/Priyadharshan0903/Foglio/server/internal/httpapi
+              desc: Shared code must not depend on the routes that use it.
+        everywhere:
+          list-mode: lax
+          files: ["!$test"]
+          deny:
+            - pkg: github.com/Priyadharshan0903/Foglio/server/internal/testkit
+              desc: Test helpers belong only in tests.
+            - pkg: log$
+              desc: Use log/slog.
+            - pkg: math/rand
+              desc: Use crypto/rand for anything secret.
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^fmt\.Print(|f|ln)$
+          msg: Use the slog logger that was passed in.
+        - pattern: ^os\.(Getenv|LookupEnv)$
+          msg: Read settings once at start-up and pass them in.
+    funlen:
+      lines: 90
+      statements: -1
+      ignore-comments: true
+    errcheck:
+      exclude-functions:
+        # The client has gone away, or the work is already finished. Nobody can act on these.
+        - (net/http.ResponseWriter).Write
+        - (*encoding/json.Encoder).Encode
+        - (io.ReadCloser).Close
+        - (io.Closer).Close
+        - (*database/sql.DB).Close
+        - github.com/Priyadharshan0903/Foglio/server/internal/webpage.Render
+    staticcheck:
+      # Without the rules about style only.
+      checks: ["all", "-QF*", "-S1016", "-ST*"]
+    gosec:
+      # errcheck already covers unhandled errors, with the exceptions above.
+      excludes: [G104]
+    gocritic:
+      disabled-checks: [exitAfterDefer, ifElseChain, mapKey]
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    revive:
+      rules:
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: error-return
+        - name: indent-error-flow
+        - name: redefines-builtin-id
+        - name: superfluous-else
+
+  exclusions:
+    # Files made by sqlc.
+    generated: strict
+    rules:
+      - path: _test\.go
+        linters: [errcheck, forbidigo, funlen, gosec, noctx]
+      # A setup tool that runs once in the contributor's own terminal.
+      - path: cmd/github-app/
+        linters: [errcheck, forbidigo, gosec, noctx]
+      # Settings are read here until internal/platform/config exists.
+      - path: cmd/foglio/
+        linters: [forbidigo, noctx]
+      - path: internal/platform/config/
+        linters: [forbidigo]
