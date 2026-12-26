@@ -685,7 +685,13 @@ components:
           items: {type: string, minLength: 1, maxLength: 80, description: Must contain more than spaces.}
         dueAt: {type: [string, 'null'], format: date-time, description: The year in UTC must be from 0000 to 9999.}
         estimate: {type: [integer, 'null'], format: int32, minimum: 0}
-        parentId: {type: [string, 'null'], format: uuid}
+        parentId:
+          type: [string, 'null']
+          format: uuid
+          description: >-
+            The story this belongs to. Only a task or bug can have a parent, and only a story can have sub-items, so there
+            is one level. A request that sets type or parentId to break this returns 400. Tasks saved before this rule can
+            hold other combinations, and every other field of theirs can still be changed.
         blockedBy:
           type: array
           maxItems: 20

@@ -167,6 +167,8 @@ Each write needs an `Idempotency-Key` header with a new UUID. Reuse it when retr
 
 Edits to different fields are all kept. For the same field, the last write to reach the server wins. A description edit also sends `baseVersion`. If someone changed the description after that version, the server returns `412` and saves nothing from the request.
 
+Only a story can have sub-items, one level deep. The server refuses a story with a parent, a parent that is not a story, and turning a story with sub-items into a task or bug. It checks this only when `type` or `parentId` changes, so tasks saved before the rule stay editable.
+
 To catch up, start at cursor 0, apply each page, save its `cursor` and continue while `hasMore` is true. An item without content was deleted. Changes are never pruned, so an old cursor always works.
 
 Migration `00011` adds the history. Edits made before it are not in it. A status keeps the name it had at the time, and a parent or blocker keeps its ticket number. For a description, only the fact that it changed is saved.
