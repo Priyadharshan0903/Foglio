@@ -2,7 +2,7 @@
 
 PostgreSQL 17 stores **who can access each team** and the pull request changes GitHub reports. It also has team tasks and notes for the [sync API](../server/README.md#team-tasks-and-changes), which the Mac app does not use yet. Foglio Dev still saves task boards, notes and attachments in separate libraries on each Mac. A team membership gives access to that workspace. Shared task and note storage is tracked in [#18](https://github.com/Priyadharshan0903/Foglio/issues/18) and [#20](https://github.com/Priyadharshan0903/Foglio/issues/20).
 
-Run `make dev-db` from the repository root, then [open the live schema in Adminer](http://127.0.0.1:8790/?pgsql=postgres&username=foglio&db=foglio&ns=public&schema=). See [local login and example queries](local-development.md#browse-postgresql). The diagram below follows the [Goose migrations](../server/internal/platform/database/migrations) through `00007`. The extra `goose_db_version` table in Adminer tracks migrations.
+Run `make dev-db` from the repository root, then [open the live schema in Adminer](http://127.0.0.1:8790/?pgsql=postgres&username=foglio&db=foglio&ns=public&schema=). See [local login and example queries](local-development.md#browse-postgresql). The diagram below follows the [Goose migrations](../server/internal/platform/database/migrations) through `00007`, and adds `task_events` from `00011`. The extra `goose_db_version` table in Adminer tracks migrations.
 
 ## Tables and relationships
 
@@ -31,6 +31,7 @@ erDiagram
     tasks ||--o{ task_blocks : waits
     tasks ||--o{ task_blocks : blocks
     users |o--o{ changes : actor
+    changes ||--o{ task_events : details
     teams ||--o{ notes : contains
     notes |o--o{ notes : "conflict copy"
     teams ||--o{ team_repositories : connects
@@ -187,6 +188,13 @@ erDiagram
         uuid actor_id FK "nullable"
         timestamptz occurred_at
     }
+    task_events {
+        uuid team_id PK, FK
+        bigint seq PK, FK
+        text field PK
+        jsonb old_value "nullable"
+        jsonb new_value "nullable"
+    }
 ```
 
 ## Follow one invitation
@@ -235,6 +243,7 @@ The webhook saves the delivery ID and the change it caused in one transaction. A
 
 - `tasks`, `statuses` and `task_blocks` include `team_id` in every key, so a parent, blocker or column always belongs to the same team.
 - `changes` has one row for each write and no copy of the content. Readers join it to the current item. A deleted task or note leaves only its `changes` rows, which is how other Macs learn it is gone.
+- `task_events` has one row for each field that an edit changed, with the value before and after. The person, the time and the task are in its `changes` row. Deleting the task deletes these rows, because they hold what it used to say.
 - A write locks its team's row until it commits. Sequence numbers therefore become visible in order.
 - A trigger on `teams` adds the four default columns to each new team.
 - `op_id` is unique within a team, so a retried request is saved once.

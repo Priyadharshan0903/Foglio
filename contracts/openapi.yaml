@@ -369,6 +369,42 @@ paths:
         '404': {$ref: '#/components/responses/Gone'}
         '409': {$ref: '#/components/responses/OperationInUse'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/tasks/{task}/history:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+      - name: task
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      operationId: listTaskHistory
+      summary: See who created a task and what each edit changed, newest first
+      description: >-
+        For the next page, send the seq of the last entry as before, while hasMore is true. Edits saved before the server
+        kept history are missing, and so are moves within a column, pull request updates, and a parent or blocker that
+        disappeared because that task was deleted. Deleting a task deletes its history.
+      security: [{signIn: []}, {localDevice: []}]
+      parameters:
+        - name: before
+          in: query
+          description: Only entries with a lower seq than this. Leave it out for the first page.
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: Up to 50 entries.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [history, hasMore]
+                properties:
+                  history:
+                    type: array
+                    maxItems: 50
+                    items: {$ref: '#/components/schemas/HistoryEntry'}
+                  hasMore: {type: boolean}
+        '404': {$ref: '#/components/responses/Gone'}
+        default: {$ref: '#/components/responses/Error'}
   /v1/teams/{team}/tasks/{task}/pull-requests:
     parameters:
       - $ref: '#/components/parameters/Team'
@@ -694,6 +730,34 @@ components:
           description: >-
             Ordered by repository and number. A change here sends the task in the change feed again without a new version.
           items: {$ref: '#/components/schemas/PullRequest'}
+    HistoryEntry:
+      type: object
+      required: [seq, action, actorId, occurredAt, changes]
+      properties:
+        seq: {type: integer, format: int64, minimum: 1, description: The number of this change in the team's change feed.}
+        action: {type: string, description: created or edited. Ignore an entry with another value.}
+        actorId: {type: [string, 'null'], format: uuid, description: Null after that account is deleted.}
+        occurredAt: {type: string, format: date-time}
+        changes:
+          type: array
+          description: One item for each field that changed. Empty when the task was created.
+          items: {$ref: '#/components/schemas/FieldChange'}
+    FieldChange:
+      type: object
+      required: [field, old, new]
+      description: >-
+        old and new have the same type as the field in Task, and null means no value. These differ. status is an object
+        with the id and the name it had at that time. parent is an object with the id and ticketNumber, and blockedBy is a
+        list of them, so they still make sense after that task is deleted. assignee is a user ID. For description, both
+        are always null, because only the fact that it changed is kept.
+      properties:
+        field:
+          type: string
+          description: >-
+            title, description, status, type, priority, project, assignee, labels, dueAt, estimate, parent or blockedBy.
+            More can be added, so ignore one you do not know.
+        old: {}
+        new: {}
     NoteFields:
       type: object
       properties:

@@ -18,14 +18,15 @@ SELECT kind, entity_id FROM changes WHERE team_id = $1 AND op_id = $2;
 -- name: WasRecorded :one
 SELECT EXISTS (SELECT 1 FROM changes WHERE team_id = $1 AND kind = $2 AND entity_id = $3);
 
--- name: RecordChange :exec
+-- name: RecordChange :one
 -- The team row stays locked until commit, so numbers become visible in order. With a
 -- sequence, a reader could see 8 before 7 commits, and then never fetch 7.
 WITH next AS (
     UPDATE teams SET last_seq = last_seq + 1 WHERE id = sqlc.arg(team_id) RETURNING id, last_seq
 )
 INSERT INTO changes (team_id, seq, kind, entity_id, op_id, actor_id)
-SELECT id, last_seq, sqlc.arg(kind)::text, sqlc.arg(entity_id)::uuid, sqlc.narg(op_id)::uuid, sqlc.arg(actor_id)::uuid FROM next;
+SELECT id, last_seq, sqlc.arg(kind)::text, sqlc.arg(entity_id)::uuid, sqlc.narg(op_id)::uuid, sqlc.arg(actor_id)::uuid FROM next
+RETURNING seq;
 
 -- name: ListChanges :many
 -- Only the latest change of each item, because the response carries its current state.

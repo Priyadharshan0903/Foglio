@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/changefeed"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
@@ -63,6 +64,23 @@ func (h handler) delete(r *http.Request, user pgtype.UUID) (any, error) {
 		return nil, httpapi.BadInput
 	}
 	return nil, h.service.Delete(r.Context(), op)
+}
+
+// history pages by the change number of the last entry, so new edits do not shift a page.
+func (h handler) history(r *http.Request, user pgtype.UUID) (any, error) {
+	var team, task pgtype.UUID
+	if team.Scan(r.PathValue("team")) != nil || task.Scan(r.PathValue("task")) != nil {
+		return nil, httpapi.BadInput
+	}
+	var before *int64
+	if raw := r.URL.Query().Get("before"); raw != "" {
+		seq, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || seq < 1 {
+			return nil, httpapi.BadInput
+		}
+		before = &seq
+	}
+	return h.service.History(r.Context(), team, user, task, before)
 }
 
 func operation(r *http.Request, user pgtype.UUID) (changefeed.Operation, error) {

@@ -9,4 +9,5 @@ func Register(router *httpapi.Router, service *Service) {
 	router.Handle("POST /v1/teams/{team}/tasks", httpapi.ContentBody, h.create)
 	router.Handle("PATCH /v1/teams/{team}/tasks/{task}", httpapi.ContentBody, h.update)
 	router.Handle("DELETE /v1/teams/{team}/tasks/{task}", httpapi.SmallBody, h.delete)
+	router.Handle("GET /v1/teams/{team}/tasks/{task}/history", httpapi.SmallBody, h.history)
 }

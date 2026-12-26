@@ -73,6 +73,13 @@ func Int(n *int32) pgtype.Int4 {
 	return pgtype.Int4{Int32: *n, Valid: true}
 }
 
+func BigInt(n *int64) pgtype.Int8 {
+	if n == nil {
+		return pgtype.Int8{}
+	}
+	return pgtype.Int8{Int64: *n, Valid: true}
+}
+
 // IsInvalidReference is true when a row names another one that does not exist, or breaks a
 // CHECK such as a task being its own parent.
 func IsInvalidReference(err error) bool {

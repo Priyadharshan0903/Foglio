@@ -111,12 +111,13 @@ func (q *Queries) LockTeam(ctx context.Context, arg LockTeamParams) (pgtype.UUID
 	return id, err
 }
 
-const recordChange = `-- name: RecordChange :exec
+const recordChange = `-- name: RecordChange :one
 WITH next AS (
     UPDATE teams SET last_seq = last_seq + 1 WHERE id = $1 RETURNING id, last_seq
 )
 INSERT INTO changes (team_id, seq, kind, entity_id, op_id, actor_id)
 SELECT id, last_seq, $2::text, $3::uuid, $4::uuid, $5::uuid FROM next
+RETURNING seq
 `
 
 type RecordChangeParams struct {
@@ -129,15 +130,17 @@ type RecordChangeParams struct {
 
 // The team row stays locked until commit, so numbers become visible in order. With a
 // sequence, a reader could see 8 before 7 commits, and then never fetch 7.
-func (q *Queries) RecordChange(ctx context.Context, arg RecordChangeParams) error {
-	_, err := q.db.Exec(ctx, recordChange,
+func (q *Queries) RecordChange(ctx context.Context, arg RecordChangeParams) (int64, error) {
+	row := q.db.QueryRow(ctx, recordChange,
 		arg.TeamID,
 		arg.Kind,
 		arg.EntityID,
 		arg.OpID,
 		arg.ActorID,
 	)
-	return err
+	var seq int64
+	err := row.Scan(&seq)
+	return seq, err
 }
 
 const teamSeq = `-- name: TeamSeq :one
