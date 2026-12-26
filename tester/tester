@@ -33,7 +33,7 @@ import planted
 import report
 import scenarios
 from people import Mac, Person, Stage, Stopped, new_id
-from world import WORK, Database, Problem, Server, build, copy_server, save, stop_saved
+from world import WORK, new_database, Problem, Server, build, copy_server, save, stop_saved
 
 STATE = WORK / "world.json"
 PEOPLE = ("maya", "ben", "sam")
@@ -59,7 +59,7 @@ def play_all(port, only=None):
 
 
 def check(args):
-    database = Database()
+    database = new_database()
     with tempfile.TemporaryDirectory(prefix="foglio-tester-") as folder:
         folder = pathlib.Path(folder)
         version = copy_server(args.source, folder / "copy")
@@ -85,7 +85,7 @@ def check(args):
 
 def evaluate(args):
     """Every planted bug gets its own copy, server and database."""
-    database = Database()
+    database = new_database()
     with tempfile.TemporaryDirectory(prefix="foglio-tester-") as folder:
         folder = pathlib.Path(folder)
         version = copy_server(args.source, folder / "clean")
@@ -136,7 +136,7 @@ def up(args):
     bug = random.choice(list(planted.ALL)) if args.plant == "random" else args.plant
     if bug:
         planted.plant(bug, folder)
-    database = Database()
+    database = new_database()
     try:
         binary = build(folder)
         # The code would give the planted bug away.
@@ -148,7 +148,7 @@ def up(args):
         database.stop()
         raise
     state = {"version": version, "port": server.port, "pid": server.pid, "binary": server.binary, "log": str(server.log), "source": args.source,
-             "container": database.name, "keys": {}, "names": {}}
+             "container": database.name, "programs": str(getattr(database, "programs", "")), "keys": {}, "names": {}}
     (folder / "planted.txt").write_text(bug or "nothing")
     stage = Stage(server.port)
     if args.ready or args.filled:
