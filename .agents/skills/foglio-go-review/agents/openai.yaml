@@ -1,0 +1,4 @@
+interface:
+  display_name: "Review a Foglio Go PR"
+  short_description: "Review Go backend code and give a score out of 100"
+  default_prompt: "Use $foglio-go-review to review this backend pull request and score its code quality."

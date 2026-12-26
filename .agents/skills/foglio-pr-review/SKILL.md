@@ -1,6 +1,6 @@
 ---
 name: foglio-pr-review
-description: Review a Foglio pull request or branch for Swift and SwiftUI code quality, give it a score out of 100, and leave line comments with suggested changes. Use when asked to review, score, rate or grade a PR, a branch or a diff in Foglio, to check code quality before merging, to comment on a PR, or to say whether it is ready. Also covers the Go backend when a PR touches it.
+description: Review a Foglio pull request or branch for Swift and SwiftUI code quality, give it a score out of 100, and leave line comments with suggested changes. Use when asked to review, score, rate or grade a PR, a branch or a diff in Foglio, to check code quality before merging, to comment on a PR, or to say whether it is ready. For the Go backend use foglio-go-review.
 ---
 
 # Review a Foglio pull request
@@ -34,7 +34,8 @@ the code as the PR leaves it. The script also prints places worth a look.
 3. For each changed function, open the whole file in `head/`, and search for its
    callers and for existing code that already does the job.
 4. Read [swift.md](references/swift.md) for app code, and
-   [backend.md](references/backend.md) if `server/` or `contracts/` changed.
+   [backend.md](references/backend.md) if `server/` or `contracts/` changed. A PR that is
+   mostly Go belongs to [foglio-go-review](../foglio-go-review/SKILL.md).
 5. Use the printed "places to look" as leads. A pattern match is not a finding:
    most `try?` and `!` in this codebase are deliberate. Read the surrounding code and decide.
 

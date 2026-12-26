@@ -1,14 +1,18 @@
 # Checks findings.json against the diff, works out the score, and writes the comments.
 
-def areas: [
-  ["design", 20, "Design and ownership"], ["clarity", 15, "Readability"],
-  ["swift", 15, "Correctness and Swift"], ["state", 10, "State, concurrency and performance"],
-  ["errors", 10, "Error handling"], ["app", 15, "Foglio rules"], ["tests", 15, "Tests"]];
+def rubrics: {
+  swift: [["design", 20, "Design and ownership"], ["clarity", 15, "Readability"],
+    ["swift", 15, "Correctness and Swift"], ["state", 10, "State, concurrency and performance"],
+    ["errors", 10, "Error handling"], ["app", 15, "Foglio rules"], ["tests", 15, "Tests"]],
+  go: [["design", 20, "Design and modules"], ["clarity", 15, "Readability"],
+    ["go", 15, "Correctness and Go"], ["data", 15, "Database and concurrency"],
+    ["security", 10, "Access and security"], ["errors", 10, "Errors and logging"], ["tests", 15, "Tests"]]};
 def cost: {blocker: 20, major: 8, minor: 3, nit: 0};
 def squash: gsub("\\s+"; " ");
 def fence($kind): (if contains("```") then "````" else "```" end) as $f | "\($f)\($kind)\n\(rtrimstr("\n"))\n\($f)";
 
-$data[0] as $d | $pr[0] as $p | ($d.findings // []) as $found | ($d.not_applicable // {}) as $skip
+$data[0] as $d | $pr[0] as $p | ($d.rubric // "swift") as $rubric
+| (rubrics[$rubric] // error("rubric must be one of: \(rubrics | keys | join(", "))")) as $areas | ($d.findings // []) as $found | ($d.not_applicable // {}) as $skip
 | (reduce ($lines | split("\n")[] | select(length > 0) | split("\t")) as $r ({};
     .[(if $r[2] == "removed" then "-" else "+" end) + $r[0] + ":" + $r[1]] = {kind: $r[2], block: $r[3], text: ($r[4:] | join("\t"))})) as $diff
 
@@ -16,7 +20,7 @@ $data[0] as $d | $pr[0] as $p | ($d.findings // []) as $found | ($d.not_applicab
     . as $f | "\"\(.title // "untitled")\"" as $t
     | (("severity", "category", "file", "title", "what", "why", "fix") | select(($f[.] // "") == "") | "\($t): \(.) is missing"),
       (select(cost[$f.severity // ""] == null) | "\($t): severity must be blocker, major, minor or nit"),
-      (select([areas[][0]] | index($f.category // "") | not) | "\($t): unknown category \($f.category)"),
+      (select([$areas[][0]] | index($f.category // "") | not) | "\($t): unknown category \($f.category)"),
       (if $f.kind == "missing" then select(($f.looked_in // "") == "") | "\($t): say in looked_in where you searched"
        else ($f, ($f.also // [])[]) as $at
          | (if $f.kind == "removed" then "removed" else "added" end) as $want
@@ -35,18 +39,18 @@ $data[0] as $d | $pr[0] as $p | ($d.findings // []) as $found | ($d.not_applicab
       (.also // [] | select(length > 0) | "**Also in:** " + (map("`\(.file):\(.line)`") | join(", "))),
       "**Suggestion:** \(.fix)",
       (.suggestion // empty | .text | fence("suggestion")),
-      (.example // empty | (.language // "swift") as $l | .code | fence($l)) ] | join("\n\n");
+      (.example // empty | (.language // $rubric) as $l | .code | fence($l)) ] | join("\n\n");
 
   def list($title): select(. != null and length > 0) | "**\($title)**\n" + (map("- " + .) | join("\n"));
 
   ([$found[] | problems]
-   + [$skip | keys[] as $k | select(([areas[][0]] | index($k) | not) or any($found[]; .category == $k)) | "not_applicable: \($k) is unknown or has findings"]
+   + [$skip | keys[] as $k | select(([$areas[][0]] | index($k) | not) or any($found[]; .category == $k)) | "not_applicable: \($k) is unknown or has findings"]
    + [select(($d.summary // "") == "") | "summary is missing"]
    + [select(($d.checks // []) == []) | "checks is empty: list what was run, or say why nothing was"]
    + [$found | map(select(.suggestion) | .file as $f | range(.suggestion.start; .suggestion.end + 1) | "\($f):\(.)") | group_by(.)[] | select(length > 1) | "two suggestions change \(.[0]); combine them"]
   ) as $problems
 | if $problems != [] then {problems: $problems} else
-    [areas[] | . as [$k, $max, $name]
+    [$areas[] | . as [$k, $max, $name]
       | if $skip[$k] then {max: 0, got: 0, row: "| \($name) | n/a | \($skip[$k]) |"}
         else [$found[] | select(.category == $k) | .severity] as $s
           | ([0, $max - ($s | map(cost[.]) | add // 0)] | max) as $got

@@ -62,8 +62,11 @@ collect() {
   awk -F'\t' '$3 == "added" && $1 ~ /^Sources\/.*\.swift$/ { print $1 ":" $2 "  " $5 }' "$dir/lines.tsv" |
     grep -E 'try[!?]|as!|[])A-Za-z0-9_]!([].) ,]|$)|DispatchQueue|Task(\.detached)? *\{|@unchecked|nonisolated\(unsafe\)|[^A-Za-z]Date\(\)|Color\.[a-z]+|\.system\(size|AnyView|Formatter\(\)|onTapGesture|UserDefaults\.standard|print\(|TODO|FIXME' |
     cut -c1-170 | head -60 || true
+  awk -F'\t' '$3 == "added" && $1 ~ /^server\/.*\.(go|sql)$/ && $1 !~ /_test\.go$|\/database\/db\// { print $1 ":" $2 "  " $5 }' "$dir/lines.tsv" |
+    grep -E '(^|[^A-Za-z])_(, _)? :?= |context\.(Background|TODO)\(\)|time\.Sleep|go func|[^A-Za-z]go [a-z][A-Za-z.]*\(|panic\(|nolint|err\.Error\(\)|fmt\.Errorf|os\.(Getenv|LookupEnv)|http\.(Get|Post|DefaultClient)|Sprintf\(.*(SELECT|INSERT|UPDATE|DELETE)|SELECT \*|DROP |NOT NULL|pgx\.BeginFunc|TODO|FIXME' |
+    cut -c1-170 | head -60 || true
   echo; echo "Read before building this PR:"
-  cut -f1 "$dir/lines.tsv" | sort -u | grep -E '^(scripts/|\.github/|Makefile|Package\.swift)' || echo "nothing"
+  cut -f1 "$dir/lines.tsv" | sort -u | grep -E '^(scripts/|\.github/|Makefile|Package\.swift|server/(Dockerfile|go\.mod|sqlc\.yaml))' || echo "nothing"
 }
 
 # Writes review.json (score, summary, comments) or stops with every problem found.
