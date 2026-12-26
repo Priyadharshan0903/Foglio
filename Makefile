@@ -1,4 +1,4 @@
-.PHONY: build run test mcp bundle app dev dev-app dev-backend dev-db dev-db-stop dev-test dev-invite github-app dev-stop dmg install prepare-update install-built update-app clean
+.PHONY: build run test mcp bundle app dev dev-app dev-backend dev-db dev-db-stop dev-test dev-invite github-app dev-stop server-check server-lint server-test server-format dmg install prepare-update install-built update-app clean
 
 DEV_COMPOSE = docker compose -f compose.yaml -f compose.dev.yaml
 
@@ -61,6 +61,21 @@ dev-db:
 
 dev-db-stop:
 	@$(DEV_COMPOSE) stop adminer
+
+# Lints and tests the server. CI also checks that the generated queries are up to date.
+# Needs Docker for a throwaway database.
+server-check:
+	@./scripts/backend.sh check
+
+server-lint:
+	@./scripts/backend.sh lint
+
+# For one test: make server-test ARGS="-run TestNotes ./internal/database"
+server-test:
+	@./scripts/backend.sh test $(ARGS)
+
+server-format:
+	@./scripts/backend.sh format
 
 dev-stop:
 	@$(DEV_COMPOSE) --profile db-ui down

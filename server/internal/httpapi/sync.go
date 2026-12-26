@@ -85,11 +85,11 @@ func invalidReference(err error) error {
 }
 
 // validText also rejects NUL, which JSON allows and PostgreSQL text does not.
-func validText(s *string, max int) bool {
-	return s != nil && utf8.RuneCountInString(*s) <= max && !strings.ContainsRune(*s, 0)
+func validText(s *string, limit int) bool {
+	return s != nil && utf8.RuneCountInString(*s) <= limit && !strings.ContainsRune(*s, 0)
 }
 
-func optionalText(s *string, max int) bool { return s == nil || validText(s, max) }
+func optionalText(s *string, limit int) bool { return s == nil || validText(s, limit) }
 
 func text(s *string) pgtype.Text {
 	if s == nil {

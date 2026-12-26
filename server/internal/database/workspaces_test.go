@@ -29,6 +29,7 @@ type workspaceResponse struct {
 type sendRequest func(device, method, path, body string, status int) workspaceResponse
 
 func workspaceClient(t *testing.T, mux http.Handler) sendRequest {
+	t.Helper()
 	return func(device, method, path, body string, status int) workspaceResponse {
 		t.Helper()
 		rec := httptest.NewRecorder()

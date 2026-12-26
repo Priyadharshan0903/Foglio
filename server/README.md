@@ -1,6 +1,6 @@
 # Foglio team API
 
-Start with the [contributor setup guide](../docs/local-development.md). The [HTTP contract](../contracts/openapi.yaml) covers readiness, GitHub webhooks and development-only organization, team, invite, task and note routes. Membership, team tasks and team notes are stored in PostgreSQL. The Mac app does not call the task and note routes yet, so its notes, tasks and agent connections remain on the Mac.
+Start with the [contributor setup guide](../docs/local-development.md). Before changing code, read [how we work on the backend](CONTRIBUTING.md). The [HTTP contract](../contracts/openapi.yaml) covers readiness, GitHub webhooks and development-only organization, team, invite, task and note routes. Membership, team tasks and team notes are stored in PostgreSQL. Foglio Dev syncs team tasks through the task routes. The Mac app does not call the note routes yet, so notes, the personal library and agent connections remain on the Mac.
 
 ## Local development
 
@@ -29,12 +29,13 @@ The default HTTP address is `127.0.0.1:8788`. The container sets `HTTP_ADDR=:878
 
 ## Tests and schema changes
 
+From the repository root:
+
 ```sh
-go vet ./...
-go test -race ./...
+make server-check
 ```
 
-Set `TEST_DATABASE_URL` to a disposable PostgreSQL database to include integration tests. Each test creates and drops its own schema. The suite checks migrations, permissions, multiple organizations, invitations, expiration and membership removal. It never defaults to `DATABASE_URL`. The [backend workflow](../.github/workflows/server.yml) runs the database tests and checks the packaged API with Compose.
+This lints the code and runs every test against a throwaway PostgreSQL in Docker. `make server-test` runs only the tests. Without Docker, set `TEST_DATABASE_URL` to a disposable PostgreSQL database. Database tests fail when there is none, and `go test -short ./...` skips them. Each test creates and drops its own schema. The suite checks migrations, permissions, multiple organizations, invitations, expiration and membership removal. It never defaults to `DATABASE_URL`. The [backend workflow](../.github/workflows/server.yml) runs the database tests and checks the packaged API with Compose.
 
 To exercise the Swift HTTP client against a separate disposable API, set `FOGLIO_TEST_API_PORT` to its loopback port when running `make dev-test` on the Mac. The test creates two random device identities, an organization, two teams and an invite. It rejects the normal development port 8788 and skips this check when the variable is unset.
 

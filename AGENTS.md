@@ -12,6 +12,12 @@ landing page. Keep these surfaces consistent when implementing a change.
   validate inputs and edge cases, and run focused tests before relying on a
   comment. Correct stale or misleading comments in code you change.
 
+## Backend code
+
+Read [server/CONTRIBUTING.md](server/CONTRIBUTING.md) before changing `server/` or
+`contracts/`. It holds the folder structure, coding rules and review checklist. Run
+`make server-check` before handing off.
+
 ## Backend pull requests
 
 Use [GitHub Stacks](https://github.com/Priyadharshan0903/Foglio/stacks)
@@ -62,6 +68,8 @@ when a tool adds them by default.
 - App/model/MCP changes: `make test`. The suite is an executable, not `swift test`.
   In restricted runners use `swift build --disable-sandbox --product FoglioMCP`
   followed by `swift run --disable-sandbox FoglioTests`.
+- Backend changes: `make server-check`. It needs Docker for a throwaway database and
+  never touches the `foglio-team` containers.
 - Add meaningful checks for changed persistence, migration, ordering, revisions,
   permissions, and validation. Avoid tests that only mirror layout code.
 - Build the app with `./scripts/swiftpm.sh debug build --product Foglio`; set

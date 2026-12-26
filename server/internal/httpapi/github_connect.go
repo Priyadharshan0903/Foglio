@@ -361,7 +361,7 @@ func (g *GitHub) setup(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	http.Redirect(w, r, g.app.AuthorizeURL(state, verifier), http.StatusSeeOther)
+	http.Redirect(w, r, g.app.AuthorizeURL(state, verifier), http.StatusSeeOther) //nolint:gosec // The address starts with GitHub's, from the server's settings.
 	return nil
 }
 
@@ -439,7 +439,7 @@ func (g *GitHub) choose(w http.ResponseWriter, r *http.Request, token string, or
 		}
 	}
 	if len(links) == 0 {
-		http.Redirect(w, r, g.app.InstallURL(state), http.StatusSeeOther)
+		http.Redirect(w, r, g.app.InstallURL(state), http.StatusSeeOther) //nolint:gosec // The address starts with GitHub's, from the server's settings.
 		return nil
 	}
 	showPage(w, 200, webpage.Page{Title: "Choose a GitHub account", Text: "Foglio is already installed on these accounts.",

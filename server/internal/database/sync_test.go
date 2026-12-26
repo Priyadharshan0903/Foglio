@@ -34,7 +34,10 @@ type syncTeam struct {
 	operationsLock sync.Mutex
 }
 
-func newSyncTeam(t *testing.T) *syncTeam { return newSyncTeamWith(t, nil) }
+func newSyncTeam(t *testing.T) *syncTeam {
+	t.Helper()
+	return newSyncTeamWith(t, nil)
+}
 
 func newSyncTeamWith(t *testing.T, app *githubapp.Client) *syncTeam {
 	t.Helper()

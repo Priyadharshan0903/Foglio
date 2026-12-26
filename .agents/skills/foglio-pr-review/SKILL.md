@@ -47,8 +47,8 @@ Read any change listed under "Read before building this PR" first. Then, in
 - App: `make test`, and `make dev-test` if organizations or workspaces changed.
   Then `./scripts/swiftpm.sh debug build --product Foglio`. A bare `swift build`
   fails on Macs that have only the Command Line Tools.
-- Backend: `go vet ./...` and the tests as described in `server/README.md`, with
-  a throwaway database. Never use the `foglio-team` containers.
+- Backend: `make server-check`, which starts its own throwaway database. Never use
+  the `foglio-team` containers.
 - Docs and the site: `npm --prefix website run build`.
 
 A failing check is a finding only if it passes on the base.
