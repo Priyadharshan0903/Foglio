@@ -1,13 +1,16 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/logging"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/signin"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -61,5 +64,20 @@ func TestRouter(t *testing.T) {
 		if rec.Code != c.status || called != c.called || !strings.Contains(rec.Body.String(), c.want) || rec.Header().Get("Cache-Control") != "no-store" {
 			t.Errorf("%s: got %d, called %v: %s", c.name, rec.Code, called, rec.Body)
 		}
+	}
+}
+
+// An empty success looks like a real answer to the Mac app, and nobody would find out why.
+func TestAnswerThatCannotBeJSON(t *testing.T) {
+	var logs bytes.Buffer
+	router := &Router{Mux: http.NewServeMux(), Logger: logging.New(&logs),
+		SignIn: func(context.Context, string) (signin.Person, error) { return signin.Person{}, nil }}
+	router.HandlePerson("GET /late", SmallBody, func(*http.Request, signin.Person) (any, error) {
+		return time.Date(10_000, 1, 1, 0, 0, 0, 0, time.UTC), nil
+	})
+	rec := httptest.NewRecorder()
+	router.Mux.ServeHTTP(rec, httptest.NewRequest("GET", "/late", nil))
+	if rec.Code != 500 || !strings.Contains(rec.Body.String(), Unexpected.Message) || !strings.Contains(logs.String(), `"cause":"write the answer: `) {
+		t.Fatalf("got %d %s, log: %s", rec.Code, rec.Body, logs.String())
 	}
 }
