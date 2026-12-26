@@ -152,17 +152,18 @@ func (e *events) save(ctx context.Context, w changefeed.Write, change int64) err
 	return w.Queries.AddTaskEvents(ctx, db.AddTaskEventsParams{TeamID: w.Team, Seq: change, Fields: e.fields, OldValues: e.oldValues, NewValues: e.newValues})
 }
 
-// addStatus keeps the names, because a status can be renamed or deleted later.
+// pastStatus keeps the name, because a status can be renamed or deleted later.
+type pastStatus struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 func addStatus(ctx context.Context, w changefeed.Write, e *events, before, after string) error {
-	type status struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
-	}
 	rows, err := w.Queries.ListStatuses(ctx, w.Team)
 	if err != nil {
 		return err
 	}
-	from, to := status{ID: before}, status{ID: after}
+	from, to := pastStatus{ID: before}, pastStatus{ID: after}
 	for _, row := range rows {
 		switch row.ID {
 		case before:
