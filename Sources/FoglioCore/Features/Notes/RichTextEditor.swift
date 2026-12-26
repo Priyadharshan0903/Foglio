@@ -23,6 +23,7 @@ struct RichTextEditor: View {
     /// The ground under the text, which the fade blends into.
     var ground: Color? = nil
     var onBlur: () -> Void = {}
+    var onFocus: (Bool) -> Void = { _ in }
 
     @State private var textHeight: CGFloat = 0
     @State private var expanded = false
@@ -34,7 +35,7 @@ struct RichTextEditor: View {
                 ContinuousNoteEditor(noteID: id, markdown: markdown, color: NSColor(theme.text),
                                      checklistAccent: NSColor(theme.accent), checklistInk: NSColor(theme.onAccent),
                                      checklistOutline: NSColor(theme.muted), controller: controller,
-                                     requestFocus: requestFocus, onChange: { markdown = $0 }, onBlur: onBlur,
+                                     requestFocus: requestFocus, onChange: { markdown = $0 }, onBlur: onBlur, onFocus: onFocus,
                                      attachmentBaseURL: baseURL, accessibilityName: accessibilityName,
                                      linkColor: NSColor(theme.accentDeep), codeBackground: NSColor(theme.codeBg), inset: inset,
                                      scrolls: collapsedHeight == nil, onHeight: { textHeight = $0 })

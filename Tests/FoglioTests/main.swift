@@ -16,6 +16,7 @@ MainActor.assumeIsolated { themeSurfaceTests() }
 MainActor.assumeIsolated { shortcutTests() }
 markdownTests()
 notesTests()
+MainActor.assumeIsolated { noteCursorTests() }
 MainActor.assumeIsolated { continuousEditorTests() }
 MainActor.assumeIsolated { richEditorTests() }
 MainActor.assumeIsolated { editorUndoTests() }
