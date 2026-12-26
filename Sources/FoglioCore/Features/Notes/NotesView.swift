@@ -53,6 +53,10 @@ struct NotesView: View {
         }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
         .background(theme.page).environment(\.theme, theme)
+        // A teammate can rename the folder that is shown.
+        .onChange(of: store.folders) { _, folders in
+            if let folder = state.folderFilter, !folders.contains(folder) { state.folderFilter = nil }
+        }
         .onChange(of: state.folderFilter) { _, _ in reconcileSelection() }
         .onChange(of: state.search) { _, _ in
             state.endNoteSelection()
@@ -73,7 +77,8 @@ struct NotesView: View {
             }
             Button("Cancel", role: .cancel) { pendingDeletion = [] }
         } message: {
-            Text("You can restore deleted notes from Recently deleted for \(Store.trashRetentionDays) days.")
+            Text((store.isTeam ? "Shared notes are deleted for everyone in the team. " : "")
+                + "You can restore deleted notes from Recently deleted for \(Store.trashRetentionDays) days.")
         }
     }
 

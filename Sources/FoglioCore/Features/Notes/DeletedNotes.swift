@@ -21,7 +21,7 @@ struct DeletedNotesHeader: View {
         .confirmationDialog(count == 1 ? "Delete 1 note for good?" : "Delete all \(count) notes for good?", isPresented: $confirming, titleVisibility: .visible) {
             Button("Delete all", role: .destructive) { store.emptyTrash() }
         } message: {
-            Text("Their Markdown files are removed from this Mac. This can’t be undone.")
+            Text(store.isTeam ? "Shared notes are erased for everyone in the team. This can’t be undone." : "Their Markdown files are removed from this Mac. This can’t be undone.")
         }
     }
 }
@@ -51,7 +51,8 @@ struct DeletedNotes: View {
                             isPresented: Binding { deleting != nil } set: { if !$0 { deleting = nil } }, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { if let deleting { Motion.perform { store.deleteFromTrash(id: deleting.id) } } }
         } message: {
-            Text("Its Markdown file is removed from this Mac. This can’t be undone.")
+            Text(store.isTeam && deleting.map { !store.teamNotes.onlyHere.contains($0.id) } != false
+                ? "It is erased for everyone in the team. This can’t be undone." : "Its Markdown file is removed from this Mac. This can’t be undone.")
         }
     }
 

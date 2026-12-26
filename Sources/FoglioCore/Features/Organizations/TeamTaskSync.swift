@@ -179,7 +179,7 @@ final class TeamTaskSync {
                 merged.description = server.fields.description
                 if !local.description.isEmpty {
                     let ticketID = "\(team.ticketKey)-\(server.ticketNumber)"
-                    copies.append((Note(title: "\(ticketID): your description", body: local.description), ticketID))
+                    copies.append((Note(title: "\(ticketID): other description", body: local.description), ticketID))
                 }
             }
             write(merged, over: local, to: &tasks[index], completedAt: server.completedAt)
