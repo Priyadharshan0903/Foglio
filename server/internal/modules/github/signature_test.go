@@ -1,4 +1,4 @@
-package httpapi
+package github
 
 import (
 	"bytes"
@@ -36,7 +36,7 @@ func TestWebhookSignature(t *testing.T) {
 func TestWebhookRefusesUnsignedRequests(t *testing.T) {
 	var logs bytes.Buffer
 	mux := http.NewServeMux()
-	RegisterGitHubWebhook(mux, nil, strings.Repeat("s", 32), nil, slog.New(slog.NewJSONHandler(&logs, nil)))
+	RegisterWebhook(mux, NewService(nil, nil, nil, slog.New(slog.NewJSONHandler(&logs, nil))), strings.Repeat("s", 32))
 	for _, tc := range []struct {
 		name, method, body string
 		status             int

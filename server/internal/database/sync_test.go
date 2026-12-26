@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
-	"github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
+	"github.com/Priyadharshan0903/Foglio/server/internal/modules/github"
 	"github.com/Priyadharshan0903/Foglio/server/internal/testkit"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -21,7 +21,7 @@ type syncTeam struct {
 	ctx                    context.Context
 	pool                   *pgxpool.Pool
 	mux                    http.Handler
-	github                 *httpapi.GitHub
+	github                 *github.Service
 	org, path, otherPath   string
 	userA, userB, outsider string
 }

@@ -13,7 +13,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
+	"github.com/Priyadharshan0903/Foglio/server/internal/modules/github"
 	"github.com/Priyadharshan0903/Foglio/server/internal/testkit"
 )
 
@@ -38,7 +38,7 @@ func TestGitHubWebhook(t *testing.T) {
 	}
 	var logs bytes.Buffer
 	mux := http.NewServeMux()
-	httpapi.RegisterGitHubWebhook(mux, pool, webhookSecret, httpapi.NewGitHub(pool, nil, slog.Default()), slog.New(slog.NewJSONHandler(&logs, nil)))
+	github.RegisterWebhook(mux, github.NewService(pool, nil, nil, slog.New(slog.NewJSONHandler(&logs, nil))), webhookSecret)
 	deliver := func(delivery, event, contentType, body string) *httptest.ResponseRecorder {
 		mac := hmac.New(sha256.New, []byte(webhookSecret))
 		mac.Write([]byte(body))

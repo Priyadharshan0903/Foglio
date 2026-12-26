@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/database/db"
-	legacy "github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/orgs"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
 	"github.com/Priyadharshan0903/Foglio/server/internal/testkit"
@@ -58,7 +57,7 @@ func workspaceClient(t *testing.T, mux http.Handler) sendRequest {
 }
 
 func registerLocal(mux *http.ServeMux, pool *pgxpool.Pool) {
-	testkit.AddTeamRoutes(mux, pool, orgs.LocalDevice, legacy.NewGitHub(pool, nil, slog.Default()), slog.Default())
+	testkit.AddTeamRoutes(mux, pool, orgs.LocalDevice, nil, slog.Default())
 }
 
 func TestWorkspaces(t *testing.T) {

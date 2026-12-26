@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"html"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -25,7 +24,7 @@ import (
 	"time"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/githubapp"
-	"github.com/Priyadharshan0903/Foglio/server/internal/httpapi"
+	"github.com/Priyadharshan0903/Foglio/server/internal/modules/github"
 )
 
 // fakeGitHub shares repositories 1...count of account "studio" as installation 70.
@@ -193,8 +192,8 @@ func newGitHubTeam(t *testing.T) *githubTeam {
 	t.Helper()
 	f := newFakeGitHub(t)
 	s := newSyncTeamWith(t, f.client(t))
-	httpapi.RegisterGitHubConnect(s.mux.(*http.ServeMux), s.github)
-	httpapi.RegisterGitHubWebhook(s.mux.(*http.ServeMux), s.pool, webhookSecret, s.github, slog.Default())
+	github.RegisterPages(s.mux.(*http.ServeMux), s.github)
+	github.RegisterWebhook(s.mux.(*http.ServeMux), s.github, webhookSecret)
 	return &githubTeam{&githubSender{syncTeam: s}, f, orgOf(t, s, s.path)}
 }
 
