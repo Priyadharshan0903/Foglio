@@ -72,6 +72,15 @@ struct TeamTaskFields: Codable, Equatable {
         [("blockedBy", \.blockedBy), ("relatesTo", \.relatesTo), ("duplicates", \.duplicates)]
     }
 
+    /// The server hides links to a task in the trash and shows them again when it is restored,
+    /// so their absence here is not an edit.
+    func withoutLinks(to deleted: Set<UUID>) -> TeamTaskFields {
+        var result = self
+        if let parentId, deleted.contains(parentId) { result.parentId = nil }
+        for (_, path) in Self.links { result[keyPath: path].removeAll(where: deleted.contains) }
+        return result
+    }
+
     /// Before `dueOn`, the moment in the library was shared, so its day here is the one that was meant.
     mutating func settleDueDay() {
         dueOn = dueOn ?? dueAt.map { CalendarDay($0) }
@@ -223,7 +232,7 @@ struct TeamChanges: Decodable {
     }()
 }
 
-protocol TeamTaskAPI {
+protocol TeamTaskAPI: TeamTrashAPI {
     func statuses(team: UUID) async throws -> [TaskBoardStatus]
     func members(team: UUID) async throws -> [OrganizationMember]
     func plan(team: UUID) async throws -> TeamPlan
