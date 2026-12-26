@@ -139,6 +139,17 @@ final class FixtureWorkspaceAPI: WorkspaceAPI {
         try await noteServer(team).updateNote(team: team, id: id, operation: operation, fields: fields)
     }
     func deleteNote(team: UUID, id: UUID) async throws { try await noteServer(team).deleteNote(team: team, id: id) }
+    let commentServer = FakeCommentServer(), me = UUID()
+    private func commentAPI() throws -> FakeCommentAPI { try check(); return FakeCommentAPI(commentServer, me: me) }
+    func comments(team: UUID, task: UUID, after: UUID?) async throws -> TaskCommentPage { try await commentAPI().comments(team: team, task: task, after: after) }
+    func addComment(team: UUID, task: UUID, id: UUID, operation: UUID, parent: UUID?, body: String) async throws -> TaskComment {
+        try await commentAPI().addComment(team: team, task: task, id: id, operation: operation, parent: parent, body: body)
+    }
+    func editComment(team: UUID, id: UUID, body: String) async throws -> TaskComment { try await commentAPI().editComment(team: team, id: id, body: body) }
+    func resolveComment(team: UUID, id: UUID, _ resolved: Bool) async throws -> TaskComment {
+        try await commentAPI().resolveComment(team: team, id: id, resolved)
+    }
+    func deleteComment(team: UUID, id: UUID) async throws { try await commentAPI().deleteComment(team: team, id: id) }
     /// Newest first, as the server sends it.
     var histories: [UUID: String] = [:]
     func history(team: UUID, task: UUID, before: Int?) async throws -> TaskHistory {
