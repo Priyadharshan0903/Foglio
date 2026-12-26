@@ -182,12 +182,13 @@ func TestSharedProjects(t *testing.T) {
 	s.Send(t, "b", "PATCH", s.Path+one, `{"name":"Other"}`, 409)
 	_, there = changesAfter(t, s, designPath, there)
 
-	// Edits from both teams at once must not wait for each other forever.
+	// Edits of two projects from opposite teams must not wait for each other forever.
+	s.Send(t, "a", "PUT", designPath+"/projects/"+testkit.ID(52)+"/teams/"+platform, "", 200)
 	var all sync.WaitGroup
-	for n := range 20 {
+	for n := range 40 {
 		all.Go(func() {
-			path := []string{s.Path, designPath}[n%2]
-			if rec := s.Do("a", "PATCH", path+one, s.NewOp(), fmt.Sprintf(`{"description":"%d"}`, n)); rec.Code != 200 {
+			path := []string{s.Path + one, designPath + "/projects/" + testkit.ID(52)}[n%2]
+			if rec := s.Do("a", "PATCH", path, s.NewOp(), fmt.Sprintf(`{"description":"%d"}`, n)); rec.Code != 200 {
 				t.Errorf("got %d: %s", rec.Code, rec.Body)
 			}
 		})
