@@ -4,7 +4,7 @@ import Foundation
 
 /// The rules of the Go server that sync depends on. The same scenarios also run
 /// against the real server when `FOGLIO_TEST_API_PORT` is set.
-final class FakeTeamServer: TeamTaskAPI, TeamStatusAPI {
+final class FakeTeamServer: TeamTaskAPI, TeamPlanAPI, TeamStatusAPI {
     private var tasks: [UUID: [String: Any]] = [:]
     private var changed: [UUID: Int] = [:]
     private var descriptionVersions: [UUID: Int] = [:]
@@ -35,30 +35,36 @@ final class FakeTeamServer: TeamTaskAPI, TeamStatusAPI {
     }
     private static let defaults: [String: [String: Any]] = [
         "label": ["color": NSNull()],
-        "project": ["description": "", "status": "backlog", "leadId": NSNull(), "startOn": NSNull(), "targetOn": NSNull(), "teamIds": [String]()]
+        "project": ["description": "", "status": "backlog", "leadId": NSNull(), "startOn": NSNull(), "targetOn": NSNull(), "teamIds": [String]()],
+        "cycle": ["name": NSNull()]
     ]
+    private var lastCycle = 0
     var planReads = 0
     func plan(team: UUID) async throws -> TeamPlan {
         planReads += 1
         func items<Item: TeamPlanItem>() throws -> [Item] { try plans[Item.kind, default: [:]].values.map { try decode($0) as Item }.sorted(by: Item.inOrder) }
         var plan = TeamPlan()
-        (plan.labels, plan.projects) = (try items(), try items())
+        (plan.labels, plan.projects, plan.cycles) = (try items(), try items(), try items())
         return plan
     }
     func add<Item: TeamPlanItem>(team: UUID, id: UUID, fields: [String: Any]) async throws -> Item {
-        try put(Item.kind, id, Self.defaults[Item.kind]!.merging(["teamIds": [team.uuidString]]) { $1 }.merging(fields.merging(["id": id.uuidString]) { $1 }) { $1 })
+        var defaults = Self.defaults[Item.kind]!.merging(["teamIds": [team.uuidString]]) { $1 }
+        if Item.kind == "cycle" { defaults["number"] = lastCycle + 1 }
+        try put(Item.kind, id, defaults.merging(fields.merging(["id": id.uuidString]) { $1 }) { $1 })
+        if Item.kind == "cycle" { lastCycle += 1 }
         return try decode(plans[Item.kind]![id]!)
     }
     func edit<Item: TeamPlanItem>(team: UUID, id: UUID, fields: [String: Any]) async throws -> Item {
         guard let old = plans[Item.kind]?[id] else { throw reject(404) }
         try put(Item.kind, id, old.merging(fields) { $1 })
-        if let name = fields["name"] as? String, name != old["name"] as? String { rename(Item.kind, old["name"] as! String, to: name) }
+        if let name = fields["name"] as? String, let before = old["name"] as? String, name != before { rename(Item.kind, before, to: name) }
         return try decode(plans[Item.kind]![id]!)
     }
     func delete<Item: TeamPlanItem>(_ type: Item.Type, team: UUID, id: UUID) async throws {
         guard let old = plans[Item.kind]?.removeValue(forKey: id) else { throw reject(404) }
         record(id); planKinds[id] = Item.kind
         rename(Item.kind, old["name"] as? String ?? "", to: nil)
+        for task in tasks.keys where tasks[task]!["cycleId"] as? String == id.uuidString { tasks[task]!["cycleId"] = NSNull(); record(task) }
     }
     func share(team: UUID, project: UUID, with other: UUID) async throws -> TeamProject {
         guard var item = plans["project"]?[project] else { throw reject(404) }
@@ -74,7 +80,12 @@ final class FakeTeamServer: TeamTaskAPI, TeamStatusAPI {
     private var planKinds: [UUID: String] = [:]
     private func put(_ kind: String, _ id: UUID, _ item: [String: Any]) throws {
         let name = item["name"] as? String
-        if let name, plans[kind, default: [:]].contains(where: { $0.key != id && ($0.value["name"] as? String)?.lowercased() == name.lowercased() }) {
+        if kind == "cycle" {
+            func day(_ item: [String: Any], _ key: String) -> String { item[key] as! String }
+            guard !plans[kind, default: [:]].contains(where: { $0.key != id && day($0.value, "startsOn") <= day(item, "endsOn") && day(item, "startsOn") <= day($0.value, "endsOn") }) else {
+                throw WorkspaceError(inputRejected: true, status: 409, message: "These dates overlap another cycle.")
+            }
+        } else if let name, plans[kind, default: [:]].contains(where: { $0.key != id && ($0.value["name"] as? String)?.lowercased() == name.lowercased() }) {
             throw WorkspaceError(inputRejected: true, status: 409, message: "A \(kind) with this name already exists.")
         }
         plans[kind, default: [:]][id] = item
@@ -197,6 +208,9 @@ final class FakeTeamServer: TeamTaskAPI, TeamStatusAPI {
     private func check(_ task: [String: Any], id: UUID) throws {
         if let person = task["assigneeId"] as? String, person != tasks[id]?["assigneeId"] as? String, !people.contains(where: { $0.id.uuidString == person }) {
             throw WorkspaceError(inputRejected: true, status: 400, message: "Choose an assignee from this team.")
+        }
+        if let cycle = task["cycleId"] as? String, plans["cycle"]?[UUID(uuidString: cycle)!] == nil {
+            throw WorkspaceError(inputRejected: true, status: 400, message: "Choose a cycle from this team.")
         }
         let title = task["title"] as? String ?? ""
         let linked = Self.links.flatMap { self.linked(task, $0) } + [task["parentId"] as? String].compactMap { $0 }

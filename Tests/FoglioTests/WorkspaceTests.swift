@@ -330,6 +330,7 @@ private func checkDisposableAPIIfRequested() async {
         await statusScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, owner: owner, member: guest)
         await linkScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, first: owner, second: guest)
         await planScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, other: added.organizations[0].teams.first { $0.ticketKey == "PLAT" }!, owner: owner, member: guest)
+        await cycleScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, owner: owner, member: guest)
         await noteScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, first: owner, second: guest)
         await checkPullRequests(port: port, owner: owner, guest: guest, team: added.organizations[0].teams.first { $0.id == id }!)
         try await checkMembers(organization: organization.id, owner: owner, guest: guest)

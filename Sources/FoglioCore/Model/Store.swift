@@ -1213,6 +1213,7 @@ final class Store {
         tasks = archive.tasks
         // A person from another team keeps only their name here.
         for i in tasks.indices where !people.contains(where: { $0.id == tasks[i].assigneeID }) { tasks[i].assigneeID = nil }
+        for i in tasks.indices where !plan.cycles.contains(where: { $0.id == tasks[i].cycleID }) { tasks[i].cycleID = nil }
         let highWater = taskWorkspace.lastTicketNumber
         taskWorkspace = archive.taskWorkspace ?? TaskWorkspace()
         taskWorkspace.lastTicketNumber = max(highWater, taskWorkspace.lastTicketNumber)

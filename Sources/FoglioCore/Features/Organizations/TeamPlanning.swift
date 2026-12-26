@@ -14,8 +14,9 @@ extension LocalWorkspaceAPI {
     func plan(team: UUID) async throws -> TeamPlan {
         async let labels: [TeamLabel] = list(team)
         async let projects: [TeamProject] = list(team)
+        async let cycles: [TeamCycle] = list(team)
         var plan = TeamPlan()
-        (plan.labels, plan.projects) = try await (labels, projects)
+        (plan.labels, plan.projects, plan.cycles) = try await (labels, projects, cycles)
         return plan
     }
 

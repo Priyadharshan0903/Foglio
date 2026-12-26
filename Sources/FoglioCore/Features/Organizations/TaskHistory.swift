@@ -26,7 +26,7 @@ struct TaskHistory: Decodable {
     }
 
     enum Field: String, CaseIterable {
-        case title, description, status, type, priority, assignee, dueAt, labels, project, estimate, parent, blockedBy, relatesTo, duplicates
+        case title, description, status, type, priority, assignee, dueAt, labels, project, cycle, estimate, parent, blockedBy, relatesTo, duplicates
 
         var label: String {
             switch self {
@@ -41,7 +41,7 @@ struct TaskHistory: Decodable {
     enum Value: Decodable, Equatable {
         case text(String), number(Int), ticket(Int), list([Value]), unknown
 
-        private struct Reference: Decodable { let name: String?, ticketNumber: Int? }
+        private struct Reference: Decodable { let name: String?, ticketNumber: Int?, number: Int? }
 
         /// Never fails, so one value of a new kind does not hide the whole history.
         init(from decoder: Decoder) throws {
@@ -52,6 +52,8 @@ struct TaskHistory: Decodable {
                 self = .text(text)
             } else if let list = try? value.decode([Value].self) {
                 self = .list(list)
+            } else if let reference = try? value.decode(Reference.self), let number = reference.number {
+                self = .text(TeamCycle.label(number, reference.name))
             } else if let reference = try? value.decode(Reference.self), let name = reference.name {
                 self = .text(name)
             } else if let reference = try? value.decode(Reference.self), let number = reference.ticketNumber {

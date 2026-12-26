@@ -249,6 +249,8 @@ struct TaskItem: Identifiable, Equatable, Codable {
     /// Only in a team, where `assignee` is this person's name.
     var assigneeID: UUID?
     var labels: [String]?
+    /// Only in a team, which keeps the cycles.
+    var cycleID: UUID?
     var dueDate: Date?
     var estimate: Int?
     var parentID: UUID?
