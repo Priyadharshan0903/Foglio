@@ -3,6 +3,7 @@ package orgs
 import (
 	"context"
 
+	"github.com/Priyadharshan0903/Foglio/server/internal/platform/changefeed"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database/db"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
@@ -23,6 +24,25 @@ func (s *Service) Members(ctx context.Context, org, user pgtype.UUID) (members [
 		}
 		if len(rows) == 0 {
 			return httpapi.Forbidden
+		}
+		for _, row := range rows {
+			members = append(members, Member{row.UserID, row.Role, row.JoinedAt.Time, row.IsCurrentUser, row.Name.String, row.Email.String})
+		}
+		return nil
+	})
+	return members, err
+}
+
+// TeamMembers is what an assignee is picked from. It is refused to anyone outside the team,
+// who would see an empty list.
+func (s *Service) TeamMembers(ctx context.Context, team, user pgtype.UUID) (members []Member, err error) {
+	err = database.Transaction(ctx, s.pool, func(ctx context.Context, q *db.Queries) error {
+		rows, err := q.ListTeamMembers(ctx, db.ListTeamMembersParams{TeamID: team, UserID: user})
+		if err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			return changefeed.ErrNoTeamAccess
 		}
 		for _, row := range rows {
 			members = append(members, Member{row.UserID, row.Role, row.JoinedAt.Time, row.IsCurrentUser, row.Name.String, row.Email.String})

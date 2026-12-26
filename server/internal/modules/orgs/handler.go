@@ -51,6 +51,15 @@ func (h handler) members(r *http.Request, user pgtype.UUID) (any, error) {
 	return map[string][]Member{"members": members}, err
 }
 
+func (h handler) teamMembers(r *http.Request, user pgtype.UUID) (any, error) {
+	var team pgtype.UUID
+	if team.Scan(r.PathValue("team")) != nil {
+		return nil, httpapi.BadInput
+	}
+	members, err := h.service.TeamMembers(r.Context(), team, user)
+	return map[string][]Member{"members": members}, err
+}
+
 func (h handler) changeRole(r *http.Request, user pgtype.UUID) (any, error) {
 	var org, target pgtype.UUID
 	var input struct {

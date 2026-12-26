@@ -238,6 +238,27 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/Memberships'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/members:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+    get:
+      operationId: listTeamMembers
+      summary: List the people a task in this team can be assigned to
+      description: Any member of the team can read it. joinedAt is when the person joined this team.
+      security: [{signIn: []}, {localDevice: []}]
+      responses:
+        '200':
+          description: Members ordered by join time and user ID.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [members]
+                properties:
+                  members:
+                    type: array
+                    items: {$ref: '#/components/schemas/Member'}
+        default: {$ref: '#/components/responses/Error'}
   /v1/teams/{team}/statuses:
     parameters:
       - $ref: '#/components/parameters/Team'
