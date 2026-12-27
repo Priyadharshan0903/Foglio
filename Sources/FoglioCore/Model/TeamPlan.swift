@@ -5,6 +5,7 @@ import Foundation
 struct TeamPlan: Codable, Equatable {
     var labels: [TeamLabel] = []
     var projects: [TeamProject] = []
+    var cycles: [TeamCycle] = []
 
     init() {}
     /// A list that is missing was added by a newer version.
@@ -12,6 +13,7 @@ struct TeamPlan: Codable, Equatable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         labels = try values.decodeIfPresent([TeamLabel].self, forKey: .labels) ?? []
         projects = try values.decodeIfPresent([TeamProject].self, forKey: .projects) ?? []
+        cycles = try values.decodeIfPresent([TeamCycle].self, forKey: .cycles) ?? []
     }
 
     /// Without an item, it was deleted.
@@ -66,6 +68,41 @@ struct TeamProject: TeamPlanItem {
     static let kind = "project"
     static var list: WritableKeyPath<TeamPlan, [TeamProject]> { \.projects }
     static func inOrder(_ a: TeamProject, _ b: TeamProject) -> Bool { a.name.localizedStandardCompare(b.name) == .orderedAscending }
+}
+
+/// Some weeks of work. Cycles of one team never overlap.
+struct TeamCycle: TeamPlanItem {
+    enum Phase { case past, running, upcoming }
+
+    let id: UUID
+    let number: Int
+    var name: String?
+    var startsOn: CalendarDay
+    /// The last day, which is part of the cycle.
+    var endsOn: CalendarDay
+
+    static let kind = "cycle"
+    static var list: WritableKeyPath<TeamPlan, [TeamCycle]> { \.cycles }
+    static func inOrder(_ a: TeamCycle, _ b: TeamCycle) -> Bool { a.startsOn < b.startsOn }
+
+    var label: String { Self.label(number, name) }
+    static func label(_ number: Int, _ name: String?) -> String { name.map { "Cycle \(number): \($0)" } ?? "Cycle \(number)" }
+    var dates: String {
+        [startsOn, endsOn].map { $0.date()?.formatted(.dateTime.day().month(.abbreviated)) ?? $0.text }.joined(separator: " – ")
+    }
+    /// The server does not say, because it does not know which day it is here.
+    func phase(today: CalendarDay = CalendarDay(Clock.now())) -> Phase { endsOn < today ? .past : today < startsOn ? .upcoming : .running }
+
+    /// A suggestion for a new one: right after the last, and just as long. The first is two weeks from today.
+    static func next(after cycles: [TeamCycle], today: Date = Clock.now(), calendar: Calendar = .current) -> (CalendarDay, CalendarDay) {
+        func day(_ date: Date, _ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset, to: date) ?? date }
+        var start = today, length = 13
+        if let last = cycles.max(by: { $0.endsOn < $1.endsOn }), let from = last.startsOn.date(calendar: calendar), let to = last.endsOn.date(calendar: calendar) {
+            length = calendar.dateComponents([.day], from: from, to: to).day ?? length
+            start = max(day(to, 1), calendar.startOfDay(for: today))
+        }
+        return (CalendarDay(start, calendar: calendar), CalendarDay(day(start, length), calendar: calendar))
+    }
 }
 
 /// A day without a time, which is the same day for everyone.

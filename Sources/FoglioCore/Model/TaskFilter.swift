@@ -8,6 +8,7 @@ struct TaskFilter: Equatable {
     var stories: Set<UUID> = []
     var kinds: Set<TaskKind> = []
     var priorities: Set<TaskPriority> = []
+    var cycles: Set<UUID> = []
     var list: Lane?
 
     var isEmpty: Bool { self == TaskFilter() }
@@ -17,11 +18,13 @@ struct TaskFilter: Equatable {
             && (stories.isEmpty || stories.contains(task.id) || task.parentID.map(stories.contains) == true)
             && (kinds.isEmpty || kinds.contains(task.kind))
             && (priorities.isEmpty || priorities.contains(task.taskPriority))
+            && (cycles.isEmpty || task.cycleID.map(cycles.contains) == true)
             && (list == nil || task.lane == list)
     }
 
-    /// Drops the people and stories no task offers any more, as they could not be unticked.
-    mutating func prune(to tasks: [TaskItem]) {
+    /// Drops the people, stories and cycles that are not offered any more, as they could not be unticked.
+    mutating func prune(to tasks: [TaskItem], cycles known: [TeamCycle] = []) {
+        cycles.formIntersection(Set(known.map(\.id)))
         people.formIntersection(Set(Self.people(in: tasks)))
         stories.formIntersection(Set(tasks.filter { $0.kind == .story }.map(\.id)))
     }
