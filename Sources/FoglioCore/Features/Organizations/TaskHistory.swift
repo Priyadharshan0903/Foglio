@@ -26,12 +26,13 @@ struct TaskHistory: Decodable {
     }
 
     enum Field: String, CaseIterable {
-        case title, description, status, type, priority, assignee, dueAt, labels, project, estimate, parent, blockedBy
+        case title, description, status, type, priority, assignee, dueAt, labels, project, estimate, parent, blockedBy, relatesTo, duplicates
 
         var label: String {
             switch self {
             case .dueAt: "Due date"
             case .blockedBy: "Blocked by"
+            case .relatesTo: "Relates to"
             default: rawValue.capitalized
             }
         }

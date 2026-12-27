@@ -72,11 +72,13 @@ Foglio sends your changes about a second after you make them and checks for team
 - **Offline:** keep working. Changes are saved on this Mac and sent later. A new task shows `PLAT-?` until the server numbers it.
 - **Two people edit one task:** changes to different fields are both kept. For the same field, the last one to reach the server wins.
 - **Two people edit one description:** the task keeps the first one saved. The other person’s text goes into a note, with a link in the sidebar.
+- **Links:** sub-items, blockers, related tasks and duplicates are shared. Two tasks have one link at most, so a newer one replaces the older one.
+- **Refused edits:** a link, parent, type or assignee can stop being possible because of something a teammate did a moment earlier. Foglio undoes that part, sends the rest of your edit, and says so once at the bottom of the team menu.
 - **An open task** does not change while you are editing it, except for its pull requests. Syncing continues when you close it.
 - **Statuses:** everyone sees the team’s own columns, with the server’s names and order. The last list stays on this Mac for offline work. **Canceled** tasks are closed, but were not completed. If you added a column to a team board in an older version, it goes away once the team’s list has loaded, and its tasks move to the built-in column of the same kind, where teammates already saw them.
 - **Changing the columns:** owners and admins can add, rename, color, move and delete columns in the same places as in Personal: the menu of a column, **Manage statuses…** and **Settings → Tasks**. This needs a connection, and nothing is saved for later. Before a column is deleted, Foglio sends your waiting changes and asks where its tasks go. Tasks in the team’s trash count too. The four built-in columns can be renamed but not deleted, and a column keeps its category.
 - **Assignee:** you choose someone from the team. Type to find them, use the arrow keys and press Return. Two people with the same name also show their email, someone without a name has a short code, and someone who left the team is marked until the task is given to another person. The last list of people stays on this Mac for offline work. A name that was typed in an older version stays on that Mac until you choose a person.
-- **Only on this Mac for now:** attachments, lanes, related and duplicate links, and project logos. Uploaded tasks show teammates the upload date as the created or completed date.
+- **Only on this Mac for now:** attachments, lanes and project logos. Uploaded tasks show teammates the upload date as the created or completed date.
 
 Sync state is in `team-sync.json` inside the team’s folder. Agent access still uses your Personal tasks only.
 
