@@ -19,6 +19,7 @@ import (
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/comments"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/cycles"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/github"
+	"github.com/Priyadharshan0903/Foglio/server/internal/modules/inbox"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/notes"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/orgs"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/projects"
@@ -142,15 +143,16 @@ func NewTeamWith(t *testing.T, app *githubapp.Client, logger *slog.Logger) *Team
 
 // AddTeamRoutes connects every module, like the real server does.
 func AddTeamRoutes(mux *http.ServeMux, pool *pgxpool.Pool, signIn httpapi.SignIn, app *githubapp.Client, logger *slog.Logger) *github.Service {
-	orgService, taskService := orgs.NewService(pool), tasks.NewService(pool, github.PullRequests{}, projects.Named{})
+	orgService, taskService := orgs.NewService(pool), tasks.NewService(pool, github.PullRequests{}, projects.Named{}, inbox.Notifier{})
 	githubService := github.NewService(pool, app, taskService, logger)
 	router := &httpapi.Router{Mux: mux, SignIn: signIn, FindUser: orgService.FindUser, Logger: logger}
 	orgs.Register(router, orgService)
 	tasks.Register(router, taskService)
 	github.Register(router, githubService)
 	notes.Register(router, notes.NewService(pool))
-	comments.Register(router, comments.NewService(pool))
+	comments.Register(router, comments.NewService(pool, inbox.Notifier{}))
 	cycles.Register(router, cycles.NewService(pool))
+	inbox.Register(router, inbox.NewService(pool))
 	projects.Register(router, projects.NewService(pool))
 	changefeed.Register(router, pool, map[string]changefeed.Loader{
 		tasks.Kind:       changefeed.Items(taskService.Load),

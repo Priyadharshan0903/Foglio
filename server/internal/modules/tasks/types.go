@@ -144,6 +144,14 @@ type Projects interface {
 	Named(ctx context.Context, w changefeed.Write, name string) (pgtype.UUID, error)
 }
 
+// Inbox is what tasks need from the inbox.
+type Inbox interface {
+	// Both run in the transaction of the change. The assignee and status are empty when there
+	// is no new one.
+	TaskCreated(ctx context.Context, w changefeed.Write, assignee pgtype.UUID) error
+	TaskChanged(ctx context.Context, w changefeed.Write, assignee pgtype.UUID, status string) error
+}
+
 // Edit changes the fields it wants to and leaves the rest. It returns the version the
 // person was looking at, which is needed only when the description changes.
 type Edit func(*Fields) (baseVersion *int64, err error)
