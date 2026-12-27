@@ -166,8 +166,12 @@ func TestHistoryAccessAndDeletion(t *testing.T) {
 	s.Send(t, "a", "GET", tasks+"/"+testkit.ID(404)+"/history", "", 404)
 	s.Send(t, "a", "GET", tasks+"/x/history", "", 400)
 
-	// Deleting a task is permanent, so what it used to say goes as well.
+	// The trash keeps the history. After a permanent delete, what the task used to say goes as well.
 	s.Send(t, "a", "DELETE", one, "", 204)
+	if len(history(t, s, "b", 1)) != 3 {
+		t.Fatal("a task in the trash keeps its history")
+	}
+	s.Send(t, "a", "DELETE", one+"?permanent=true", "", 204)
 	s.Send(t, "a", "GET", one+"/history", "", 404)
 	var events int
 	if err := s.Pool.QueryRow(s.Ctx, "SELECT count(*) FROM task_events").Scan(&events); err != nil || events != 1 {

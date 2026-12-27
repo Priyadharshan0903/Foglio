@@ -2,7 +2,7 @@
 
 PostgreSQL 17 stores **who can access each team**, team tasks and notes, and the pull request changes GitHub reports. Foglio Dev syncs team tasks through the [sync API](../server/README.md#team-tasks-and-changes) and keeps a copy in a separate library on each Mac. The personal library never leaves the Mac.
 
-Run `make dev-db` from the repository root, then [open the live schema in Adminer](http://127.0.0.1:8790/?pgsql=postgres&username=foglio&db=foglio&ns=public&schema=). See [local login and example queries](local-development.md#browse-postgresql). The diagram below follows the [Goose migrations](../server/internal/platform/database/migrations) through `00012`. It leaves out the GitHub connection tables from `00008` and `00009`. The extra `goose_db_version` table in Adminer tracks migrations.
+Run `make dev-db` from the repository root, then [open the live schema in Adminer](http://127.0.0.1:8790/?pgsql=postgres&username=foglio&db=foglio&ns=public&schema=). See [local login and example queries](local-development.md#browse-postgresql). The diagram below follows the [Goose migrations](../server/internal/platform/database/migrations) through `00013`. It leaves out the GitHub connection tables from `00008` and `00009`. The extra `goose_db_version` table in Adminer tracks migrations.
 
 ## Tables and relationships
 
@@ -150,6 +150,7 @@ erDiagram
         timestamptz started_at "nullable"
         timestamptz canceled_at "nullable"
         date due_on "nullable"
+        timestamptz trashed_at "nullable"
     }
     task_blocks {
         uuid team_id PK, FK
@@ -251,8 +252,9 @@ The webhook saves the delivery ID and the change it caused in one transaction. A
 - `tasks`, `statuses` and `task_blocks` include `team_id` in every key, so a parent, blocker or column always belongs to the same team.
 - `due_on` is the day a task is due. `due_at` is for older apps, and a trigger keeps the day right when the previous server version writes only `due_at`. Both go away in a later release.
 - `started_at` is the first time a task was in an "in progress" column. `completed_at` and `canceled_at` are set only while the task is in a column of that kind.
+- `trashed_at` marks a task in the trash. Its links to other tasks are kept but not shown.
 - `changes` has one row for each write and no copy of the content. Readers join it to the current item. A deleted task or note leaves only its `changes` rows, which is how other Macs learn it is gone.
-- `task_events` has one row for each field that an edit changed, with the value before and after. The person, the time and the task are in its `changes` row. Deleting the task deletes these rows, because they hold what it used to say.
+- `task_events` has one row for each field that an edit changed, with the value before and after. The person, the time and the task are in its `changes` row. Deleting the task for good deletes these rows, because they hold what it used to say.
 - A write locks its team's row until it commits. Sequence numbers therefore become visible in order.
 - A trigger on `teams` adds the four default columns to each new team.
 - `op_id` is unique within a team, so a retried request is saved once.
