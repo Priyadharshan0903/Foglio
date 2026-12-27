@@ -51,7 +51,7 @@ func taskHistoryTests() async {
     Check.equal(TaskHistoryText(ticketKey: "", members: nil).person(maya), "Someone", "nobody is called a former member before the members load")
 
     let now = Clock.now(), yesterday = Calendar.current.date(byAdding: .day, value: -1, to: now)!
-    Check.equal([now, yesterday].map(text.time), ["Today, \(Clock.hhmm(now))", "Yesterday, \(Clock.hhmm(yesterday))"], "recent edits show the day in words")
+    Check.equal([now, yesterday].map(TaskHistoryText.time), ["Today, \(Clock.hhmm(now))", "Yesterday, \(Clock.hhmm(yesterday))"], "recent edits show the day in words")
 
     api.histories[task] = #"{"hasMore":false,"history":["# + (1...60).reversed().map { entry($0, by: maya, change("priority", "1", "2")) }.joined(separator: ",") + "]}"
     if case .success(let newest) = await session.history(of: task), case .success(let rest) = await session.history(of: task, before: newest.entries.last?.seq) {

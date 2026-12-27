@@ -139,6 +139,17 @@ final class FixtureWorkspaceAPI: WorkspaceAPI {
         try await noteServer(team).updateNote(team: team, id: id, operation: operation, fields: fields)
     }
     func deleteNote(team: UUID, id: UUID) async throws { try await noteServer(team).deleteNote(team: team, id: id) }
+    let commentServer = FakeCommentServer(), me = UUID()
+    private func commentAPI() throws -> FakeCommentAPI { try check(); return FakeCommentAPI(commentServer, me: me) }
+    func comments(team: UUID, task: UUID, after: UUID?) async throws -> TaskCommentPage { try await commentAPI().comments(team: team, task: task, after: after) }
+    func addComment(team: UUID, task: UUID, id: UUID, operation: UUID, parent: UUID?, body: String) async throws -> TaskComment {
+        try await commentAPI().addComment(team: team, task: task, id: id, operation: operation, parent: parent, body: body)
+    }
+    func editComment(team: UUID, id: UUID, body: String) async throws -> TaskComment { try await commentAPI().editComment(team: team, id: id, body: body) }
+    func resolveComment(team: UUID, id: UUID, _ resolved: Bool) async throws -> TaskComment {
+        try await commentAPI().resolveComment(team: team, id: id, resolved)
+    }
+    func deleteComment(team: UUID, id: UUID) async throws { try await commentAPI().deleteComment(team: team, id: id) }
     /// Newest first, as the server sends it.
     var histories: [UUID: String] = [:]
     func history(team: UUID, task: UUID, before: Int?) async throws -> TaskHistory {
@@ -225,6 +236,12 @@ func workspaceTests() async {
     Check.expect(session.noteConflict == nil && state.section == .notes && state.activeNoteId == kept, "the sidebar opens the version that was kept")
     session.store.updateNoteBody(id: kept, body: "Team draft")
     teamQuick = kept
+    let discussed = session.store.tasks[0].id, ben = UUID()
+    session.comments!.opened(discussed)
+    _ = api.commentServer.add("Any news?", by: ben, on: discussed)
+    await session.syncTasks()
+    Check.equal(session.comments!.threads(on: discussed)?.map(\.first.body), ["Any news?"], "an open task shows a teammate's comment after the next sync")
+    session.comments!.type("Tomorrow", at: .new(task: discussed), on: discussed)
     await session.loadRepositories()
     Check.equal(session.repositories, [], "a new team has no repositories")
     let account = GitHubAccount(id: 70, name: "studio", suspended: false, settingsUrl: "https://github.com/settings/installations/70",
@@ -258,6 +275,7 @@ func workspaceTests() async {
     Check.expect(session.activeTeam == api.second && session.store.tasks.isEmpty && session.store.root != firstRoot,
                  "teams in the same organization have separate stores")
     Check.expect(session.repositories == nil && session.github == nil && session.store.pullRequests.isEmpty, "another team never shows this team's repositories or pull requests")
+    Check.expect(session.comments!.drafts.isEmpty && session.comments!.threads(on: discussed) == nil, "another team never shows this team's comments")
     await session.perform(.join(code: "bad"))
     Check.expect(session.message == "Invalid invite" && session.activeTeam == api.second, "a rejected invite leaves the current workspace intact")
     await session.perform(.join(code: "fixture"))
@@ -267,6 +285,8 @@ func workspaceTests() async {
     await session.perform(.list, selecting: api.first.id)
     Check.equal(session.store.note(id: teamQuick)?.body, "Team draft", "a pending team draft survives a switch")
     Check.equal(state.quickNoteId, teamQuick, "switching back restores the right quick note")
+    Check.equal(session.comments!.text(at: .new(task: discussed)), "Tomorrow", "and a comment that was not posted yet")
+    Check.expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("comment-drafts.json").path), "nothing about comments is written to Personal")
     let sample = #"{"available":true,"accounts":[{"id":70,"name":"studio","suspended":false,"settingsUrl":"https://github.com.evil.test/x","repositories":[{"id":7,"name":"studio/app","private":true}]}]}"#
     let decoded = try? JSONDecoder().decode(GitHubConnection.self, from: Data(sample.utf8))
     Check.expect(decoded?.accounts.first?.repositories.first?.isPrivate == true && decoded?.accounts.first?.settingsPage == nil, "the server's GitHub answer is read, and only GitHub pages open")
@@ -342,6 +362,9 @@ private func checkDisposableAPIIfRequested() async {
         await cycleScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, owner: owner, member: guest)
         await trashScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, first: owner, second: guest)
         await noteScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, first: owner, second: guest)
+        let discussed = UUID()
+        _ = try await owner.createTask(team: id, id: discussed, fields: ["title": "Discussed", "statusId": "todo", "rank": "zz"])
+        await commentScenarios("Go server", team: id, task: discussed, first: FakeCommentAPI(owner), second: FakeCommentAPI(guest))
         await checkPullRequests(port: port, owner: owner, guest: guest, team: added.organizations[0].teams.first { $0.id == id }!)
         try await checkMembers(organization: organization.id, owner: owner, guest: guest)
     } catch { Check.expect(false, "native client integration failed — \(error.localizedDescription)") }

@@ -252,6 +252,9 @@ struct TaskDetailEditor: View {
                     }
                     #if FOGLIO_DEV
                     if let workspaces, workspaces.activeTeam != nil, workspaces.store === store, !isNew, task.ticketNumber != nil {
+                        if let comments = workspaces.comments {
+                            section { CommentsSection(taskID: task.id, store: store, session: workspaces, comments: comments) }
+                        }
                         section { HistorySection(taskID: task.id, session: workspaces) }
                     }
                     #endif
