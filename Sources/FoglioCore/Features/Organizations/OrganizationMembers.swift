@@ -11,9 +11,9 @@ struct OrganizationMember: Decodable, Identifiable, Equatable {
     var email: String?
 
     var id: UUID { userId }
-    /// Tells people without a name apart. Everyone can read out their own.
-    var code: String { String(userId.uuidString.prefix(4)) }
-    var label: String { name ?? (isCurrentUser ? "You (\(code))" : "Person \(code)") }
+    var person: TeamPerson { TeamPerson(id: userId, name: name, email: email, isCurrentUser: isCurrentUser) }
+    var code: String { person.code }
+    var label: String { person.label }
 }
 
 extension Organization {

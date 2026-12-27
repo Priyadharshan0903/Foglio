@@ -57,6 +57,9 @@ final class Store {
 
     /// Set by team sync, and empty in Personal.
     var pullRequests: [UUID: [TaskPullRequest]] = [:]
+    /// Set by team sync, and empty in Personal. Includes people who left.
+    var people: [TeamPerson] = []
+    var choosesPeople: Bool { teamKey != nil }
 
     let root: URL
     private let teamKey: String?
@@ -943,6 +946,21 @@ final class Store {
         return true
     }
 
+    /// Takes the server's list, and shows people under their current names.
+    func setPeople(_ list: [TeamPerson]) -> Bool {
+        people = list + people.filter { old in !list.contains { $0.id == old.id } }.map { old in
+            var old = old
+            old.left = true
+            return old
+        }
+        var updated = tasks
+        for i in updated.indices where updated[i].assigneeID != nil { assign(updated[i].assignedTo, to: &updated[i]) }
+        guard updated != tasks else { return true }
+        guard write(updated, to: tasksURL) else { return false }
+        tasks = updated
+        return true
+    }
+
     /// Replaces the columns with the server's. A task in a column that only this Mac had
     /// moves to the built-in one of the same kind, where teammates already see it.
     /// `confirmed` holds the status the server last gave each task, which stays even
@@ -1014,6 +1032,8 @@ final class Store {
         notes = archive.notes
         trash = archive.trash ?? []
         tasks = archive.tasks
+        // A person from another team keeps only their name here.
+        for i in tasks.indices where !people.contains(where: { $0.id == tasks[i].assigneeID }) { tasks[i].assigneeID = nil }
         let highWater = taskWorkspace.lastTicketNumber
         taskWorkspace = archive.taskWorkspace ?? TaskWorkspace()
         taskWorkspace.lastTicketNumber = max(highWater, taskWorkspace.lastTicketNumber)

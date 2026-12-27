@@ -68,6 +68,7 @@ final class FixtureWorkspaceAPI: WorkspaceAPI {
         return servers[team]!
     }
     func statuses(team: UUID) async throws -> [TaskBoardStatus] { try await server(team).statuses(team: team) }
+    func members(team: UUID) async throws -> [OrganizationMember] { try await server(team).members(team: team) }
     func changes(team: UUID, after: Int) async throws -> TeamChanges { try await server(team).changes(team: team, after: after) }
     func createTask(team: UUID, id: UUID, fields: [String: Any]) async throws -> TeamTask {
         try await server(team).createTask(team: team, id: id, fields: fields)

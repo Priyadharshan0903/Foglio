@@ -146,6 +146,39 @@ func renderSettingsPreviewsIfRequested() {
         }
     }
     state.taskLayout = .board
+    let people = [("Maya Chen", "maya@north.example"), ("Ben Ortiz", "ben@north.example"), ("Ben Ortiz", "ben.o@north.example"),
+                  ("Amber Lind", "amber@north.example"), ("Ruben Marsh", "ruben@north.example"), (nil, nil), ("Dana Kaur", "dana@north.example")].enumerated().map {
+        TeamPerson(id: UUID(uuidString: "3F2A000\($0)-0000-4000-8000-000000000000")!, name: $1.0, email: $1.1, isCurrentUser: $0 == 0)
+    }
+    _ = team.setPeople(people); _ = team.setPeople(people.dropLast())
+    for (label, person) in zip(["Search team members", "Refresh the download page", "Keep working offline", "Join a team from a link", "Print the old handbook"], [1, 2, 6, 0, 5]) {
+        var task = team.tasks.first { $0.label == label }!
+        team.assign(.person(people[person].id), to: &task)
+        team.update(task)
+    }
+    for mode in [ThemeMode.dark, .light] {
+        state.themeMode = mode; state.taskGrouping = .assignee
+        for (name, width) in [("", CGFloat(1500)), ("-narrow", 760)] {
+            render("assignee-board\(name)-" + mode.rawValue, width: width, height: 760,
+                   content: MainWindowView(state: state, store: team, calendar: calendar).environment(session))
+        }
+        state.taskGrouping = .none
+        func panel(_ query: String, _ person: Int?) -> DropdownPanel {
+            func panel(_ options: [DropdownOption]) -> DropdownPanel {
+                DropdownPanel(title: "Assignee", theme: mode.theme, search: "Find a person", bestFirst: true, options: options, close: {})
+            }
+            let all = panel(PersonField.options(store: team, selection: person.map { .person(people[$0].id) } ?? .nobody) { _ in })
+            return panel(all.rows(matching: query))
+        }
+        render("assignee-picker-" + mode.rawValue, width: 940, height: 350, content:
+            HStack(alignment: .top, spacing: 20) { panel("", nil); panel("", 2); panel("be", nil) }
+                .padding(20).frame(width: 940, height: 350, alignment: .top).background(mode.theme.bg))
+        for (name, label) in [("left", "Keep working offline"), ("same-name", "Search team members")] {
+            render("assignee-editor-\(name)-" + mode.rawValue, width: 420, height: 560,
+                   content: TaskDetailEditor(task: team.tasks.first { $0.label == label }!, isNew: false, store: team, theme: mode.theme, onClose: {}, onDelete: {})
+                       .environment(\.theme, mode.theme).background(mode.theme.raised))
+        }
+    }
     api.accounts = []
     for (name, wait) in [("empty", false), ("waiting", true)] {
         ready = false

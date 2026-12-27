@@ -22,6 +22,8 @@ final class TeamTaskSync {
         var ranks: [UUID: String] = [:]
         /// Absent in files from before pull requests were shown.
         var pullRequests: [UUID: [TaskPullRequest]]?
+        /// The last known people, for work offline. Absent in files from before they could be assigned.
+        var people: [TeamPerson]?
     }
 
     private let store: Store
@@ -31,6 +33,8 @@ final class TeamTaskSync {
     private var written: Saved?
     /// The team's columns, or `nil` until the server has sent them since the team was opened.
     private var statuses: [TaskBoardStatus]?
+    /// Whether the server has sent the people since the team was opened, or since it refused one.
+    private var peopleLoaded = false
     private var stopped = false
     private var running = false
     private var url: URL { store.root.appendingPathComponent("team-sync.json") }
@@ -39,9 +43,11 @@ final class TeamTaskSync {
         self.store = store; self.team = team; self.api = api
         let url = store.root.appendingPathComponent("team-sync.json")
         saved = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) } ?? Saved()
-        // Reading from the start finds the ones linked earlier.
-        if saved.pullRequests == nil { (saved.cursor, saved.pullRequests) = (0, [:]) }
+        // Reading from the start finds what an older version skipped.
+        if saved.pullRequests == nil || saved.people == nil { saved.cursor = 0 }
         store.pullRequests = saved.pullRequests ?? [:]
+        store.people = saved.people ?? []
+        (saved.pullRequests, saved.people) = (store.pullRequests, store.people)
     }
 
     /// Another store may now own this folder, so a request still in flight must not write to it.
@@ -86,6 +92,8 @@ final class TeamTaskSync {
         show(pullRequests: changed)
         // The cursor stays, so the rest is read again once the task closes.
         guard store.editingTaskIds.isEmpty else { return false }
+        let assigned = Set(changed.values.compactMap { $0?.fields.assigneeId })
+        if !peopleLoaded || !assigned.isSubset(of: store.assignablePeople.map(\.id)) { await loadPeople() }
         let columns = try await columns(for: changed.values.compactMap { $0?.fields.statusId })
         guard !stopped, store.editingTaskIds.isEmpty else { return false }
         guard store.applyTeamStatuses(columns, confirmed: saved.confirmed.mapValues(\.fields.statusId)) else { throw storageError }
@@ -98,6 +106,13 @@ final class TeamTaskSync {
         let list = try await api.statuses(team: team.id)
         statuses = list
         return list
+    }
+
+    /// Without an answer the last list stays, because tasks can still be received and sent.
+    func loadPeople() async {
+        guard let members = try? await api.members(team: team.id), !stopped, store.setPeople(members.map(\.person)) else { return }
+        (saved.people, peopleLoaded) = (store.people, true)
+        try? save()
     }
 
     private func show(pullRequests changed: [UUID: TeamTask?]) {
@@ -207,7 +222,7 @@ final class TeamTaskSync {
     private func item(for server: TeamTask) -> TaskItem {
         var task = TaskItem(id: server.id, label: server.fields.title, lane: store.defaultLane, createdAt: server.createdAt)
         var empty = server.fields
-        empty.description = ""; empty.statusId = ""; empty.type = .task; empty.priority = 0; empty.project = nil
+        empty.description = ""; empty.statusId = ""; empty.type = .task; empty.priority = 0; empty.assigneeId = nil; empty.project = nil
         empty.labels = []; empty.dueAt = nil; empty.estimate = nil; empty.parentId = nil; empty.blockedBy = []
         write(server.fields, over: empty, to: &task, completedAt: server.completedAt)
         return task
@@ -227,6 +242,7 @@ final class TeamTaskSync {
         }
         if new.type != old.type { task.setType(new.type) }
         if new.priority != old.priority { task.priority = TaskPriority(rawValue: new.priority) }
+        if new.assigneeId != old.assigneeId { store.assign(new.assigneeId.map(Assignee.person) ?? .nobody, to: &task) }
         if new.project != old.project { task.project = new.project }
         if new.labels != old.labels { task.labels = new.labels }
         if new.dueAt != old.dueAt { task.dueDate = new.dueAt }
@@ -314,6 +330,8 @@ final class TeamTaskSync {
     }
 
     private func problem(_ id: UUID, _ error: WorkspaceError) -> String {
+        // The assignee may have left the team.
+        peopleLoaded = false
         let name = store.tasks.first { $0.id == id }.map { $0.ticketNumber == nil ? "“\($0.label)”" : $0.ticketID } ?? "A task"
         return "\(name) could not be sent. \(error.message)"
     }

@@ -23,8 +23,7 @@ enum TaskGrouping: String, CaseIterable, Identifiable {
         switch self {
         case .none: return []
         case .assignee:
-            let names = Set(tasks.map { $0.assignee ?? "" })
-            return (names.filter { !$0.isEmpty }.sorted { $0.localizedStandardCompare($1) == .orderedAscending } + [""]).compactMap { name in group(.person(name)) { ($0.assignee ?? "") == name } }
+            return TaskFilter.byName(in: tasks).compactMap { person in group(.person(person)) { $0.assignedTo == person } }
         case .priority:
             return [.urgent, .high, .normal, .low, .none].compactMap { priority in group(.priority(priority)) { $0.taskPriority == priority } }
         case .story:
@@ -38,7 +37,7 @@ enum TaskGrouping: String, CaseIterable, Identifiable {
 
 struct TaskGroup: Identifiable, Equatable {
     enum Value: Hashable {
-        case person(String), priority(TaskPriority)
+        case person(Assignee), priority(TaskPriority)
         /// Nil for tasks outside a story.
         case story(UUID?)
     }
@@ -49,9 +48,9 @@ struct TaskGroup: Identifiable, Equatable {
 
 extension TaskGroup.Value {
     /// Gives a task the value of the row it was dropped in.
-    func apply(to task: inout TaskItem) {
+    @MainActor func apply(to task: inout TaskItem, in store: Store) {
         switch self {
-        case .person(let name): task.assignee = name.isEmpty ? nil : name
+        case .person(let person): if task.assignedTo != person { store.assign(person, to: &task) }
         case .priority(let priority): if task.taskPriority != priority { task.priority = priority }
         case .story(let id): task.parentID = id
         }
@@ -64,11 +63,12 @@ extension Store {
     func moveCard(_ id: UUID, to statusID: String, group: TaskGroup.Value?, relativeTo anchorID: UUID?, after: Bool) throws {
         guard let task = tasks.first(where: { $0.id == id }) else { throw TaskRelationError.missingTask }
         var updated = task
-        group?.apply(to: &updated)
+        group?.apply(to: &updated, in: self)
+        guard updated.assignedTo == task.assignedTo || canAssign(updated.assignedTo) else { throw TaskRelationError.notOnTeam }
         if updated.parentID != task.parentID { try TaskRelations.validateParent(of: updated, among: tasks) }
         guard placeTask(taskId: id, statusID: statusID, relativeTo: anchorID, after: after) else { return }
         guard updated != task, var moved = tasks.first(where: { $0.id == id }) else { return }
-        group?.apply(to: &moved)
+        group?.apply(to: &moved, in: self)
         update(moved)
     }
 }

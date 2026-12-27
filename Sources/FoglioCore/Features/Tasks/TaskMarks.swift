@@ -199,7 +199,7 @@ struct AssigneeMark: View {
     @Environment(\.theme) private var theme
     var body: some View {
         let mark = Mark.named(name)
-        Text(name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased())
+        Text(name.split(separator: " ").filter { $0.first != "(" }.prefix(2).compactMap(\.first).map(String.init).joined().uppercased())
             .font(Theme.font(.micro, .semibold)).foregroundStyle(mark.color(theme))
             .frame(width: size, height: size).background(mark.soft(theme), in: Circle())
             .help(name).accessibilityElement(children: .ignore).accessibilityLabel("Assigned to \(name)")

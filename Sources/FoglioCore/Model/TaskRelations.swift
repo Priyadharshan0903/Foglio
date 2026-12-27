@@ -1,7 +1,7 @@
 import Foundation
 
 enum TaskRelationError: LocalizedError {
-    case missingTask, selfReference, cycle, storyParent, notAParent, hasSubItems
+    case missingTask, selfReference, cycle, storyParent, notAParent, hasSubItems, notOnTeam
     var errorDescription: String? {
         switch self {
         case .missingTask: "A related task no longer exists."
@@ -9,6 +9,7 @@ enum TaskRelationError: LocalizedError {
         case .storyParent: "A story has no parent. Link it to the other task instead."
         case .notAParent: "Only a story can have sub-items."
         case .hasSubItems: "This has sub-items, so it must be a story without a parent. Move them to another story first."
+        case .notOnTeam: "Choose an assignee from this team."
         case .cycle: "This relation would create a circular task hierarchy or dependency."
         }
     }
