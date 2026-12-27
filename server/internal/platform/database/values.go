@@ -23,6 +23,11 @@ func ValidOptionalTime(t *time.Time) bool {
 	return t == nil || (t.UTC().Year() >= 0 && t.UTC().Year() <= 9999)
 }
 
+// ValidOptionalDate rejects the infinite dates that PostgreSQL also accepts.
+func ValidOptionalDate(d *pgtype.Date) bool {
+	return d == nil || (d.Valid && d.InfinityModifier == pgtype.Finite && d.Time.Year() >= 0 && d.Time.Year() <= 9999)
+}
+
 func Text(s *string) pgtype.Text {
 	if s == nil {
 		return pgtype.Text{}
@@ -64,6 +69,20 @@ func Time(t *time.Time) pgtype.Timestamptz {
 		return pgtype.Timestamptz{}
 	}
 	return pgtype.Timestamptz{Time: *t, Valid: true}
+}
+
+func Date(d *pgtype.Date) pgtype.Date {
+	if d == nil {
+		return pgtype.Date{}
+	}
+	return *d
+}
+
+func DateOrNil(d pgtype.Date) *pgtype.Date {
+	if !d.Valid {
+		return nil
+	}
+	return &d
 }
 
 func Int(n *int32) pgtype.Int4 {

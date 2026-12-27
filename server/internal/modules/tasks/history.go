@@ -76,7 +76,7 @@ func takeSnapshot(t *Task) snapshot {
 	slices.Sort(labels)
 	s := snapshot{descriptionVersion: t.descriptionVersion, status: *t.StatusID, blockers: slices.Clone(t.BlockedBy), plain: map[string]any{
 		"title": *t.Title, "type": *t.Type, "priority": *t.Priority, "project": valueOrNil(t.Project), "assignee": valueOrNil(t.AssigneeID),
-		"labels": labels, "dueAt": valueOrNil(t.DueAt), "estimate": valueOrNil(t.Estimate),
+		"labels": labels, "dueAt": valueOrNil(t.DueAt), "dueOn": valueOrNil(t.DueOn), "estimate": valueOrNil(t.Estimate),
 	}}
 	if t.ParentID != nil {
 		s.parent = []pgtype.UUID{*t.ParentID}

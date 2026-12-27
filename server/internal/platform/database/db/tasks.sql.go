@@ -44,23 +44,26 @@ func (q *Queries) ClearBlockers(ctx context.Context, arg ClearBlockersParams) er
 const createTask = `-- name: CreateTask :exec
 WITH ticket AS (
     UPDATE teams SET last_number = last_number + 1 WHERE teams.id = $1 RETURNING last_number
+), picked AS (
+    SELECT s.category FROM statuses s WHERE s.team_id = $1 AND s.id = $2::text
 )
 INSERT INTO tasks (team_id, id, ticket_number, title, description, status_id, rank, type, priority,
-    project, assignee_id, labels, due_at, estimate, parent_id, completed_at)
-SELECT $1, $2, last_number, $3, $4, $5::text,
+    project, assignee_id, labels, due_at, due_on, estimate, parent_id, created_by, started_at, completed_at, canceled_at)
+SELECT $1, $3, last_number, $4, $5, $2::text,
     $6, $7, $8, $9, $10,
-    $11::text[], $12, $13, $14,
-    CASE WHEN EXISTS (SELECT 1 FROM statuses s WHERE s.team_id = $1
-        AND s.id = $5::text AND s.category = 'done') THEN now() END
+    $11::text[], $12, $13, $14, $15, $16,
+    CASE WHEN (SELECT category FROM picked) = 'inProgress' THEN now() END,
+    CASE WHEN (SELECT category FROM picked) = 'done' THEN now() END,
+    CASE WHEN (SELECT category FROM picked) = 'canceled' THEN now() END
 FROM ticket
 `
 
 type CreateTaskParams struct {
 	TeamID      pgtype.UUID
+	StatusID    string
 	ID          pgtype.UUID
 	Title       string
 	Description string
-	StatusID    string
 	Rank        string
 	Type        string
 	Priority    int32
@@ -68,17 +71,19 @@ type CreateTaskParams struct {
 	AssigneeID  pgtype.UUID
 	Labels      []string
 	DueAt       pgtype.Timestamptz
+	DueOn       pgtype.Date
 	Estimate    pgtype.Int4
 	ParentID    pgtype.UUID
+	CreatedBy   pgtype.UUID
 }
 
 func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) error {
 	_, err := q.db.Exec(ctx, createTask,
 		arg.TeamID,
+		arg.StatusID,
 		arg.ID,
 		arg.Title,
 		arg.Description,
-		arg.StatusID,
 		arg.Rank,
 		arg.Type,
 		arg.Priority,
@@ -86,8 +91,10 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) error {
 		arg.AssigneeID,
 		arg.Labels,
 		arg.DueAt,
+		arg.DueOn,
 		arg.Estimate,
 		arg.ParentID,
+		arg.CreatedBy,
 	)
 	return err
 }
@@ -170,8 +177,8 @@ func (q *Queries) ListStatuses(ctx context.Context, teamID pgtype.UUID) ([]ListS
 
 const listTasks = `-- name: ListTasks :many
 SELECT t.id, t.ticket_number, t.title, t.description, t.description_version, t.status_id, t.rank, t.type,
-    t.priority, t.project, t.assignee_id, t.labels, t.due_at, t.estimate, t.parent_id, t.version,
-    t.created_at, t.updated_at, t.completed_at,
+    t.priority, t.project, t.assignee_id, t.labels, t.due_at, t.due_on, t.estimate, t.parent_id, t.version,
+    t.created_by, t.created_at, t.updated_at, t.started_at, t.completed_at, t.canceled_at,
     ARRAY(SELECT b.blocked_by FROM task_blocks b
           WHERE b.team_id = t.team_id AND b.task_id = t.id ORDER BY b.blocked_by)::uuid[] AS blocked_by
 FROM tasks t WHERE t.team_id = $1 AND t.id = ANY($2::uuid[])
@@ -196,12 +203,16 @@ type ListTasksRow struct {
 	AssigneeID         pgtype.UUID
 	Labels             []string
 	DueAt              pgtype.Timestamptz
+	DueOn              pgtype.Date
 	Estimate           pgtype.Int4
 	ParentID           pgtype.UUID
 	Version            int64
+	CreatedBy          pgtype.UUID
 	CreatedAt          pgtype.Timestamptz
 	UpdatedAt          pgtype.Timestamptz
+	StartedAt          pgtype.Timestamptz
 	CompletedAt        pgtype.Timestamptz
+	CanceledAt         pgtype.Timestamptz
 	BlockedBy          []pgtype.UUID
 }
 
@@ -228,12 +239,16 @@ func (q *Queries) ListTasks(ctx context.Context, arg ListTasksParams) ([]ListTas
 			&i.AssigneeID,
 			&i.Labels,
 			&i.DueAt,
+			&i.DueOn,
 			&i.Estimate,
 			&i.ParentID,
 			&i.Version,
+			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.StartedAt,
 			&i.CompletedAt,
+			&i.CanceledAt,
 			&i.BlockedBy,
 		); err != nil {
 			return nil, err
@@ -271,21 +286,27 @@ func (q *Queries) ParentRules(ctx context.Context, arg ParentRulesParams) (Paren
 }
 
 const updateTask = `-- name: UpdateTask :exec
+WITH picked AS (
+    SELECT s.category FROM statuses s WHERE s.team_id = $1 AND s.id = $2::text
+)
 UPDATE tasks t SET
-    title = $1, description = $2, status_id = $3, rank = $4,
-    type = $5, priority = $6, project = $7, assignee_id = $8,
-    labels = $9::text[], due_at = $10, estimate = $11, parent_id = $12,
-    completed_at = CASE WHEN EXISTS (SELECT 1 FROM statuses s WHERE s.team_id = t.team_id
-        AND s.id = $3 AND s.category = 'done') THEN coalesce(t.completed_at, now()) END,
-    description_version = CASE WHEN t.description = $2 THEN t.description_version ELSE t.version + 1 END,
+    title = $3, description = $4, status_id = $2::text, rank = $5,
+    type = $6, priority = $7, project = $8, assignee_id = $9,
+    labels = $10::text[], due_at = $11, due_on = $12, estimate = $13,
+    parent_id = $14,
+    started_at = coalesce(t.started_at, CASE WHEN (SELECT category FROM picked) = 'inProgress' THEN now() END),
+    completed_at = CASE WHEN (SELECT category FROM picked) = 'done' THEN coalesce(t.completed_at, now()) END,
+    canceled_at = CASE WHEN (SELECT category FROM picked) = 'canceled' THEN coalesce(t.canceled_at, now()) END,
+    description_version = CASE WHEN t.description = $4 THEN t.description_version ELSE t.version + 1 END,
     version = t.version + 1, updated_at = now()
-WHERE t.team_id = $13 AND t.id = $14
+WHERE t.team_id = $1 AND t.id = $15
 `
 
 type UpdateTaskParams struct {
+	TeamID      pgtype.UUID
+	StatusID    string
 	Title       string
 	Description string
-	StatusID    string
 	Rank        string
 	Type        string
 	Priority    int32
@@ -293,17 +314,19 @@ type UpdateTaskParams struct {
 	AssigneeID  pgtype.UUID
 	Labels      []string
 	DueAt       pgtype.Timestamptz
+	DueOn       pgtype.Date
 	Estimate    pgtype.Int4
 	ParentID    pgtype.UUID
-	TeamID      pgtype.UUID
 	ID          pgtype.UUID
 }
 
+// started_at keeps the first time. The other two are cleared when the task leaves that column.
 func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) error {
 	_, err := q.db.Exec(ctx, updateTask,
+		arg.TeamID,
+		arg.StatusID,
 		arg.Title,
 		arg.Description,
-		arg.StatusID,
 		arg.Rank,
 		arg.Type,
 		arg.Priority,
@@ -311,9 +334,9 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) error {
 		arg.AssigneeID,
 		arg.Labels,
 		arg.DueAt,
+		arg.DueOn,
 		arg.Estimate,
 		arg.ParentID,
-		arg.TeamID,
 		arg.ID,
 	)
 	return err

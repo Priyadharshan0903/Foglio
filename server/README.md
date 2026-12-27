@@ -172,6 +172,8 @@ Only a story can have sub-items, one level deep. The server refuses a story with
 
 To catch up, start at cursor 0, apply each page, save its `cursor` and continue while `hasMore` is true. An item without content was deleted. Changes are never pruned, so an old cursor always works. Add `kind`, as in `?after=40&kind=note`, to read only some kinds. Keep a separate cursor for each combination.
 
+A due date is a day, `dueOn`. Older apps send and read `dueAt`, a moment, and the server keeps the two together. `createdBy`, `startedAt`, `completedAt` and `canceledAt` are set by the server. Migration `00012` fills in `createdBy` and `dueOn` for older tasks. It cannot know when they started, so `startedAt` stays empty.
+
 Migration `00011` adds the history. Edits made before it are not in it. A status keeps the name it had at the time, and a parent or blocker keeps its ticket number. For a description, only the fact that it changed is saved.
 
 ## Team notes

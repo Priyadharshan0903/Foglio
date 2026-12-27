@@ -119,3 +119,76 @@ func TestEveryTeamGetsStatuses(t *testing.T) {
 		}
 	}
 }
+
+// Tasks and notes from before migration 00012 get the day and the person they had. The
+// server from before it keeps saving tasks while the new one starts.
+func TestTaskDatesForOldRows(t *testing.T) {
+	ctx, pool := testkit.Database(t)
+	if err := database.MigrateTo(ctx, pool, 11); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO users (id, issuer, subject) VALUES ($1, 'test', 'alice'), ($2, 'test', 'bob')`, testkit.ID(1), testkit.ID(2))
+	exec(`INSERT INTO organizations (id, name) VALUES ($1, 'Studio')`, testkit.ID(3))
+	exec(`INSERT INTO teams (id, org_id, name, ticket_key) VALUES ($1, $2, 'Platform', 'PLAT')`, testkit.ID(4), testkit.ID(3))
+	const addTask = `INSERT INTO tasks (team_id, id, ticket_number, title, status_id, rank, type, priority, due_at)
+		SELECT id, $1, $2, 'Old', 'todo', 'n', 'task', 0, $3::timestamptz FROM teams`
+	dates := []struct{ at, day string }{
+		{"2026-03-01T00:00:00+05:30", "2026-03-01"}, {"2026-03-01T00:00:00-08:00", "2026-03-01"},
+		{"2026-03-01T00:00:00Z", "2026-03-01"}, {"9999-12-31T23:59:59Z", "9999-12-31"},
+	}
+	for i, date := range dates {
+		exec(addTask, testkit.ID(10+i), i+1, date.at)
+	}
+	exec(addTask, testkit.ID(20), 20, nil)
+	exec(`INSERT INTO notes (team_id, id, title, body, folder) SELECT id, $1, '', '', 'Work' FROM teams`, testkit.ID(30))
+	exec(`INSERT INTO changes (team_id, seq, kind, entity_id, actor_id) SELECT id, 1, 'task', $1, $2 FROM teams`, testkit.ID(10), testkit.ID(2))
+	exec(`INSERT INTO changes (team_id, seq, kind, entity_id, actor_id) SELECT id, 2, 'task', $1, $2 FROM teams`, testkit.ID(10), testkit.ID(1))
+	exec(`INSERT INTO changes (team_id, seq, kind, entity_id, actor_id) SELECT id, 3, 'note', $1, $2 FROM teams`, testkit.ID(30), testkit.ID(1))
+
+	if err := testkit.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	day := func(task int) string {
+		t.Helper()
+		var day string
+		if err := pool.QueryRow(ctx, "SELECT coalesce(due_on::text, '') FROM tasks WHERE id = $1", testkit.ID(task)).Scan(&day); err != nil {
+			t.Fatal(err)
+		}
+		return day
+	}
+	for i, date := range dates {
+		if got := day(10 + i); got != date.day {
+			t.Errorf("%s became %s, want %s", date.at, got, date.day)
+		}
+	}
+	if got := day(20); got != "" {
+		t.Errorf("a task without a due date got %s", got)
+	}
+	var task, note, unknown pgtype.UUID
+	if err := pool.QueryRow(ctx, `SELECT (SELECT created_by FROM tasks WHERE id = $1), (SELECT created_by FROM notes), (SELECT created_by FROM tasks WHERE id = $2)`,
+		testkit.ID(10), testkit.ID(20)).Scan(&task, &note, &unknown); err != nil || task.String() != testkit.ID(2) || note.String() != testkit.ID(1) || unknown.Valid {
+		t.Errorf("creators are %v, %v and %v: %v", task, note, unknown, err)
+	}
+
+	exec(addTask, testkit.ID(21), 21, "2026-05-01T00:00:00+05:30")
+	if got := day(21); got != "2026-05-01" {
+		t.Errorf("a task from the previous server got %q", got)
+	}
+	exec("UPDATE tasks SET due_at = '2026-06-01T00:00:00Z' WHERE id = $1", testkit.ID(21))
+	if got := day(21); got != "2026-06-01" {
+		t.Errorf("a date moved by the previous server is %q", got)
+	}
+	exec("UPDATE tasks SET due_at = NULL WHERE id = $1", testkit.ID(21))
+	if got := day(21); got != "" {
+		t.Errorf("a date cleared by the previous server is still %q", got)
+	}
+	if err := database.MigrateTo(ctx, pool, 11); err != nil {
+		t.Fatal(err)
+	}
+}

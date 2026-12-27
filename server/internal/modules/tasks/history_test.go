@@ -59,7 +59,7 @@ func TestTaskHistory(t *testing.T) {
 		{`{"project":null,"estimate":null}`, map[string][2]any{"project": {"Website", nil}, "estimate": {3.0, nil}}},
 		{`{"assigneeId":"` + s.UserA + `"}`, map[string][2]any{"assignee": {nil, s.UserA}}},
 		{`{"labels":["ui","api"]}`, map[string][2]any{"labels": {[]any{}, []any{"api", "ui"}}}},
-		{`{"dueAt":"2026-12-31T05:30:00+05:30"}`, map[string][2]any{"dueAt": {nil, "2026-12-31T00:00:00Z"}}},
+		{`{"dueAt":"2026-12-31T05:30:00+05:30"}`, map[string][2]any{"dueAt": {nil, "2026-12-31T00:00:00Z"}, "dueOn": {nil, "2026-12-31"}}},
 		{`{"parentId":"` + testkit.ID(2) + `"}`, map[string][2]any{"parent": {nil, ticket(2)}}},
 		{`{"parentId":"` + testkit.ID(3) + `"}`, map[string][2]any{"parent": {ticket(2), ticket(3)}}},
 		{`{"blockedBy":["` + testkit.ID(3) + `","` + testkit.ID(2) + `"]}`, map[string][2]any{"blockedBy": {[]any{}, []any{ticket(2), ticket(3)}}}},
