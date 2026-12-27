@@ -60,6 +60,8 @@ final class Store {
 
     /// Set by team sync, and empty in Personal.
     var pullRequests: [UUID: [TaskPullRequest]] = [:]
+    /// Set by team sync, and empty in Personal.
+    var taskDetails: [UUID: TeamTaskDetails] = [:]
     /// Set by team sync, and empty in Personal. Includes people who left.
     var people: [TeamPerson] = []
     /// Set by team sync, and empty in Personal.
@@ -1043,7 +1045,7 @@ final class Store {
         write(taskWorkspace, to: workspaceURL)
     }
 
-    /// Gives a restored task a new ID, because the server never reuses a deleted one.
+    /// For an undo after someone deleted the task for good, because the server never reuses an ID.
     func replaceTaskID(_ old: UUID) {
         guard let index = tasks.firstIndex(where: { $0.id == old }) else { return }
         let new = UUID()

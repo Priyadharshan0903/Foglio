@@ -49,6 +49,7 @@ final class AppState {
             if showingDeletedNotes {
                 showingDeletedNotes = false
             }
+            if showingDeletedTasks { showingDeletedTasks = false }
         }
     }
     var showingDeletedNotes = false {
@@ -57,6 +58,8 @@ final class AppState {
             endNoteSelection()
         }
     }
+    /// Only a team keeps deleted tasks.
+    var showingDeletedTasks = false { didSet { search = "" } }
     var search: String = ""
 
     /// Project shown in Tasks, chosen in the sidebar or the task filters.
@@ -173,6 +176,7 @@ final class AppState {
 
     func resetForWorkspace(teamID: UUID?) {
         search = ""
+        showingDeletedTasks = false
         taskProject = nil
         folderFilter = nil
         activeNoteId = nil

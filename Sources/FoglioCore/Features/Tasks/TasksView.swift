@@ -201,6 +201,7 @@ struct TasksView: View {
             items.append(DropdownOption("Rename list…", .pencil) { laneEdit = LaneEdit(lane: selectedList, text: selectedList.rawValue) })
             items.append(DropdownOption("Delete list…", .trash, enabled: store.lanes.count > 1) { pendingLaneDeletion = selectedList })
         }
+        if store.isTeam { items += [.divider, DropdownOption("Recently deleted", .trash) { state.showingDeletedTasks = true }] }
         return items
     }
 

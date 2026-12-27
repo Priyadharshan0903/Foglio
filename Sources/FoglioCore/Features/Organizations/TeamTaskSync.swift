@@ -20,6 +20,12 @@ final class TeamTaskSync {
         var fields: TeamTaskFields
         /// Set before sending, so a lost response is not mistaken for a teammate's edit.
         var sentDescription: String?
+
+        func withoutLinks(to deleted: Set<UUID>) -> Confirmed {
+            var result = self
+            result.fields = fields.withoutLinks(to: deleted)
+            return result
+        }
     }
     private struct Saved: Codable, Equatable {
         var cursor = 0
@@ -31,10 +37,16 @@ final class TeamTaskSync {
         var people: [TeamPerson]?
         /// The last known labels, projects and cycles, for work offline.
         var plan: TeamPlan?
-        /// Which fields the version that wrote this knew. Absent in files from before links were shared, and 1 before cycles.
+        /// The moment that stands for each confirmed due day in this library. In another time
+        /// zone it can be on a different day, which is not an edit. Absent in files from
+        /// before days were shared.
+        var dueDates: [UUID: Date]?
+        /// Absent in files from before they were shown.
+        var details: [UUID: TeamTaskDetails]?
+        /// Which fields the version that wrote this knew. Absent in files from before links were shared, 1 before cycles and 2 before due days.
         var format: Int?
         /// Raise this when tasks gain a field, so that everything is read once more.
-        static let currentFormat = 2
+        static let currentFormat = 3
     }
 
     private let store: Store
@@ -49,6 +61,8 @@ final class TeamTaskSync {
     private var planLoaded = false
     /// Called with the old and new name of a project, because this Mac also uses names to find it.
     private let renamed: (String, String) -> Void
+    /// The last confirmed version of the tasks that were deleted here since the team was opened, for undo.
+    private var undoable: [UUID: Confirmed] = [:]
     private var stopped = false
     private var running = false
     private var url: URL { store.root.appendingPathComponent("team-sync.json") }
@@ -59,9 +73,11 @@ final class TeamTaskSync {
         saved = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) } ?? Saved()
         // Reading from the start finds what an older version skipped.
         if saved.pullRequests == nil || saved.people == nil || saved.format != Saved.currentFormat { saved.cursor = 0 }
+        for id in saved.confirmed.keys { saved.confirmed[id]?.fields.settleDueDay() }
         store.pullRequests = saved.pullRequests ?? [:]
         store.people = saved.people ?? []
         store.plan = saved.plan ?? TeamPlan()
+        store.taskDetails = saved.details ?? [:]
         (saved.pullRequests, saved.people, saved.format) = (store.pullRequests, store.people, Saved.currentFormat)
     }
 
@@ -107,6 +123,7 @@ final class TeamTaskSync {
             guard !stopped else { return false }
         }
         show(pullRequests: changed)
+        show(details: changed)
         await updatePlan(plan)
         guard !stopped else { return false }
         // The cursor stays, so the rest is read again once the task closes.
@@ -187,6 +204,13 @@ final class TeamTaskSync {
         saved.pullRequests = all
     }
 
+    private func show(details changed: [UUID: TeamTask?]) {
+        var all = store.taskDetails
+        for (id, task) in changed { all[id] = task?.details }
+        if all != store.taskDetails { store.taskDetails = all }
+        saved.details = all
+    }
+
     func link(_ url: String, to task: UUID) async throws {
         let updated = try await api.linkPullRequest(team: team.id, task: task, url: url)
         if !stopped { show(pullRequests: [task: updated]) }
@@ -207,18 +231,20 @@ final class TeamTaskSync {
         if !first { next.ranks = TeamRank.assign(store.manuallyOrderedTasks.map(\.id), keeping: next.ranks) }
         if complete { next.confirmed = next.confirmed.filter { changed[$0.key] != nil } }
         let deleted = Set(store.taskWorkspace.deletedTasks ?? [])
-        var tasks = store.tasks, removed = Set<UUID>(), copies: [(note: Note, ticketID: String)] = []
+        var skipped = false, tasks = store.tasks, removed = Set<UUID>(), copies: [(note: Note, ticketID: String)] = []
         let known = Set(tasks.map(\.id)).union(changed.compactMap { $0.value?.id })
         var positions = Dictionary(uniqueKeysWithValues: tasks.enumerated().map { ($1.id, $0) })
 
+        for i in tasks.indices { keepDueDay(of: &tasks[i], next) }
         for (id, server) in changed {
             guard let server else {
-                // A task the server never confirmed was restored here after being
-                // deleted. It is sent again under a new ID.
+                // One without a confirmed version came back here with an undo, and is restored when changes are sent.
                 if next.confirmed.removeValue(forKey: id) != nil { removed.insert(id) }
                 continue
             }
             let before = next.confirmed[id]
+            // Until the delete is sent it can be undone. The change is read again then.
+            if deleted.contains(id), before != nil { skipped = true; continue }
             next.confirmed[id] = Confirmed(ticketNumber: server.ticketNumber, version: server.version, fields: server.fields)
             if deleted.contains(id) { continue }
             guard let index = positions[id] else {
@@ -248,10 +274,12 @@ final class TeamTaskSync {
             next.ranks[id] = merged.rank
         }
 
+        if !removed.isEmpty { next.confirmed = next.confirmed.mapValues { $0.withoutLinks(to: removed) } }
+
         // A confirmed task that is missing here without being deleted was lost, for
         // example with a damaged file. Read the whole team again to get it back.
         let lost = next.confirmed.keys.contains { positions[$0] == nil && !deleted.contains($0) }
-        next.cursor = lost && !complete ? 0 : cursor
+        next.cursor = lost && !complete ? 0 : !skipped ? cursor : complete ? 0 : saved.cursor
 
         tasks.removeAll { removed.contains($0.id) }
         for i in tasks.indices {
@@ -285,7 +313,7 @@ final class TeamTaskSync {
         var task = TaskItem(id: server.id, label: server.fields.title, lane: store.defaultLane, createdAt: server.createdAt)
         var empty = server.fields
         empty.description = ""; empty.statusId = ""; empty.type = .task; empty.priority = 0; empty.assigneeId = nil; empty.project = nil
-        empty.labels = []; empty.cycleId = nil; empty.dueAt = nil; empty.estimate = nil; empty.parentId = nil
+        empty.labels = []; empty.cycleId = nil; empty.dueOn = nil; empty.estimate = nil; empty.parentId = nil
         for (_, path) in TeamTaskFields.links { empty[keyPath: path] = [] }
         write(server.fields, over: empty, to: &task, completedAt: server.completedAt)
         return task
@@ -309,13 +337,32 @@ final class TeamTaskSync {
         if new.project != old.project { task.project = new.project }
         if new.labels != old.labels { task.labels = new.labels }
         if new.cycleId != old.cycleId { task.cycleID = new.cycleId }
-        if new.dueAt != old.dueAt { task.dueDate = new.dueAt }
+        if new.dueOn != old.dueOn { task.dueDate = new.dueOn?.date() }
         if new.estimate != old.estimate { task.estimate = new.estimate }
         if new.parentId != old.parentId { task.parentID = new.parentId }
         if new.blockedBy != old.blockedBy { task.blockedBy = new.blockedBy }
         if new.relatesTo != old.relatesTo { task.relatedTo = new.relatesTo }
         if new.duplicates != old.duplicates { task.duplicateOf = new.duplicates }
     }
+
+    /// After travelling to another time zone, the same moment can be on another day.
+    private func keepDueDay(of task: inout TaskItem, _ saved: Saved) {
+        guard let day = saved.confirmed[task.id]?.fields.dueOn, let date = task.dueDate, CalendarDay(date) != day,
+              saved.dueDates?[task.id] == Self.wholeSeconds(date) else { return }
+        task.dueDate = day.date()
+    }
+
+    private func noteDueDates() {
+        var dates: [UUID: Date] = [:]
+        for task in store.tasks {
+            guard let day = saved.confirmed[task.id]?.fields.dueOn, let date = task.dueDate else { continue }
+            dates[task.id] = CalendarDay(date) == day ? Self.wholeSeconds(date) : saved.dueDates?[task.id]
+        }
+        saved.dueDates = dates
+    }
+
+    /// The library is saved that way.
+    private static func wholeSeconds(_ date: Date) -> Date { Date(timeIntervalSince1970: date.timeIntervalSince1970.rounded(.down)) }
 
     // MARK: - Sending
 
@@ -338,9 +385,8 @@ final class TeamTaskSync {
                 saved.confirmed[id] = Confirmed(ticketNumber: task.ticketNumber, version: task.version, fields: fields)
                 sent = true
             } catch let error as WorkspaceError where error.status == 409 {
-                // Undoing a delete brings back an ID the server has retired.
                 guard !stopped else { return false }
-                store.replaceTaskID(id)
+                if try await restore(id) { sent = true }
             } catch let error as WorkspaceError where error.status == 400 {
                 outcome.problem = problem(id, error)
             }
@@ -349,7 +395,7 @@ final class TeamTaskSync {
 
         let known = Set(store.tasks.map(\.id))
         let edited = store.tasks.filter { task in
-            guard let confirmed = saved.confirmed[task.id], let rank = saved.ranks[task.id] else { return false }
+            guard let confirmed = confirmed(task.id), let rank = saved.ranks[task.id] else { return false }
             return TeamTaskFields(task, rank: rank, in: store, known: known, confirmed: confirmed.fields.statusId) != confirmed.fields
         }
         // An edit can depend on one to another task, such as moving the last sub-item away
@@ -374,7 +420,8 @@ final class TeamTaskSync {
             if saved.confirmed[id] != nil {
                 do { try await api.deleteTask(team: team.id, id: id) } catch let error as WorkspaceError where error.status == 404 {}
                 guard !stopped else { return false }
-                saved.confirmed[id] = nil
+                undoable[id] = saved.confirmed.removeValue(forKey: id)
+                saved.confirmed = saved.confirmed.mapValues { $0.withoutLinks(to: [id]) }
                 try save()
                 sent = true
             }
@@ -383,9 +430,30 @@ final class TeamTaskSync {
         return sent
     }
 
+    /// Undoing a delete brings back an ID that the server has in its trash. The task gets its
+    /// place on the board back, and what teammates changed before the delete is read next.
+    private func restore(_ id: UUID) async throws -> Bool {
+        let task: TeamTask
+        do { task = try await api.restoreTask(team: team.id, id: id) } catch let error as WorkspaceError where error.status == 404 {
+            if !stopped { store.replaceTaskID(id) }
+            return false
+        }
+        guard !stopped else { return false }
+        let confirmed = undoable.removeValue(forKey: id) ?? Confirmed(ticketNumber: task.ticketNumber, version: task.version, fields: task.fields)
+        saved.confirmed[id] = confirmed
+        saved.ranks[id] = confirmed.fields.rank
+        let ranks = saved.ranks
+        let order = store.manuallyOrderedTasks.map(\.id).sorted { (ranks[$0] ?? "", $0.uuidString) < (ranks[$1] ?? "", $1.uuidString) }
+        guard store.applyTeamTasks(store.tasks, order: order) else { throw storageError }
+        return true
+    }
+
+    /// Without links to tasks that were deleted here, because those are not removed from it one by one.
+    private func confirmed(_ id: UUID) -> Confirmed? { saved.confirmed[id]?.withoutLinks(to: Set(store.taskWorkspace.deletedTasks ?? [])) }
+
     /// Sends what changed since the last confirmed version. Returns whether there was anything to send.
     private func update(_ id: UUID, to edited: TeamTaskFields? = nil) async throws -> Bool {
-        guard var confirmed = saved.confirmed[id], let fields = edited ?? fields(of: id), fields != confirmed.fields else { return false }
+        guard var confirmed = confirmed(id), let fields = edited ?? fields(of: id), fields != confirmed.fields else { return false }
         var changes = fields.changes(from: confirmed.fields)
         if changes["description"] != nil {
             changes["baseVersion"] = confirmed.version
@@ -406,7 +474,7 @@ final class TeamTaskSync {
     /// Undoes the part of an edit that the server will not accept because of something a
     /// teammate did, and sends the rest. Otherwise it would be refused again on every sync.
     private func settle(_ id: UUID, _ error: WorkspaceError, _ outcome: inout Outcome) async throws -> Bool {
-        guard let confirmed = saved.confirmed[id], let edited = fields(of: id) else { return false }
+        guard let confirmed = confirmed(id), let edited = fields(of: id) else { return false }
         let kept = edited.withoutReferences(confirmed.fields)
         guard kept != edited, store.editingTaskIds.isEmpty else {
             outcome.problem = problem(id, error)
@@ -448,6 +516,7 @@ final class TeamTaskSync {
     }
 
     private func save() throws {
+        noteDueDates()
         guard saved != written else { return }
         do {
             try JSONEncoder().encode(saved).write(to: url, options: .atomic)

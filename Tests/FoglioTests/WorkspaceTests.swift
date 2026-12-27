@@ -110,6 +110,15 @@ final class FixtureWorkspaceAPI: WorkspaceAPI {
         try await server(team).updateTask(team: team, id: id, fields: fields)
     }
     func deleteTask(team: UUID, id: UUID) async throws { try await server(team).deleteTask(team: team, id: id) }
+    func trash(team: UUID) async throws -> TeamTrash { try await server(team).trash(team: team) }
+    func eraseTask(team: UUID, id: UUID) async throws {
+        try answer()
+        try await server(team).eraseTask(team: team, id: id)
+    }
+    func restoreTask(team: UUID, id: UUID) async throws -> TeamTask {
+        try answer()
+        return try await server(team).restoreTask(team: team, id: id)
+    }
     func linkPullRequest(team: UUID, task: UUID, url: String) async throws -> TeamTask {
         try await server(team).linkPullRequest(team: team, task: task, url: url)
     }
@@ -331,6 +340,7 @@ private func checkDisposableAPIIfRequested() async {
         await linkScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, first: owner, second: guest)
         await planScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, other: added.organizations[0].teams.first { $0.ticketKey == "PLAT" }!, owner: owner, member: guest)
         await cycleScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, owner: owner, member: guest)
+        await trashScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, first: owner, second: guest)
         await noteScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, first: owner, second: guest)
         await checkPullRequests(port: port, owner: owner, guest: guest, team: added.organizations[0].teams.first { $0.id == id }!)
         try await checkMembers(organization: organization.id, owner: owner, guest: guest)

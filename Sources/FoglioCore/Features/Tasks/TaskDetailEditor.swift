@@ -304,11 +304,20 @@ struct TaskDetailEditor: View {
             property("Estimate") { estimateField }
             if !isNew {
                 divider
-                property("Created") {
-                    Text(task.createdAt.formatted(.dateTime.day().month(.abbreviated).year())).font(Theme.font(.label))
-                        .foregroundStyle(theme.muted).padding(.leading, 8)
+                fact("Created", task.createdAt)
+                if let details = store.taskDetails[task.id] {
+                    if let id = details.createdBy { fact("Created by", store.people.first { $0.id == id }?.label ?? "Former member") }
+                    if let date = details.startedAt { fact("Started", date) }
+                    if let date = details.canceledAt { fact("Canceled", date) }
                 }
             }
+        }
+    }
+
+    private func fact(_ title: String, _ date: Date) -> some View { fact(title, date.formatted(.dateTime.day().month(.abbreviated).year())) }
+    private func fact(_ title: String, _ value: String) -> some View {
+        property(title) {
+            Text(value).font(Theme.font(.label)).foregroundStyle(theme.muted).padding(.leading, 8).lineLimit(1).help(value)
         }
     }
 

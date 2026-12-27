@@ -139,8 +139,16 @@ struct MainWindowView: View {
             NotesView(state: state, store: store)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .tasks:
+            #if FOGLIO_DEV
+            if state.showingDeletedTasks, let workspaces, workspaces.activeTeam != nil {
+                DeletedTasks(state: state, session: workspaces)
+            } else {
+                TasksView(state: state, store: store).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            #else
             TasksView(state: state, store: store)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            #endif
         case .settings:
             #if FOGLIO_DEV
             SettingsView(state: state, store: store, initialPane: workspaces == nil ? .appearance : .organizations)
