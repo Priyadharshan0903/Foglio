@@ -294,6 +294,7 @@ func renderSettingsPreviewsIfRequested() {
         render("integrations-\(name)", width: 900, height: 420,
                content: SettingsView(state: state, store: team, initialPane: .integrations).environment(\.theme, state.theme).environment(session))
     }
+    renderInboxPreviews(session: session, api: api, calendar: calendar) { render($0, width: $1, height: $2, content: $3) }
     session.usePersonal()
     state.section = .settings
     #endif
