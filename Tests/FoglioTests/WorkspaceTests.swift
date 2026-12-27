@@ -68,6 +68,18 @@ final class FixtureWorkspaceAPI: WorkspaceAPI {
         return servers[team]!
     }
     func statuses(team: UUID) async throws -> [TaskBoardStatus] { try await server(team).statuses(team: team) }
+    func addStatus(team: UUID, fields: [String: Any]) async throws -> [TaskBoardStatus] {
+        try answer()
+        return try await server(team).addStatus(team: team, fields: fields)
+    }
+    func editStatus(team: UUID, id: String, fields: [String: Any]) async throws -> [TaskBoardStatus] {
+        try answer()
+        return try await server(team).editStatus(team: team, id: id, fields: fields)
+    }
+    func deleteStatus(team: UUID, id: String, movingTasksTo destination: String?) async throws {
+        try answer()
+        try await server(team).deleteStatus(team: team, id: id, movingTasksTo: destination)
+    }
     func members(team: UUID) async throws -> [OrganizationMember] { try await server(team).members(team: team) }
     func changes(team: UUID, after: Int) async throws -> TeamChanges { try await server(team).changes(team: team, after: after) }
     func createTask(team: UUID, id: UUID, fields: [String: Any]) async throws -> TeamTask {
@@ -294,6 +306,7 @@ private func checkDisposableAPIIfRequested() async {
             Check.expect(error.inputRejected, "the client recognizes an invalid invite response")
         }
         await syncScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, first: owner, second: guest)
+        await statusScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, owner: owner, member: guest)
         await noteScenarios("Go server", team: added.organizations[0].teams.first { $0.id == id }!, first: owner, second: guest)
         await checkPullRequests(port: port, owner: owner, guest: guest, team: added.organizations[0].teams.first { $0.id == id }!)
         try await checkMembers(organization: organization.id, owner: owner, guest: guest)

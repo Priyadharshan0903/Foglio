@@ -37,6 +37,9 @@ enum Mark: Int, CaseIterable {
         case .coral: (0x9A4B3B, 0xEFAE9F, 0xFBE1DB, 0xE0988A)
         }
     }
+    var name: String { "\(self)".capitalized }
+    /// What a team's server stores for this color.
+    var code: String { String(format: "#%06x", hex.tone) }
     /// Readable as text, on a page or on `soft`.
     func color(_ theme: Theme) -> Color { Color(hex: theme.isDark ? hex.darkInk : hex.ink) }
     /// For icons, bars and washes that carry no text.
