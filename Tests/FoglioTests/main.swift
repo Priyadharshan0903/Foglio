@@ -66,6 +66,7 @@ Task { @MainActor in
     await teamTaskSyncTests()
     await teamStatusTests()
     await teamStatusEditingTests()
+    await teamPlanTests()
     await teamAssigneeTests()
     await teamNoteSyncTests()
     await workspaceTests()

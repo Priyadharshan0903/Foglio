@@ -38,6 +38,7 @@ struct ThemedDatePicker: View {
     @Binding var selection: Date?
     @Binding var isPresented: Bool
     let theme: Theme
+    var title = "Due date"
     private let dates = DatePickerCalendar()
     @Environment(\.quietFields) private var quiet
 
@@ -46,7 +47,7 @@ struct ThemedDatePicker: View {
             HStack(spacing: 7) {
                 GlyphIcon(.calendar).frame(width: 15)
                     .foregroundStyle(selection == nil ? theme.muted : theme.text)
-                Text(selection.map { dates.string($0, template: "yMMMd") } ?? "No due date")
+                Text(selection.map { dates.string($0, template: "yMMMd") } ?? "No \(title.lowercased())")
                     .foregroundStyle(selection == nil ? theme.muted : theme.text)
                     .lineLimit(1)
                 Spacer(minLength: 0)
@@ -56,11 +57,11 @@ struct ThemedDatePicker: View {
                 .hoverHighlight(theme, cornerRadius: Theme.Radius.control, active: !isPresented)
                 .overlay { RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(isPresented ? theme.accentDeep : quiet ? .clear : theme.line) }
                 .contentShape(Rectangle())
-        }.buttonStyle(.flat).modifier(DatePickerFocus(theme: theme)).accessibilityLabel("Due date")
+        }.buttonStyle(.flat).modifier(DatePickerFocus(theme: theme)).accessibilityLabel(title)
             .accessibilityValue(selection.map { dates.string($0, template: "yMMMMd") } ?? "Not set")
-            .help("Choose a due date")
+            .help("Choose a \(title.lowercased())")
             .dropdown(isPresented: $isPresented) {
-                ThemedDateCalendar(selection: $selection, theme: theme, onClose: { isPresented = false })
+                ThemedDateCalendar(selection: $selection, theme: theme, title: title, onClose: { isPresented = false })
             }
     }
 }
@@ -72,14 +73,15 @@ struct ThemedDateCalendar: View {
     let today: Date
     /// Whether there can be no date at all.
     let clearable: Bool
+    let title: String
     let onClose: () -> Void
     @State private var month: Date
     @FocusState private var focusedDay: Date?
 
     init(selection: Binding<Date?>, theme: Theme, dates: DatePickerCalendar = DatePickerCalendar(),
-         today: Date = Clock.now(), clearable: Bool = true, onClose: @escaping () -> Void) {
+         today: Date = Clock.now(), clearable: Bool = true, title: String = "Due date", onClose: @escaping () -> Void) {
         _selection = selection; self.theme = theme; self.dates = dates
-        self.today = dates.calendar.startOfDay(for: today); self.clearable = clearable; self.onClose = onClose
+        self.today = dates.calendar.startOfDay(for: today); self.clearable = clearable; self.title = title; self.onClose = onClose
         _month = State(initialValue: dates.monthStart(selection.wrappedValue ?? today))
     }
 
@@ -107,7 +109,7 @@ struct ThemedDateCalendar: View {
             }
             if clearable {
                 HStack {
-                    Text(selection.map { dates.string($0, template: "yMMMd") } ?? "No due date")
+                    Text(selection.map { dates.string($0, template: "yMMMd") } ?? "No \(title.lowercased())")
                         .font(Theme.font(.caption)).foregroundStyle(theme.muted)
                     Spacer()
                     Button("Clear date") { selection = nil; onClose() }

@@ -424,6 +424,10 @@ final class WorkspaceSession {
         if state.quickNoteId == old { state.quickNoteId = new }
     }
 
+    private func projectRenamed(_ old: String, _ new: String) {
+        if state.taskProject == old { state.taskProject = new }
+    }
+
     func dismissUndoneEdit() { undoneEdit = nil }
 
     /// Waits a moment, so several quick edits are sent together.
@@ -519,7 +523,7 @@ final class WorkspaceSession {
         noteSync?.stop()
         (store.onTaskChange, store.onNoteChange) = (nil, nil)
         store = next
-        sync = team.map { TeamTaskSync(store: next, team: $0, api: api) }
+        sync = team.map { TeamTaskSync(store: next, team: $0, api: api) { [weak self] in self?.projectRenamed($0, $1) } }
         noteSync = team.map { TeamNoteSync(store: next, team: $0, api: api) { [weak self] in self?.follow($0, $1) } }
         if team != nil {
             next.onTaskChange = { [weak self] in self?.scheduleSync() }

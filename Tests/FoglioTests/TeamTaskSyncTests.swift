@@ -27,6 +27,80 @@ final class FakeTeamServer: TeamTaskAPI, TeamStatusAPI {
         return people
     }
 
+    private var plans: [String: [UUID: [String: Any]]] = [:]
+    /// Like a label from before the server listed them, which is not in the change feed.
+    func seed(_ kind: String, _ fields: [String: Any]) {
+        let id = UUID()
+        plans[kind, default: [:]][id] = Self.defaults[kind]!.merging(fields.merging(["id": id.uuidString]) { $1 }) { $1 }
+    }
+    private static let defaults: [String: [String: Any]] = [
+        "label": ["color": NSNull()],
+        "project": ["description": "", "status": "backlog", "leadId": NSNull(), "startOn": NSNull(), "targetOn": NSNull(), "teamIds": [String]()]
+    ]
+    var planReads = 0
+    func plan(team: UUID) async throws -> TeamPlan {
+        planReads += 1
+        func items<Item: TeamPlanItem>() throws -> [Item] { try plans[Item.kind, default: [:]].values.map { try decode($0) as Item }.sorted(by: Item.inOrder) }
+        var plan = TeamPlan()
+        (plan.labels, plan.projects) = (try items(), try items())
+        return plan
+    }
+    func add<Item: TeamPlanItem>(team: UUID, id: UUID, fields: [String: Any]) async throws -> Item {
+        try put(Item.kind, id, Self.defaults[Item.kind]!.merging(["teamIds": [team.uuidString]]) { $1 }.merging(fields.merging(["id": id.uuidString]) { $1 }) { $1 })
+        return try decode(plans[Item.kind]![id]!)
+    }
+    func edit<Item: TeamPlanItem>(team: UUID, id: UUID, fields: [String: Any]) async throws -> Item {
+        guard let old = plans[Item.kind]?[id] else { throw reject(404) }
+        try put(Item.kind, id, old.merging(fields) { $1 })
+        if let name = fields["name"] as? String, name != old["name"] as? String { rename(Item.kind, old["name"] as! String, to: name) }
+        return try decode(plans[Item.kind]![id]!)
+    }
+    func delete<Item: TeamPlanItem>(_ type: Item.Type, team: UUID, id: UUID) async throws {
+        guard let old = plans[Item.kind]?.removeValue(forKey: id) else { throw reject(404) }
+        record(id); planKinds[id] = Item.kind
+        rename(Item.kind, old["name"] as? String ?? "", to: nil)
+    }
+    func share(team: UUID, project: UUID, with other: UUID) async throws -> TeamProject {
+        guard var item = plans["project"]?[project] else { throw reject(404) }
+        item["teamIds"] = (item["teamIds"] as! [String]) + [other.uuidString]
+        try put("project", project, item)
+        return try decode(item)
+    }
+    func unshare(team: UUID, project: UUID, from other: UUID) async throws {
+        guard var item = plans["project"]?[project] else { throw reject(404) }
+        item["teamIds"] = (item["teamIds"] as! [String]).filter { $0 != other.uuidString }
+        try put("project", project, item)
+    }
+    private var planKinds: [UUID: String] = [:]
+    private func put(_ kind: String, _ id: UUID, _ item: [String: Any]) throws {
+        let name = item["name"] as? String
+        if let name, plans[kind, default: [:]].contains(where: { $0.key != id && ($0.value["name"] as? String)?.lowercased() == name.lowercased() }) {
+            throw WorkspaceError(inputRejected: true, status: 409, message: "A \(kind) with this name already exists.")
+        }
+        plans[kind, default: [:]][id] = item
+        planKinds[id] = kind
+        record(id)
+    }
+    private func rename(_ kind: String, _ old: String, to new: String?) {
+        for id in tasks.keys {
+            if kind == "label", let labels = tasks[id]!["labels"] as? [String], labels.contains(old) {
+                tasks[id]!["labels"] = labels.compactMap { $0 == old ? new : $0 }; record(id)
+            }
+            if kind == "project", tasks[id]!["project"] as? String == old { tasks[id]!["project"] = new ?? NSNull(); record(id) }
+        }
+    }
+    /// A new name on a task makes a label or project, and a known one gets the team's spelling.
+    private func adopt(_ task: inout [String: Any]) throws {
+        func name(_ kind: String, _ text: String) throws -> String {
+            if let known = plans[kind, default: [:]].values.compactMap({ $0["name"] as? String }).first(where: { $0.lowercased() == text.lowercased() }) { return known }
+            let id = UUID()
+            try put(kind, id, Self.defaults[kind]!.merging(["id": id.uuidString, "name": text]) { $1 })
+            return text
+        }
+        if let labels = task["labels"] as? [String] { task["labels"] = try labels.map { try name("label", $0) } }
+        if let project = task["project"] as? String { task["project"] = try name("project", project) }
+    }
+
     /// Tells every Mac at once. An older server only changes `columns`.
     func announceColumns() { record(columnsChanged) }
     func statuses(team: UUID) async throws -> [TaskBoardStatus] {
@@ -134,6 +208,7 @@ final class FakeTeamServer: TeamTaskAPI, TeamStatusAPI {
         let all = changed.filter { $0.value > after }.sorted { $0.value < $1.value }
         let page = all.prefix(3)
         return try decode(["cursor": page.last?.value ?? after, "hasMore": all.count > 3, "changes": page.map { id, _ -> [String: Any] in
+            if let kind = planKinds[id] { return ["kind": kind, "id": id.uuidString].merging(plans[kind]?[id].map { [kind: $0] } ?? [:]) { $1 } }
             if id == columnsChanged { return ["kind": "status", "id": team.uuidString, "status": ["statuses": columns]] }
             return ["kind": "task", "id": id.uuidString].merging(full(id).map { ["task": $0] } ?? [:]) { $1 }
         }])
@@ -142,6 +217,8 @@ final class FakeTeamServer: TeamTaskAPI, TeamStatusAPI {
         guard changed[id] == nil else { throw reject(409) }
         try check(fields, id: id)
         try checkParent(fields, id: id)
+        var fields = fields
+        try adopt(&fields)
         lastNumber += 1
         tasks[id] = fields.merging(["id": id.uuidString, "ticketNumber": lastNumber, "version": 1, "createdAt": "2026-01-01T10:00:00.123456Z"]) { $1 }
         if isDone(fields["statusId"]) { tasks[id]!["completedAt"] = "2026-01-02T10:00:00Z" }
@@ -167,6 +244,7 @@ final class FakeTeamServer: TeamTaskAPI, TeamStatusAPI {
             tasks = saved
             throw error
         }
+        try adopt(&task)
         task["version"] = version
         task["completedAt"] = isDone(task["statusId"]) ? task["completedAt"] ?? "2026-01-02T10:00:00Z" : nil
         tasks[id] = task
@@ -202,6 +280,10 @@ final class UnreliableTeamAPI: TeamTaskAPI {
     func statuses(team: UUID) async throws -> [TaskBoardStatus] {
         if offline { throw URLError(.cannotConnectToHost) }
         return try await server.statuses(team: team)
+    }
+    func plan(team: UUID) async throws -> TeamPlan {
+        if offline { throw URLError(.cannotConnectToHost) }
+        return try await server.plan(team: team)
     }
     func members(team: UUID) async throws -> [OrganizationMember] {
         if offline { throw URLError(.cannotConnectToHost) }
