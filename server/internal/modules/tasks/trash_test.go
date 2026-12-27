@@ -33,6 +33,7 @@ func TestTrash(t *testing.T) {
 	s.Send(t, "a", "DELETE", path(story)+"?permanent=true", "", 409)
 	s.Send(t, "a", "DELETE", path(story)+"?permanent=yes", "", 400)
 	s.Send(t, "c", "DELETE", path(story), "", 403)
+	last := s.Send(t, "a", "GET", s.Path+"/changes", "", 200)["cursor"].(float64)
 	op := s.NewOp()
 	for range 2 {
 		s.SendOp(t, "a", "DELETE", path(story), op, "", 204)
@@ -42,7 +43,7 @@ func TestTrash(t *testing.T) {
 	}
 
 	// An app from before the trash sees a deleted task, and cannot change or link to it.
-	page := s.Send(t, "b", "GET", s.Path+"/changes?after=4", "", 200)["changes"].([]any)
+	page := s.Send(t, "b", "GET", fmt.Sprintf("%s/changes?after=%.0f", s.Path, last), "", 200)["changes"].([]any)
 	if _, sent := page[0].(testkit.Object)["task"]; len(page) != 1 || sent {
 		t.Fatalf("a task in the trash must look deleted: %v", page)
 	}
@@ -60,7 +61,7 @@ func TestTrash(t *testing.T) {
 	s.Send(t, "c", "POST", path(story)+"/restore", "", 403)
 	s.Send(t, "c", "GET", tasks+"/trash", "", 403)
 	s.Send(t, "b", "POST", path(child)+"/restore", "", 404)
-	last := s.Send(t, "a", "GET", s.Path+"/changes", "", 200)["cursor"].(float64)
+	last = s.Send(t, "a", "GET", s.Path+"/changes", "", 200)["cursor"].(float64)
 	op = s.NewOp()
 	for range 2 {
 		testkit.Expect(t, s.SendOp(t, "b", "POST", path(story)+"/restore", op, "", 200),
