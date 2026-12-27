@@ -69,6 +69,7 @@ type snapshot struct {
 	links              links
 	labels             []string
 	project            pgtype.Text
+	cycle              []pgtype.UUID
 }
 
 // takeSnapshot copies the values, because an edit writes through the pointers in Fields.
@@ -82,6 +83,9 @@ func takeSnapshot(t *Task) snapshot {
 	}}
 	for kind, ids := range t.links() {
 		s.links[kind] = slices.Clone(ids)
+	}
+	if t.CycleID != nil {
+		s.cycle = []pgtype.UUID{*t.CycleID}
 	}
 	if t.ParentID != nil {
 		s.parent = []pgtype.UUID{*t.ParentID}
@@ -142,6 +146,11 @@ func saveHistory(ctx context.Context, w changefeed.Write, change int64, before, 
 			return err
 		}
 	}
+	if !slices.Equal(before.cycle, after.cycle) {
+		if err := addCycle(ctx, w, &e, before.cycle, after.cycle); err != nil {
+			return err
+		}
+	}
 	if err := addRelations(ctx, w, &e, before, after); err != nil {
 		return err
 	}
@@ -176,6 +185,29 @@ func addStatus(ctx context.Context, w changefeed.Write, e *events, before, after
 		}
 	}
 	return e.add("status", from, to)
+}
+
+// addCycle keeps the number and name, because a cycle can be deleted later.
+func addCycle(ctx context.Context, w changefeed.Write, e *events, before, after []pgtype.UUID) error {
+	type pastCycle struct {
+		ID     pgtype.UUID `json:"id"`
+		Number int32       `json:"number"`
+		Name   *string     `json:"name"`
+	}
+	rows, err := w.Queries.GetCycles(ctx, db.GetCyclesParams{TeamID: w.Team, Ids: slices.Concat(before, after)})
+	if err != nil {
+		return err
+	}
+	var from, to any
+	for _, row := range rows {
+		cycle := pastCycle{row.ID, row.Number, database.TextOrNil(row.Name)}
+		if slices.Contains(before, row.ID) {
+			from = cycle
+		} else {
+			to = cycle
+		}
+	}
+	return e.add("cycle", from, to)
 }
 
 // addRelations keeps the ticket numbers, because a parent or related task can be deleted later.
