@@ -66,7 +66,7 @@ type snapshot struct {
 	descriptionVersion int64
 	status             string
 	parent             []pgtype.UUID
-	blockers           []pgtype.UUID
+	links              links
 }
 
 // takeSnapshot copies the values, because an edit writes through the pointers in Fields.
@@ -74,10 +74,13 @@ type snapshot struct {
 func takeSnapshot(t *Task) snapshot {
 	labels := append([]string{}, t.Labels...)
 	slices.Sort(labels)
-	s := snapshot{descriptionVersion: t.descriptionVersion, status: *t.StatusID, blockers: slices.Clone(t.BlockedBy), plain: map[string]any{
+	s := snapshot{descriptionVersion: t.descriptionVersion, status: *t.StatusID, links: links{}, plain: map[string]any{
 		"title": *t.Title, "type": *t.Type, "priority": *t.Priority, "project": valueOrNil(t.Project), "assignee": valueOrNil(t.AssigneeID),
 		"labels": labels, "dueAt": valueOrNil(t.DueAt), "dueOn": valueOrNil(t.DueOn), "estimate": valueOrNil(t.Estimate),
 	}}
+	for kind, ids := range t.links() {
+		s.links[kind] = slices.Clone(ids)
+	}
 	if t.ParentID != nil {
 		s.parent = []pgtype.UUID{*t.ParentID}
 	}
@@ -137,10 +140,8 @@ func saveHistory(ctx context.Context, w changefeed.Write, change int64, before, 
 			return err
 		}
 	}
-	if !slices.Equal(before.parent, after.parent) || !slices.Equal(before.blockers, after.blockers) {
-		if err := addRelations(ctx, w, &e, before, after); err != nil {
-			return err
-		}
+	if err := addRelations(ctx, w, &e, before, after); err != nil {
+		return err
 	}
 	return e.save(ctx, w, change)
 }
@@ -175,14 +176,25 @@ func addStatus(ctx context.Context, w changefeed.Write, e *events, before, after
 	return e.add("status", from, to)
 }
 
-// addRelations keeps the ticket numbers, because a parent or blocker can be deleted later.
+// addRelations keeps the ticket numbers, because a parent or related task can be deleted later.
 func addRelations(ctx context.Context, w changefeed.Write, e *events, before, after snapshot) error {
 	type ticket struct {
 		ID           pgtype.UUID `json:"id"`
 		TicketNumber int64       `json:"ticketNumber"`
 	}
-	rows, err := w.Queries.ListTicketNumbers(ctx, db.ListTicketNumbersParams{TeamID: w.Team,
-		Ids: slices.Concat(before.parent, after.parent, before.blockers, after.blockers)})
+	fields := map[string]string{}
+	ids := slices.Concat(before.parent, after.parent)
+	for kind, field := range map[string]string{"blocked_by": "blockedBy", "relates_to": "relatesTo", "duplicates": "duplicates"} {
+		if !slices.Equal(before.links[kind], after.links[kind]) {
+			fields[kind] = field
+			ids = slices.Concat(ids, before.links[kind], after.links[kind])
+		}
+	}
+	newParent := !slices.Equal(before.parent, after.parent)
+	if len(fields) == 0 && !newParent {
+		return nil
+	}
+	rows, err := w.Queries.ListTicketNumbers(ctx, db.ListTicketNumbersParams{TeamID: w.Team, Ids: ids})
 	if err != nil {
 		return err
 	}
@@ -203,13 +215,15 @@ func addRelations(ctx context.Context, w changefeed.Write, e *events, before, af
 		}
 		return tickets(ids)[0]
 	}
-	if !slices.Equal(before.parent, after.parent) {
+	if newParent {
 		if err := e.add("parent", parent(before.parent), parent(after.parent)); err != nil {
 			return err
 		}
 	}
-	if !slices.Equal(before.blockers, after.blockers) {
-		return e.add("blockedBy", tickets(before.blockers), tickets(after.blockers))
+	for kind, field := range fields {
+		if err := e.add(field, tickets(before.links[kind]), tickets(after.links[kind])); err != nil {
+			return err
+		}
 	}
 	return nil
 }
