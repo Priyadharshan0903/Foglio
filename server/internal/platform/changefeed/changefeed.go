@@ -104,3 +104,12 @@ func RequireMember(ctx context.Context, q *db.Queries, team, user pgtype.UUID) e
 	}
 	return err
 }
+
+// RequireManager allows only an owner or admin who is on the team.
+func RequireManager(ctx context.Context, q *db.Queries, team, user pgtype.UUID) error {
+	manager, err := q.IsTeamManager(ctx, db.IsTeamManagerParams{TeamID: team, UserID: user})
+	if err == nil && !manager {
+		return httpapi.Forbidden
+	}
+	return err
+}

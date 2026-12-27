@@ -152,36 +152,6 @@ func (q *Queries) HasRelationCycle(ctx context.Context, arg HasRelationCyclePara
 	return has_cycle, err
 }
 
-const listStatuses = `-- name: ListStatuses :many
-SELECT id, name, category FROM statuses WHERE team_id = $1 ORDER BY position, id
-`
-
-type ListStatusesRow struct {
-	ID       string
-	Name     string
-	Category string
-}
-
-func (q *Queries) ListStatuses(ctx context.Context, teamID pgtype.UUID) ([]ListStatusesRow, error) {
-	rows, err := q.db.Query(ctx, listStatuses, teamID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListStatusesRow{}
-	for rows.Next() {
-		var i ListStatusesRow
-		if err := rows.Scan(&i.ID, &i.Name, &i.Category); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listTasks = `-- name: ListTasks :many
 SELECT t.id, t.ticket_number, t.title, t.description, t.description_version, t.status_id, t.rank, t.type,
     t.priority, t.project, t.assignee_id, t.labels, t.due_at, t.due_on, t.estimate,

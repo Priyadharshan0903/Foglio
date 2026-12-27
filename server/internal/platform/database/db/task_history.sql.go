@@ -11,6 +11,31 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addEventToTasks = `-- name: AddEventToTasks :exec
+INSERT INTO task_events (team_id, seq, field, old_value, new_value)
+SELECT $1, unnest($2::bigint[]), $3, $4::jsonb, $5::jsonb
+`
+
+type AddEventToTasksParams struct {
+	TeamID   pgtype.UUID
+	Seqs     []int64
+	Field    string
+	OldValue []byte
+	NewValue []byte
+}
+
+// The same event for each of these changes.
+func (q *Queries) AddEventToTasks(ctx context.Context, arg AddEventToTasksParams) error {
+	_, err := q.db.Exec(ctx, addEventToTasks,
+		arg.TeamID,
+		arg.Seqs,
+		arg.Field,
+		arg.OldValue,
+		arg.NewValue,
+	)
+	return err
+}
+
 const addTaskEvents = `-- name: AddTaskEvents :exec
 INSERT INTO task_events (team_id, seq, field, old_value, new_value)
 SELECT $1, $2, unnest($3::text[]), unnest($4::jsonb[]), unnest($5::jsonb[])

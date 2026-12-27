@@ -158,6 +158,9 @@ These routes use the same development credential. Every route checks that the ca
 | --- | --- |
 | `GET /v1/teams/{team}/members` | The people a task can be assigned to, with the same fields as the organization's member list. |
 | `GET /v1/teams/{team}/statuses` | The board columns in order. |
+| `POST /v1/teams/{team}/statuses` | Owners and admins: add a column after the others of its category. |
+| `PATCH /v1/teams/{team}/statuses/{status}` | Owners and admins: rename, color or move a column. |
+| `DELETE /v1/teams/{team}/statuses/{status}?moveTo=<status>` | Owners and admins: delete a column and move its tasks. |
 | `GET /v1/teams/{team}/changes?after=<cursor>` | Up to 100 items changed since the cursor, each with its current content. |
 | `POST /v1/teams/{team}/tasks` | Create a task with an ID chosen by the client. The server assigns the ticket number. |
 | `PATCH /v1/teams/{team}/tasks/{task}` | Change the fields that are sent. |
@@ -175,6 +178,8 @@ Only a story can have sub-items, one level deep. The server refuses a story with
 To catch up, start at cursor 0, apply each page, save its `cursor` and continue while `hasMore` is true. An item without content was deleted. Changes are never pruned, so an old cursor always works. Add `kind`, as in `?after=40&kind=note`, to read only some kinds. Keep a separate cursor for each combination.
 
 In the change feed, a task in the trash looks deleted, so an app from before the trash does not show it as a normal card. Edits to it return `404`. Its links stay hidden until it is restored, and sub-items of a story in the trash stay on the board. The server does not empty the trash.
+
+A team has up to 20 columns. `backlog`, `todo`, `in_progress` and `done` can be renamed but not deleted, because older apps know only those. The category of a column cannot change. The change feed sends the whole list as one item of kind `status`, whose ID is the team's.
 
 A due date is a day, `dueOn`. Older apps send and read `dueAt`, a moment, and the server keeps the two together. `createdBy`, `startedAt`, `completedAt` and `canceledAt` are set by the server. Migration `00012` fills in `createdBy` and `dueOn` for older tasks. It cannot know when they started, so `startedAt` stays empty.
 

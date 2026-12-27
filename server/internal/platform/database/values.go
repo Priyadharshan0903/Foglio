@@ -105,3 +105,9 @@ func IsInvalidReference(err error) bool {
 	var failed *pgconn.PgError
 	return errors.As(err, &failed) && (failed.Code == "23503" || failed.Code == "23514")
 }
+
+// IsDuplicate is true when a row breaks a UNIQUE rule.
+func IsDuplicate(err error) bool {
+	var failed *pgconn.PgError
+	return errors.As(err, &failed) && failed.Code == "23505"
+}

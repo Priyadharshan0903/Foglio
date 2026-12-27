@@ -41,7 +41,7 @@ func (s *Service) ConnectRepository(ctx context.Context, team, user pgtype.UUID,
 	var shared db.LockSharedRepositoryRow
 	var added int64
 	err = database.Transaction(ctx, s.pool, func(ctx context.Context, q *db.Queries) (err error) {
-		if err := requireManager(ctx, q, team, user); err != nil {
+		if err := changefeed.RequireManager(ctx, q, team, user); err != nil {
 			return err
 		}
 		if shared, err = q.LockSharedRepository(ctx, db.LockSharedRepositoryParams{TeamID: team, RepositoryID: id}); err != nil {
@@ -88,7 +88,7 @@ func (s *Service) ConnectRepository(ctx context.Context, team, user pgtype.UUID,
 
 func (s *Service) DisconnectRepository(ctx context.Context, team, user pgtype.UUID, id int64) error {
 	return database.Transaction(ctx, s.pool, func(ctx context.Context, q *db.Queries) error {
-		if err := requireManager(ctx, q, team, user); err != nil {
+		if err := changefeed.RequireManager(ctx, q, team, user); err != nil {
 			return err
 		}
 		if _, err := q.LockTeam(ctx, db.LockTeamParams{TeamID: team, UserID: user}); err != nil {
