@@ -16,6 +16,7 @@ import (
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/github"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/notes"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/orgs"
+	"github.com/Priyadharshan0903/Foglio/server/internal/modules/projects"
 	"github.com/Priyadharshan0903/Foglio/server/internal/modules/tasks"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/changefeed"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database"
@@ -82,7 +83,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		return fmt.Errorf("listen: %w", err)
 	}
 	mux := httpapi.New(database.New(pool).CheckSchema, logger)
-	taskService := tasks.NewService(pool, github.PullRequests{})
+	taskService := tasks.NewService(pool, github.PullRequests{}, projects.Named{})
 	githubService := github.NewService(pool, app, taskService, logger)
 	switch {
 	case localDev:
@@ -129,10 +130,12 @@ func addTeamRoutes(mux *http.ServeMux, pool *pgxpool.Pool, signIn httpapi.SignIn
 	tasks.Register(router, taskService)
 	github.Register(router, githubService)
 	notes.Register(router, notes.NewService(pool))
+	projects.Register(router, projects.NewService(pool))
 	changefeed.Register(router, pool, map[string]changefeed.Loader{
 		tasks.Kind:       changefeed.Items(taskService.Load),
 		tasks.StatusKind: changefeed.Items(tasks.LoadStatuses),
 		tasks.LabelKind:  changefeed.Items(tasks.LoadLabels),
+		projects.Kind:    changefeed.Items(projects.Load),
 		notes.Kind:       changefeed.Items(notes.Load),
 	})
 }
