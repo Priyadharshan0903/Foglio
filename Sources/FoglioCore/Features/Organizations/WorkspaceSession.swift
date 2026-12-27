@@ -31,7 +31,7 @@ final class WorkspaceSession {
     var message: String?
     var settingsRequest = 0
     private var generation = 0
-    /// Why team tasks are not in step with the server, or `nil` when they are.
+    /// Why team tasks or notes are not in step with the server, or `nil` when they are.
     private(set) var syncProblem: String?
     private(set) var syncConflict: TeamTaskSync.Conflict?
     /// The active team's GitHub repositories, or `nil` until the server has answered.
@@ -44,7 +44,10 @@ final class WorkspaceSession {
     var waitingForGitHub = false
     private(set) var changingRepository: Int?
     @ObservationIgnored private let openPage: (URL) -> Void
+    /// A note whose other version the person should look at.
+    private(set) var noteConflict: TeamNoteSync.Conflict?
     @ObservationIgnored private var sync: TeamTaskSync?
+    @ObservationIgnored private var noteSync: TeamNoteSync?
     @ObservationIgnored private var scheduledSync: Task<Void, Never>?
 
     var activeOrganization: Organization? {
@@ -244,8 +247,10 @@ final class WorkspaceSession {
             let outcome = try await sync.run()
             guard sync === self.sync else { return }
             connection = .connected
-            syncProblem = outcome.problem
             if let conflict = outcome.conflict { syncConflict = conflict }
+            let noteProblem = try await syncNotes()
+            guard sync === self.sync else { return }
+            syncProblem = outcome.problem ?? noteProblem
         } catch {
             guard sync === self.sync, !Task.isCancelled else { return }
             if sessionEnded(error) { return }
@@ -258,6 +263,14 @@ final class WorkspaceSession {
                 syncProblem = "Can’t reach the server. Changes are saved here and will be sent later."
             }
         }
+    }
+
+    private func syncNotes() async throws -> String? {
+        guard let noteSync else { return nil }
+        let outcome = try await noteSync.run()
+        guard noteSync === self.noteSync else { return nil }
+        if let conflict = outcome.conflict { noteConflict = conflict }
+        return outcome.problem
     }
 
     /// `nil` when another team was opened before the server answered. Members load as well,
@@ -375,10 +388,27 @@ final class WorkspaceSession {
     func openConflict() {
         guard let conflict = syncConflict else { return }
         syncConflict = nil
+        show(note: conflict.noteID)
+    }
+
+    func openNoteConflict() {
+        guard let conflict = noteConflict else { return }
+        noteConflict = nil
+        show(note: conflict.noteID)
+    }
+
+    private func show(note: UUID) {
         state.search = ""
         state.folderFilter = nil
         state.section = .notes
-        state.activeNoteId = conflict.noteID
+        if store.note(id: note) == nil { state.showingDeletedNotes = true }
+        state.activeNoteId = note
+    }
+
+    /// The person may be reading the note that got a new ID.
+    private func follow(_ old: UUID, _ new: UUID) {
+        if state.activeNoteId == old { state.activeNoteId = new }
+        if state.quickNoteId == old { state.quickNoteId = new }
     }
 
     /// Waits a moment, so several quick edits are sent together.
@@ -471,11 +501,16 @@ final class WorkspaceSession {
         }
         scheduledSync?.cancel()
         sync?.stop()
-        store.onTaskChange = nil
+        noteSync?.stop()
+        (store.onTaskChange, store.onNoteChange) = (nil, nil)
         store = next
         sync = team.map { TeamTaskSync(store: next, team: $0, api: api) }
-        if team != nil { next.onTaskChange = { [weak self] in self?.scheduleSync() } }
-        (syncProblem, syncConflict, repositories) = (nil, nil, nil)
+        noteSync = team.map { TeamNoteSync(store: next, team: $0, api: api) { [weak self] in self?.follow($0, $1) } }
+        if team != nil {
+            next.onTaskChange = { [weak self] in self?.scheduleSync() }
+            next.onNoteChange = { [weak self] in self?.scheduleSync() }
+        }
+        (syncProblem, syncConflict, noteConflict, repositories) = (nil, nil, nil, nil)
         (github, waitingForGitHub) = (nil, false)
         state.forgetDeletedTask(in: outgoing)
         state.resetForWorkspace(teamID: team?.id)

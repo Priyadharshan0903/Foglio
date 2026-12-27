@@ -52,12 +52,24 @@ func renderSettingsPreviewsIfRequested() {
     }
     renderSignInPreviews(state: state, store: store, defaults: defaults) { render($0, width: $1, height: 700, content: $2) }
     state.section = .settings
-    Task { await session.perform(.list, selecting: api.first.id) }
-    let deadline = Date().addingTimeInterval(2)
-    while session.activeTeam == nil && Date() < deadline {
-        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+    func open(_ team: WorkspaceTeam) {
+        Task { await session.perform(.list, selecting: team.id) }
+        let deadline = Date().addingTimeInterval(2)
+        while session.activeTeam != team && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        precondition(session.activeTeam == team)
     }
-    precondition(session.activeTeam == api.first)
+    let older = root.appendingPathComponent("teams/\(api.third.id)/notes")
+    try! FileManager.default.createDirectory(at: older, withIntermediateDirectories: true)
+    let draft = Note(title: "Questions for the review", body: "Which parts should wait for the next release?")
+    try! NoteFile.encode(draft).write(to: older.appendingPathComponent("questions.md"), atomically: true, encoding: .utf8)
+    open(api.third)
+    for mode in [ThemeMode.dark, .light] {
+        state.themeMode = mode
+        state.section = .notes
+        render("older-notes-" + mode.rawValue, width: 900, height: 700,
+               content: MainWindowView(state: state, store: session.store, calendar: calendar).environment(session))
+    }
+    open(api.first)
     for mode in [ThemeMode.dark, .light] {
         state.themeMode = mode
         session.manageOrganizations()
@@ -76,8 +88,9 @@ func renderSettingsPreviewsIfRequested() {
         SharedRepository(id: 7, name: "north-studio/journal", isPrivate: true), SharedRepository(id: 8, name: "north-studio/website", isPrivate: false),
         SharedRepository(id: 9, name: "north-studio/hosting", isPrivate: true)])]
     var ready = false
+    let deadline = Date().addingTimeInterval(7)
     Task { await session.syncTasks(); _ = await session.loadGitHub(); _ = await session.show(true, repository: 7); ready = true }
-    while !ready && Date() < deadline.addingTimeInterval(5) { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    while !ready && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
     func pull(_ number: Int, _ title: String, _ status: String, _ review: String) -> TaskPullRequest {
         TaskPullRequest(repositoryId: 7, repository: "north-studio/journal", number: number, title: title,
                         url: "https://github.com/north-studio/journal/pull/\(number)", state: status, review: review)

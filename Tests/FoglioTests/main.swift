@@ -16,6 +16,7 @@ MainActor.assumeIsolated { themeSurfaceTests() }
 MainActor.assumeIsolated { shortcutTests() }
 markdownTests()
 notesTests()
+MainActor.assumeIsolated { noteCursorTests() }
 MainActor.assumeIsolated { continuousEditorTests() }
 MainActor.assumeIsolated { richEditorTests() }
 MainActor.assumeIsolated { editorUndoTests() }
@@ -65,6 +66,7 @@ Task { @MainActor in
     await teamTaskSyncTests()
     await teamStatusTests()
     await teamAssigneeTests()
+    await teamNoteSyncTests()
     await workspaceTests()
     await signInTests()
     await memberTests()

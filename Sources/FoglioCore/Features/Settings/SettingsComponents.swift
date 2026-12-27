@@ -25,7 +25,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         switch self {
         #if FOGLIO_DEV
         case .account: "See who is signed in to Foglio on this Mac."
-        case .organizations: "Each team shares its tasks. Notes stay on this Mac."
+        case .organizations: "Each team shares its tasks and notes. Attached files stay on this Mac."
         case .integrations: "Connect the tools your team already uses."
         #endif
         case .appearance: "Choose the theme, colors, shape and effects of the app."

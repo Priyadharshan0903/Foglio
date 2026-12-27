@@ -41,6 +41,7 @@ struct ContinuousNoteEditor: NSViewRepresentable {
     let requestFocus: Bool
     let onChange: (String) -> Void
     let onBlur: () -> Void
+    var onFocus: (Bool) -> Void = { _ in }
     var attachmentBaseURL: URL? = nil
     var accessibilityName = "Note text"
     var linkColor: NSColor? = nil
@@ -89,6 +90,7 @@ struct ContinuousNoteEditor: NSViewRepresentable {
         (view.layoutManager as? NoteChecklistLayoutManager)?.codeBackground = codeBackground
         view.textStorage?.setAttributedString(NoteDocument.decode(markdown, color: color, baseURL: attachmentBaseURL))
         view.typingAttributes = NoteDocument.attributes(for: .body, color: color)
+        view.onFocus = { [weak coordinator = context.coordinator] in coordinator?.parent.onFocus($0) }
         view.onDocumentChange = { [weak coordinator = context.coordinator] in coordinator?.publish() }
         controller.textView = view
         context.coordinator.noteID = noteID
@@ -253,6 +255,7 @@ struct ContinuousNoteEditor: NSViewRepresentable {
 final class NoteTextView: NSTextView {
     var ink: NSColor = .labelColor
     var onDocumentChange: (() -> Void)?
+    var onFocus: ((Bool) -> Void)?
     var attachmentBaseURL: URL?
     var onLinkRequest: (() -> Void)?
     var onEditorError: ((String) -> Void)?
@@ -287,6 +290,17 @@ final class NoteTextView: NSTextView {
         manager.checkmarkInk = ink
         manager.outline = outline
         needsDisplay = true
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        onFocus?(true)
+        return true
+    }
+    override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        onFocus?(false)
+        return true
     }
 
     // The window's undo manager is shared by all responders. A note needs its

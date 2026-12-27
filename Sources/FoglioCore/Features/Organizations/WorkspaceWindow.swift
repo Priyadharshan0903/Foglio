@@ -142,7 +142,7 @@ struct WorkspaceWelcome: View {
                         }
                     }
                 } else if page == .deviceKey {
-                    Text("Teams and their tasks in Foglio Dev use your local server. Notes stay on this Mac.")
+                    Text("Team tasks and notes use your local server. Personal stays on this Mac.")
                         .font(Theme.font(.label)).foregroundStyle(theme.muted).multilineTextAlignment(.center)
                 } else if page == .signedOut {
                     Text("New here? You can create an account on the next page.")
@@ -305,19 +305,45 @@ struct WorkspaceConnection: View {
 struct TeamSyncStatus: View {
     let session: WorkspaceSession
     @Environment(\.theme) private var theme
+    @State private var sharing = false
 
+    /// Without a minimum width, the text wraps at every word when the window is measured, and
+    /// the window cannot be made shorter than that.
     var body: some View {
+        VStack(alignment: .leading, spacing: 4) { status }.frame(minWidth: 170, maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var status: some View {
         if let conflict = session.syncConflict {
             Button(action: session.openConflict) {
                 link("\(conflict.ticketID) was also edited by a teammate. Open your version.")
             }.buttonStyle(.flat).modifier(SettingsFocus())
+        } else if let conflict = session.noteConflict {
+            Button(action: session.openNoteConflict) { link(conflict.message) }.buttonStyle(.flat).modifier(SettingsFocus())
         } else if session.needsSignIn {
             Button(action: session.showSignIn) {
-                link("You’re signed out. Sign in to sync your team’s tasks.")
+                link("You’re signed out. Sign in to sync your team’s tasks and notes.")
             }.buttonStyle(.flat).modifier(SettingsFocus())
         } else {
-            Text(session.syncProblem ?? "Team tasks are shared. Notes stay on this Mac.")
+            Text(session.syncProblem ?? "Team tasks and notes are shared. Attached files stay on this Mac.")
                 .font(Theme.font(.caption)).foregroundStyle(theme.muted).fixedSize(horizontal: false, vertical: true)
+            let unshared = session.store.unsharedNotes
+            if !unshared.isEmpty { older(unshared) }
+        }
+    }
+
+    /// These were written while this line said that notes stay on this Mac.
+    private func older(_ notes: [Note]) -> some View {
+        let one = notes.count == 1
+        return Button { sharing = true } label: {
+            link(one ? "1 older note is only on this Mac. Share it…" : "\(notes.count) older notes are only on this Mac. Share them…")
+        }
+        .buttonStyle(.flat).modifier(SettingsFocus())
+        .confirmationDialog(one ? "Share “\(notes[0].displayTitle)” with your team?" : "Share \(notes.count) notes with your team?",
+                            isPresented: $sharing, titleVisibility: .visible) {
+            Button(one ? "Share note" : "Share \(notes.count) notes") { session.store.shareNotes(notes.map(\.id)) }
+        } message: {
+            Text("Foglio did not share notes when you wrote \(one ? "this one" : "these"). Everyone in \(session.activeTeam?.name ?? "the team") will be able to read and change \(one ? "it" : "them. To share only some, use the options of each note").")
         }
     }
 

@@ -1,6 +1,6 @@
 # Run Foglio locally
 
-Use **Foglio Dev** for organization and team work. It runs alongside the regular Mac app and keeps its own library, preferences and agent socket. The development API stores memberships, invitations and team tasks. Notes stay on each Mac.
+Use **Foglio Dev** for organization and team work. It runs alongside the regular Mac app and keeps its own library, preferences and agent socket. The development API stores memberships, invitations, team tasks and team notes. Your Personal library stays on your Mac.
 
 ## Set up a Mac
 
@@ -56,7 +56,7 @@ open --env FOGLIO_EXAMPLE_SIGN_IN=1 "build/Foglio Dev.app"
 ```
 
 1. Choose **Create organization**. Enter an organization name and first team name. **Team ID** is optional and becomes the prefix of ticket IDs, as in `PLAT-1`. Leave it blank and the server makes one from the team name that no other team in the organization uses. Your own ID must start with a letter and contain up to 12 letters or digits.
-2. Check the **top of the sidebar** for the team and organization. **Connected** means Foglio reached the local API. Team tasks are shared, and the server gives each one its ticket number. Notes are local, so two members can have different notes.
+2. Check the **top of the sidebar** for the team and organization. **Connected** means Foglio reached the local API. Team tasks and notes are shared, and the server gives each task its ticket number.
 3. Add a note and task. Use the sidebar switcher to return to Personal, then switch back. The team’s note and task should reappear. Calendar and agent access stay in Personal.
 4. Open **Settings → Organizations**. Owners and admins can create more teams and select **Invite** for a team they belong to. The single-use code grants member access to that organization and team for the person who redeems it. The code expires after seven days. **Members** lists who is in the organization. Owners can change or remove admins and members, and admins can do that for members. Nobody has a name until sign-in exists, so each person has a short code. Yours is beside **You**.
 5. To try joining on one Mac, run `make dev-invite` while the server is running. Paste the printed code into **Join organization**. You should see **Demo Studio → Design** as a member. Your other teams remain in the switcher.
@@ -78,6 +78,20 @@ Foglio sends your changes about a second after you make them and checks for team
 - **Only on this Mac for now:** attachments, lanes, related and duplicate links, and project logos. Uploaded tasks show teammates the upload date as the created or completed date.
 
 Sync state is in `team-sync.json` inside the team’s folder. Agent access still uses your Personal tasks only.
+
+## How team notes sync
+
+Team notes sync at the same times as tasks. Each note is still a Markdown file on your Mac.
+
+- **Two people edit one note:** changes to the title, folder, linked task and text are kept separately. If both changed the text, the note keeps the first one saved. The other becomes a new note named **(conflict copy)**, with a link in the sidebar.
+- **A note with the cursor in it** does not change while you write. A teammate’s changes appear when you click outside it. The sidebar says when some are waiting.
+- **Deleting:** a deleted note goes to **Recently deleted** for everyone, and anyone can restore it. Deleting it for good erases it for everyone. If you wrote in a note while a teammate deleted it, your version is kept.
+- **Folders:** renaming one renames it for everyone. An empty folder is not shared.
+- **Only on this Mac for now:** attached files and the link to a calendar event. Teammates see the name of an attachment without the file.
+- **Older notes:** notes that were in a team before this feature stay on your Mac, because Foglio said they would. They show **Only on this Mac**. Share all of them from the sidebar, or one from its options.
+- **An empty new note** is sent once it has a title or text. A note deleted before it was ever sent stays in your own trash.
+
+Sync state is in `team-note-sync.json`. `team-notes.json` lists the notes you deleted for good and the ones that are only on your Mac. If that second file is lost, Foglio sends no note until the server shows that it is already shared.
 
 ## Pull requests on team tasks
 
