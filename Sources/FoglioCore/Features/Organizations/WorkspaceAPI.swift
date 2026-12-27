@@ -175,6 +175,10 @@ final class LocalWorkspaceAPI: NSObject, WorkspaceAPI, URLSessionTaskDelegate {
         completionHandler(nil)
     }
 
+    func statuses(team: UUID) async throws -> [TaskBoardStatus] {
+        try JSONDecoder().decode(TeamStatuses.self, from: await send("GET", "teams/\(team)/statuses")).list
+    }
+
     func changes(team: UUID, after cursor: Int) async throws -> TeamChanges {
         let data = try await send("GET", "teams/\(team)/changes", query: [URLQueryItem(name: "after", value: String(cursor))])
         return try TeamChanges.decoder.decode(TeamChanges.self, from: data)

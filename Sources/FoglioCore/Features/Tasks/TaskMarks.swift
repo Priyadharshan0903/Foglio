@@ -20,6 +20,7 @@ extension TaskWorkflow {
         case .todo: Mark.blue.color(theme)
         case .inProgress: theme.progress
         case .done: theme.done
+        case .canceled: theme.muted
         }
     }
 }
@@ -30,16 +31,25 @@ extension TaskBoardStatus {
     private var extraMark: Mark? {
         category == .inProgress && id != "in_progress" ? Mark.named(id, among: [.pink, .violet, .teal]) : nil
     }
+    private var chosen: UInt32? {
+        guard let color, color.count == 7, color.hasPrefix("#") else { return nil }
+        return UInt32(color.dropFirst(), radix: 16)
+    }
     /// Readable as text.
-    func color(_ theme: Theme) -> Color { extraMark?.color(theme) ?? category.color(theme) }
+    func color(_ theme: Theme) -> Color {
+        if let chosen { return Color(hex: Shade.readable(chosen, on: Shade.hex(theme.page))) }
+        return extraMark?.color(theme) ?? category.color(theme)
+    }
     /// For icons and washes.
     func vivid(_ theme: Theme) -> Color {
+        if let chosen { return Color(hex: chosen) }
         if let extraMark { return extraMark.vivid(theme) }
         return switch category {
         case .backlog: theme.muted
         case .todo: Mark.blue.vivid(theme)
         case .inProgress: theme.ownProgress ?? Mark.amber.vivid(theme)
         case .done: theme.ownDone ?? Mark.green.vivid(theme)
+        case .canceled: theme.muted
         }
     }
     @MainActor func image(_ theme: Theme) -> NSImage { symbol.image(tint: vivid(theme)) }

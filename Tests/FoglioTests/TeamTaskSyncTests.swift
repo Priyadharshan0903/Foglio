@@ -11,6 +11,29 @@ final class FakeTeamServer: TeamTaskAPI {
     private var cursor = 0, lastNumber = 0
     private var pullRequests: [Int: [String: Any]] = [:]
     private var linked: [UUID: Set<Int>] = [:]
+    var columns: [[String: Any]] = ["backlog", "todo", "in_progress", "done"].map {
+        ["id": $0, "name": $0 == "todo" ? "To do" : $0.prefix(1).uppercased() + $0.dropFirst().replacingOccurrences(of: "_", with: " "),
+         "category": $0 == "in_progress" ? "inProgress" : $0, "color": NSNull()]
+    }
+    /// Not in the list although tasks use it, as when a column was added a moment ago.
+    var unlisted: String?
+    var statusReads = 0
+    private let columnsChanged = UUID()
+
+    /// Tells every Mac at once. An older server only changes `columns`.
+    func announceColumns() { record(columnsChanged) }
+    func statuses(team: UUID) async throws -> [TaskBoardStatus] {
+        statusReads += 1
+        let list: TeamStatuses = try decode(["statuses": columns.filter { $0["id"] as? String != unlisted }])
+        return list.list
+    }
+    /// The server moves the tasks of a deleted column itself.
+    func deleteColumn(_ id: String, movingTo other: String) {
+        columns.removeAll { $0["id"] as? String == id }
+        announceColumns()
+        for task in tasks.keys where tasks[task]!["statusId"] as? String == id { tasks[task]!["statusId"] = other; record(task) }
+    }
+    private func isDone(_ status: Any?) -> Bool { columns.contains { $0["id"] as? String == status as? String && $0["category"] as? String == "done" } }
 
     /// A pull request event that mentions this task.
     func deliver(_ id: UUID, _ number: Int, _ state: String, _ review: String) {
@@ -41,7 +64,7 @@ final class FakeTeamServer: TeamTaskAPI {
     private func check(_ task: [String: Any], id: UUID) throws {
         let title = task["title"] as? String ?? ""
         let linked = (task["blockedBy"] as? [String] ?? []) + [task["parentId"] as? String].compactMap { $0 }
-        guard !title.trimmingCharacters(in: .whitespaces).isEmpty, title.count <= 500,
+        guard !title.trimmingCharacters(in: .whitespaces).isEmpty, title.count <= 500, columns.contains(where: { $0["id"] as? String == task["statusId"] as? String }),
               linked.allSatisfy({ $0 != id.uuidString && tasks[UUID(uuidString: $0)!] != nil }) else { throw reject(400) }
     }
     func changes(team: UUID, after: Int) async throws -> TeamChanges {
@@ -49,7 +72,8 @@ final class FakeTeamServer: TeamTaskAPI {
         let all = changed.filter { $0.value > after }.sorted { $0.value < $1.value }
         let page = all.prefix(3)
         return try decode(["cursor": page.last?.value ?? after, "hasMore": all.count > 3, "changes": page.map { id, _ -> [String: Any] in
-            ["kind": "task", "id": id.uuidString].merging(full(id).map { ["task": $0] } ?? [:]) { $1 }
+            if id == columnsChanged { return ["kind": "status", "id": team.uuidString, "status": ["statuses": columns]] }
+            return ["kind": "task", "id": id.uuidString].merging(full(id).map { ["task": $0] } ?? [:]) { $1 }
         }])
     }
     func createTask(team: UUID, id: UUID, fields: [String: Any]) async throws -> TeamTask {
@@ -57,7 +81,7 @@ final class FakeTeamServer: TeamTaskAPI {
         try check(fields, id: id)
         lastNumber += 1
         tasks[id] = fields.merging(["id": id.uuidString, "ticketNumber": lastNumber, "version": 1, "createdAt": "2026-01-01T10:00:00.123456Z"]) { $1 }
-        if fields["statusId"] as? String == "done" { tasks[id]!["completedAt"] = "2026-01-02T10:00:00Z" }
+        if isDone(fields["statusId"]) { tasks[id]!["completedAt"] = "2026-01-02T10:00:00Z" }
         descriptionVersions[id] = 1
         record(id)
         return try decode(tasks[id]!)
@@ -73,6 +97,7 @@ final class FakeTeamServer: TeamTaskAPI {
         task.merge(fields.filter { $0.key != "baseVersion" }) { $1 }
         try check(task, id: id)
         task["version"] = version
+        task["completedAt"] = isDone(task["statusId"]) ? task["completedAt"] ?? "2026-01-02T10:00:00Z" : nil
         tasks[id] = task
         record(id)
         return try decode(task)
@@ -102,6 +127,10 @@ final class UnreliableTeamAPI: TeamTaskAPI {
         if loseNextResponse { loseNextResponse = false; throw URLError(.networkConnectionLost) }
         return result
     }
+    func statuses(team: UUID) async throws -> [TaskBoardStatus] {
+        if offline { throw URLError(.cannotConnectToHost) }
+        return try await server.statuses(team: team)
+    }
     func changes(team: UUID, after: Int) async throws -> TeamChanges {
         if offline { throw URLError(.cannotConnectToHost) }
         return try await server.changes(team: team, after: after)
@@ -124,7 +153,7 @@ final class UnreliableTeamAPI: TeamTaskAPI {
 }
 
 @MainActor
-private final class TestMac {
+final class TestMac {
     let root: URL, team: WorkspaceTeam, api: UnreliableTeamAPI
     private(set) var store: Store
     private(set) var sync: TeamTaskSync
@@ -145,6 +174,15 @@ private final class TestMac {
         var task = task(id)!
         change(&task)
         store.update(task)
+    }
+    /// A column from before teams shared them, which only this Mac knows.
+    static func addLocalColumn(_ name: String, to root: URL) -> TaskBoardStatus {
+        let column = TaskBoardStatus(id: UUID().uuidString.lowercased(), name: name, category: .inProgress)
+        var workspace = TaskWorkspace()
+        workspace.statuses.insert(column, at: 3)
+        try! FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try! JSONEncoder().encode(workspace).write(to: root.appendingPathComponent("task-workspace.json"))
+        return column
     }
     /// What teammates should agree on.
     var board: [String] {
@@ -224,8 +262,8 @@ func syncScenarios(_ name: String, team: WorkspaceTeam, first: TeamTaskAPI, seco
     try! FileManager.default.createDirectory(at: rootA, withIntermediateDirectories: true)
     let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
     try! encoder.encode([child, story, bug]).write(to: rootA.appendingPathComponent("tasks.json"))
+    let column = TestMac.addLocalColumn("Design", to: rootA)
     let a = TestMac(rootA, team, first), b = TestMac(rootB, team, second)
-    let column = try! a.store.addStatus(name: "Design", category: .inProgress)
     a.store.setStatus(taskId: story.id, statusID: column.id)
     a.store.placeTask(taskId: bug.id, statusID: "done")
     let before = a.board
@@ -235,8 +273,9 @@ func syncScenarios(_ name: String, team: WorkspaceTeam, first: TeamTaskAPI, seco
     a.api.offline = false
     await a.run()
     Check.equal(a.board, before, "existing tasks upload with the same numbers, order, details and relations")
-    Check.expect(a.task(story.id)?.assignee == "Mira" && a.task(story.id)?.lane == Lane("Review") && a.task(story.id)?.statusID == column.id
+    Check.expect(a.task(story.id)?.assignee == "Mira" && a.task(story.id)?.lane == Lane("Review")
         && a.task(bug.id)?.completedAt == due, "details the server does not store stay on this Mac")
+    Check.expect(a.task(story.id)?.statusID == "in_progress" && !a.store.statuses.contains(column), "a column that only this Mac had gives way to the team's")
     await b.run()
     Check.equal(b.board, a.board, "a teammate's Mac shows the same board")
     let writes = a.api.writes

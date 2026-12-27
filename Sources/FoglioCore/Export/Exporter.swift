@@ -147,7 +147,8 @@ enum Exporter {
             out.append("## Done")
             for task in done {
                 let at = task.completedAt.map { " `\(Clock.hhmm($0))`" } ?? ""
-                out.append("- [x] \(task.ticketID.isEmpty ? "" : task.ticketID + " ")\(task.label)\(at)")
+                let status = task.workflowStatus == .canceled ? " _(\(statuses?.first { $0.id == task.statusID }?.name ?? task.workflowStatus.label))_" : ""
+                out.append("- [x] \(task.ticketID.isEmpty ? "" : task.ticketID + " ")\(task.label)\(status)\(at)")
                 out += properties(task)
                 if !task.meta.isEmpty { out += task.meta.components(separatedBy: "\n").map { "  " + $0 } }
             }

@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 @testable import FoglioCore
 
 @MainActor
@@ -374,4 +375,79 @@ func taskWorkspaceTests() {
         Check.equal(TaskSort.dueDate.ordered([newer, older]).first?.id, older.id, "dated work sorts above undated work")
         Check.equal(TaskSort.oldest.ordered([newer, older]).first?.id, older.id, "oldest ordering is available")
     }
+}
+
+/// Only a team's server has canceled statuses, but an imported team library brings them along.
+@MainActor
+func canceledStatusTests() {
+    Check.suite("Canceled work — closed, and never offered in Personal") {
+        let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("foglio-canceled-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = Store(root: root); store.load()
+        Check.equal(TaskBoardStatus.starters.map(\.id), ["backlog", "todo", "in_progress", "done"], "a new library still has four statuses")
+        let saved = String(decoding: try! Data(contentsOf: root.appendingPathComponent("task-workspace.json")), as: UTF8.self)
+        Check.expect(!saved.contains("canceled") && !saved.contains("color"), "and its file has nothing new")
+        let before = store.taskWorkspace
+        Check.expect(store.failure { _ = try store.addStatus(name: "Canceled", category: .canceled) } != nil && store.taskWorkspace == before,
+                     "a canceled status cannot be added")
+
+        var workspace = TaskWorkspace()
+        workspace.statuses.append(TaskBoardStatus(id: "no", name: "Not planned", category: .canceled))
+        let dropped = TaskItem(label: "Dropped", dueDate: Date(timeIntervalSince1970: 100)), waiting = TaskItem(label: "Waiting", blockedBy: [dropped.id])
+        store.replaceAll(with: Archive(tasks: [dropped, waiting], taskWorkspace: workspace))
+        store.setStatus(taskId: dropped.id, statusID: "no")
+        @MainActor func current() -> TaskItem { store.tasks.first { $0.id == dropped.id }! }
+        Check.expect(current().done && current().completedAt == nil && store.status(for: current()).id == "no", "canceled work is closed but was not completed")
+        Check.equal(TaskListQuery.counts(store.tasks, list: nil, search: "")[.open], 1, "it is not counted as open work")
+        let today = TodaySummary(tasks: store.tasks, category: { store.status(for: $0).category })
+        Check.expect(today.overdue == 0 && today.focus.isEmpty, "nor as overdue")
+        Check.expect(Exporter.tasksMarkdown(store.tasks, statuses: store.statuses).contains("Dropped _(Not planned)_"), "the readable export says that it was canceled")
+        let reloaded = Store(root: root); reloaded.load()
+        Check.equal(reloaded.status(for: reloaded.tasks.first { $0.id == dropped.id }!).id, "no", "it survives a relaunch")
+        store.setDone(taskId: dropped.id, done: true)
+        Check.expect(store.status(for: current()).id == "done" && current().completedAt != nil, "it can still be completed")
+        store.setStatus(taskId: dropped.id, statusID: "no"); store.setDone(taskId: dropped.id, done: false)
+        Check.expect(store.status(for: current()).id == "todo" && !current().done, "or reopened")
+        store.setStatus(taskId: dropped.id, statusID: "no")
+        try! store.deleteStatus(id: "no", movingTasksTo: TaskWorkflow.canceled.builtInID)
+        Check.equal(store.status(for: current()).id, "done", "its status can be deleted, and Done is suggested for the tasks")
+    }
+}
+
+/// The editor saves every field, but the column is only the task's own when someone chose it.
+@MainActor
+func waitingStatusTests() {
+    Check.suite("Team task whose status has not loaded") {
+        let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("foglio-waiting-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try! FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
+        try! encoder.encode([TaskItem(label: "Search", workflow: .inProgress, statusID: "qa")]).write(to: root.appendingPathComponent("tasks.json"))
+        let store = Store(root: root, teamKey: "PLAT"); store.load()
+        Check.expect(store.statuses == TaskBoardStatus.starters && store.status(for: store.tasks[0]).id == "in_progress", "it shows in the built-in column of the same kind, and no column is made up for it")
+        openAndSave(store.tasks[0], in: store)
+        Check.equal(store.tasks[0].statusID, "qa", "saving it in the editor keeps its real status")
+        store.setStatus(taskId: store.tasks[0].id, statusID: "todo")
+        Check.equal(store.tasks[0].statusID, "todo", "choosing another column moves it")
+        openAndSave(store.tasks[0], in: store) { store.setStatus(taskId: store.tasks[0].id, statusID: "done") }
+        Check.equal(store.tasks[0].statusID, "done", "a drag on the board while the task is open is not undone")
+    }
+}
+
+/// Opens the real editor and presses its save shortcut.
+@MainActor
+func openAndSave(_ task: TaskItem, in store: Store, before: () -> Void = {}) {
+    var saved = false
+    let host = NSHostingView(rootView: TaskDetailEditor(task: task, isNew: false, store: store, theme: .light, onClose: { saved = true }, onDelete: {}))
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 700), styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false; window.contentView = host
+    host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+    before()
+    let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .shift], timestamp: 0, windowNumber: window.windowNumber,
+                               context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)!
+    _ = window.performKeyEquivalent(with: key)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    Check.expect(saved, "the editor saves")
+    window.contentView = nil; window.close()
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
 }
