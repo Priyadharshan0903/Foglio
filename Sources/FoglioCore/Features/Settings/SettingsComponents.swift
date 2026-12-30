@@ -123,17 +123,24 @@ struct SettingsRow<Control: View>: View {
     }
 }
 
+/// Green when on, whatever the accent. A gray accent made a switch that was on look off.
+struct SettingsSwitch: ViewModifier {
+    @Environment(\.theme) private var theme
+    func body(content: Content) -> some View {
+        content.labelsHidden().toggleStyle(.switch).controlSize(.small).tint(theme.done)
+    }
+}
+
 struct SettingsToggle: View {
     let title: String
     let hint: String
     @Binding var isOn: Bool
-    @Environment(\.theme) private var theme
 
     init(_ title: String, hint: String, isOn: Binding<Bool>) { self.title = title; self.hint = hint; _isOn = isOn }
 
     var body: some View {
         SettingsRow(title, hint: hint) {
-            Toggle(title, isOn: $isOn).labelsHidden().toggleStyle(.switch).controlSize(.small).tint(theme.accent)
+            Toggle(title, isOn: $isOn).modifier(SettingsSwitch())
         }
     }
 }

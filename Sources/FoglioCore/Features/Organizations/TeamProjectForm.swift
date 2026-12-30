@@ -119,7 +119,7 @@ struct TeamProjectForm: View {
                             Spacer(minLength: 8)
                             Toggle(team.name, isOn: Binding(get: { project.teamIds.contains(team.id) }, set: { on in
                                 run({ await session.share(project, with: team.id, on) }) {}
-                            })).labelsHidden().toggleStyle(.switch).controlSize(.small).tint(theme.accent).disabled(working)
+                            })).modifier(SettingsSwitch()).disabled(working)
                         }.padding(.horizontal, 12).frame(height: Theme.scaled(38))
                     }
                 }.background(theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
