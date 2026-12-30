@@ -109,7 +109,13 @@ func renderPagePreviewsIfRequested() {
     }
     samplePage("sample-board")
     if let story = sampleStore.tasks.first(where: { task in task.kind == .story && sampleStore.tasks.contains { $0.parentID == task.id } }) {
-        state.openTask(story); samplePage("sample-story"); state.closeTask()
+        state.openTask(story); samplePage("sample-story")
+        // Tall enough to show the sub-items below the description.
+        samplePage("sub-items", height: 1300)
+        state.sidePanelWidth = AppState.sidePanelWidths.min; samplePage("sub-items-narrow", height: 1300)
+        state.appearance.textScale = 1.3; samplePage("sub-items-large", height: 1500); state.appearance.textScale = 1
+        state.sidePanelWidth = AppState.sidePanelWidths.max; samplePage("sub-items-wide", height: 1300)
+        state.sidePanelWidth = AppState.sidePanelWidths.ideal; state.closeTask()
     }
     samplePage("sample-compact", width: 900, height: 700)
     samplePage("sample-wide", width: 1640, height: 700)
