@@ -67,6 +67,8 @@ struct ThemedDropdown: View {
     /// Draws the value as a chip in this color.
     var tint: Color?
     var placeholder = false
+    /// Leaves the value to the tooltip and VoiceOver, where there is no room for it.
+    var iconOnly = false
     /// Unseen until it has keyboard focus or its menu is open, so neither is ever invisible.
     var concealed = false
     var search: String?
@@ -87,7 +89,7 @@ struct ThemedDropdown: View {
                 if let image { Image(nsImage: image).accessibilityHidden(true) } else if let symbol {
                     GlyphIcon(symbol).frame(width: 15)
                 }
-                if let value {
+                if let value, !iconOnly {
                     Text(value).font(Theme.font(.label, .medium)).lineLimit(1)
                         .truncationMode(.tail)
                     if field { Spacer(minLength: 0) }

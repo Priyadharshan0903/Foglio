@@ -195,6 +195,8 @@ func taskEditorTests() {
         defaults.set(5000.0, forKey: "sidePanelWidth")
         Check.equal(AppState(defaults: defaults).sidePanelWidth, AppState.sidePanelWidths.max, "a stored width is kept within the limits")
         Check.equal(AppState.clampedSidePanelWidth(10), AppState.sidePanelWidths.min, "dragging cannot shrink the panel below its minimum")
+        let taken = SubItemColumn.narrow.compactMap(\.width).reduce(0, +)
+        Check.expect(AppState.sidePanelWidths.min - taken >= 180 && SubItemColumn.narrow.contains(.title), "sub-item titles keep their room in the narrowest panel")
         Check.expect(state.closeTaskOnOutsideClick, "outside-click dismissal is enabled by default")
         state.closeTaskOnOutsideClick = false
         Check.expect(!AppState(defaults: defaults).closeTaskOnOutsideClick, "opting out survives a relaunch")

@@ -476,7 +476,7 @@ struct TaskDetailEditor: View {
                     }
                 }
                 if !children.isEmpty {
-                    SubItemTable(items: children, store: store, showsAssignee: wide, edit: $titleEdit, onCommit: { if !confirmingClose { commitTitle() } },
+                    SubItemTable(items: children, store: store, wide: wide, edit: $titleEdit, onCommit: { if !confirmingClose { commitTitle() } },
                                  onOpen: { leave(for: $0) }, onError: { saveError = $0 })
                 }
                 if takesSubItems {

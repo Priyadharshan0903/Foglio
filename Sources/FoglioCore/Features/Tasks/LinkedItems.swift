@@ -85,12 +85,13 @@ struct StatusDropdown: View {
     let item: TaskItem
     let store: Store
     var tinted = true
+    var iconOnly = false
     let onError: (String?) -> Void
     @Environment(\.theme) private var theme
     var body: some View {
         let status = store.status(for: item)
         ThemedDropdown(title: "Status of \(item.ticketID)", theme: theme, value: status.name, image: status.image(theme),
-                       tint: tinted ? status.color(theme) : nil, options: store.statuses.map { choice in
+                       tint: tinted ? status.color(theme) : nil, iconOnly: iconOnly, options: store.statuses.map { choice in
             DropdownOption(choice.name, image: choice.image(theme), selected: choice.id == status.id) {
                 onError(store.failure { store.setStatus(taskId: item.id, statusID: choice.id) })
             }
