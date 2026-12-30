@@ -112,6 +112,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 	}
 	go githubService.KeepUp(ctx)
+	go database.WatchDelay(ctx, pool, logger)
 	logger.InfoContext(ctx, "team API listening", "address", listener.Addr().String())
 	result := make(chan error, 1)
 	go func() { result <- server.Serve(listener) }()

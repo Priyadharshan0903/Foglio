@@ -25,7 +25,7 @@ go run ./cmd/foglio migrate
 go run ./cmd/foglio
 ```
 
-The default HTTP address is `127.0.0.1:8788`. The container sets `HTTP_ADDR=:8788` so the published port can reach it. Terminating the process allows up to ten seconds for requests to complete. A deployment must run the migration job before serving traffic.
+The default HTTP address is `127.0.0.1:8788`. The container sets `HTTP_ADDR=:8788` so the published port can reach it. Terminating the process allows up to ten seconds for requests to complete. A deployment must run the migration job before serving traffic. The [hosting guide](../docs/deploy-server.md) covers the rest.
 
 ## Reading the log
 
@@ -36,6 +36,8 @@ docker compose -f compose.yaml -f compose.dev.yaml logs api | grep <request-id>
 ```
 
 A failure has a `cause`, which starts with the query that failed, such as `UpdateNote: database error 40P01: deadlock detected`. It never contains what people wrote, so an error that Foglio does not recognize shows only its Go type. URLs are left out because they can hold a sign-in code. Passing health checks are not logged.
+
+When a request runs out of time, the answer is `503` and the `cause` ends in `timed out`. At the start and every five minutes the server also measures how long the database takes to answer. It warns with `database is slow to answer` from 50 milliseconds, which usually means that the two run in different regions.
 
 ## Tests and schema changes
 
@@ -94,7 +96,7 @@ Migration 00003 adds `org_member_events`. The workspace API writes an event in t
 
 `POST /v1/webhooks/github` stores pull request and review changes from GitHub. The route exists only when `GITHUB_WEBHOOK_SECRET` is set to at least 32 characters. It does not depend on `FOGLIO_LOCAL_DEV`. GitHub signs each request with that secret, and the server rejects a missing or wrong signature before parsing the body.
 
-Subscribe to `pull_request` and `pull_request_review` with the content type `application/json`. When a GitHub App is set up, `installation` and `installation_repositories` make the server ask GitHub which repositories are still shared. Other signed events, including `ping`, return `204` and are ignored. A repeated `X-GitHub-Delivery` ID also returns `204` and changes nothing. If saving fails the server returns `500` and forgets the ID, so the event can be redelivered from GitHub.
+Subscribe to `pull_request` and `pull_request_review` with the content type `application/json`. When a GitHub App is set up, `installation` and `installation_repositories` make the server ask GitHub which repositories are still shared. Other signed events, including `ping`, return `204` and are ignored. A repeated `X-GitHub-Delivery` ID also returns `204` and changes nothing. If saving fails the server returns `500`, or `503` when it ran out of time, and forgets the ID, so the event can be redelivered from GitHub.
 
 To try it with a test repository you administer, create a secret in the ignored `.env` file at the repository root. Compose reads it when `make dev-backend` starts the API.
 
