@@ -6,7 +6,7 @@ Start with the [local setup guide](local-development.md). For the next shared-bo
 
 ## What to pick up next
 
-- **Backend** — Finish the hosting checks: backups, a deployment guide and a test with two Macs (#122). The Mac app already uses the [task and note API](../server/README.md#team-tasks-and-changes) (#18, #20).
+- **Backend** — Finish the hosting checks: backups and a test with two Macs (#122). The Mac app already uses the [task and note API](../server/README.md#team-tasks-and-changes) (#18, #20).
 - **Desktop handoff** — The sign-in pages, account settings and member list are in Foglio Dev and work with real accounts on the hosted server. Check them with a second person.
 - **Next collaboration test** — Check membership revocation with two signed-in accounts, then exercise offline edits and reconnection before adding live updates (#19).
 
@@ -27,7 +27,7 @@ Start with the [local setup guide](local-development.md). For the next shared-bo
 | [#21 · M8 · Pull requests](https://github.com/Priyadharshan0903/Foglio/issues/21) | Foglio Dev shows linked pull requests on cards and in a task’s Development section. Owners connect GitHub in Settings → Integrations, and owners and admins turn on repositories for each team. | GitHub is connected to the hosted server. Follow [the setup guide](connect-github.md) with two people and verify PR linking, repeated deliveries and merge updates. |
 | [#22 · M9 · Mail delivery](https://github.com/Priyadharshan0903/Foglio/issues/22) | Pending | Configure a sending domain, verify delivery and handle bounces and complaints. |
 | [#23 · M10 · Release review](https://github.com/Priyadharshan0903/Foglio/issues/23) | Agent access remains limited to Personal. | Review permissions, rate limits and logs. Test backup restoration, monitoring and opt-in team agent access. Update release documentation. |
-| [#122 · Hosting](https://github.com/Priyadharshan0903/Foglio/issues/122) | The server runs on Railway over HTTPS with real sign-in, and Foglio Dev can connect to it. | Keep the server and its database in the same region, because saving a task takes several queries and stops after five seconds. Turn on backups and restore one, write the deployment guide, and check that two Macs see each other’s changes. |
+| [#122 · Hosting](https://github.com/Priyadharshan0903/Foglio/issues/122) | The server runs on Railway over HTTPS with real sign-in, and Foglio Dev can connect to it. | Keep the server and its database in the same region, because saving a task takes several queries and stops after five seconds. Turn on backups and restore one, and check that two Macs see each other’s changes. The [hosting guide](deploy-server.md) has the steps. |
 
 ## Desktop review checklist
 
