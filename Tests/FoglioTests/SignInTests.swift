@@ -143,5 +143,44 @@ func signInTests() async {
     api.expired = false
     await session.startSignIn()
     Check.expect(session.activeTeam == api.first, "a person who lost the open team gets another of theirs")
+    await teamsWithoutAccountTests()
+}
+
+@MainActor
+private func teamsWithoutAccountTests() async {
+    let suite = "FoglioDeviceTeams-\(UUID())"
+    let defaults = UserDefaults(suiteName: suite)!
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
+    let personal = Store(root: root); personal.load()
+    func launch(_ api: FixtureWorkspaceAPI, _ service: FixtureSignIn?) -> WorkspaceSession {
+        WorkspaceSession(state: AppState(defaults: defaults), personal: personal, defaults: defaults, api: api, signIn: service.map { SignIn(service: $0) })
+    }
+    let local = FixtureWorkspaceAPI(), account = FixtureWorkspaceAPI()
+    account.organizations = []
+    Check.expect(!launch(account, FixtureSignIn()).leavesTeamsBehind, "a new Mac has no teams to mention")
+
+    let device = launch(local, nil)
+    await device.perform(.list, selecting: local.first.id)
+    device.store.addTask(TaskItem(label: "Made without an account")); device.store.flushPendingSaves()
+    let folder = device.store.root
+    Check.expect(device.activeTeam == local.first && !device.leavesTeamsBehind, "the device key still works without an account")
+
+    let session = launch(account, FixtureSignIn())
+    await session.start()
+    Check.expect(session.onboarding && session.leavesTeamsBehind, "someone with such teams is told before signing in")
+    await session.startSignIn()
+    Check.expect(!session.needsSignIn && session.organizations.isEmpty && !session.leavesTeamsBehind, "their teams are not in the account")
+    let kept = Store(root: folder, teamKey: local.first.ticketKey); kept.load()
+    Check.expect(kept.tasks.map(\.label) == ["Made without an account"], "their files stay on this Mac")
+    await session.signOut()
+    Check.expect(!session.leavesTeamsBehind, "it is not repeated after signing out")
+
+    let again = launch(local, nil)
+    await again.perform(.list, selecting: local.first.id)
+    Check.expect(again.store.tasks.count == 1, "building without an account opens them again")
+    Check.expect(launch(account, FixtureSignIn()).leavesTeamsBehind, "and the next sign-in mentions them again")
+    defaults.removeObject(forKey: "teamsWithoutAccount")
+    Check.expect(launch(account, FixtureSignIn()).leavesTeamsBehind, "teams from before this was recorded count too")
 }
 #endif
