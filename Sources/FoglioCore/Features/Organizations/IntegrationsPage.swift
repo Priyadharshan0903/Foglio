@@ -137,7 +137,7 @@ struct IntegrationsPage: View {
                             if canManage {
                                 Toggle(choice.name, isOn: Binding(get: { session.shows(choice.id) }, set: { on in
                                     run { await session.show(on, repository: choice.id) }
-                                })).labelsHidden().toggleStyle(.switch).controlSize(.small).tint(theme.accent).disabled(working)
+                                })).modifier(SettingsSwitch()).disabled(working)
                             }
                         }
                     }
