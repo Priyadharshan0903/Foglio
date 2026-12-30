@@ -153,6 +153,11 @@ struct WorkspaceWelcome: View {
                         .font(Theme.font(.label)).foregroundStyle(theme.muted).multilineTextAlignment(.center)
                 }
             }.transition(.opacity)
+            if page == .signedOut, session.leavesTeamsBehind {
+                Text("Teams you made without an account won’t appear after you sign in. Their files stay on this Mac.")
+                    .font(Theme.font(.label)).foregroundStyle(theme.muted).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .motion(Motion.fade, value: page)
     }

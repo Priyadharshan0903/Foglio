@@ -350,6 +350,9 @@ private func renderSignInPreviews(state: AppState, store: Store, defaults: UserD
         wait { done }
     }
     page("welcome") { _, _, _ in }
+    defaults.set(true, forKey: "teamsWithoutAccount")
+    page("teams-behind") { _, _, _ in }
+    defaults.removeObject(forKey: "teamsWithoutAccount")
     for problem in [SignIn.Problem.cancelled, .offline, .unavailable] {
         page("\(problem)") { session, service, _ in
             service.result = .failure(problem)

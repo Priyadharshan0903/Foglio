@@ -48,6 +48,12 @@ Quit Foglio Dev and run `make dev-app`. It prints the provider and server it bui
 
 Leave `FOGLIO_SIGN_IN_CLIENT_ID` and `FOGLIO_SERVER_URL` empty in `.env`, or remove them if you tried a real account, and run `make dev-app` again. Foglio Dev then uses the server on this Mac, and a random device key in your login keychain decides which teams you see. There are no sign-in pages in this mode.
 
+**Teams made this way are not moved to an account.** They belong to the device key and are meant as test data, so they are missing after you sign in. The sign-in page says so when this Mac has any. Nothing is deleted:
+
+- Their tasks and notes stay in `~/Library/Application Support/Foglio Dev/teams`, and in the database of the server that made them.
+- To open them again, go back to working without an account, as described above, and start the same server. The device key stays in your keychain.
+- To keep something, copy it into Personal or your new team first.
+
 ### Create a team
 
 1. Choose **Create organization**. Enter an organization name and first team name. **Team ID** is optional and becomes the prefix of ticket IDs, as in `PLAT-1`. Leave it blank and the server makes one from the team name that no other team in the organization uses. Your own ID must start with a letter and contain up to 12 letters or digits.

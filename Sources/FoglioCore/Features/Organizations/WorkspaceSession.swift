@@ -63,6 +63,14 @@ final class WorkspaceSession {
         defaults.string(forKey: "activeTeam").flatMap(UUID.init(uuidString:))
     }
     var needsSignIn: Bool { signIn != nil && signIn?.account == nil }
+    /// This Mac has teams made with its device key. They belong to the key, so they are not
+    /// in the person's account. Before this was recorded, any team file on this Mac counts.
+    var leavesTeamsBehind: Bool {
+        guard needsSignIn else { return false }
+        if let known = defaults.object(forKey: "teamsWithoutAccount") as? Bool { return known }
+        let folder = personal.root.appendingPathComponent("teams", isDirectory: true)
+        return (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles))?.isEmpty == false
+    }
     var needsRefresh: Bool {
         !needsSignIn && !onboarding && !restoring && (activeTeam != nil || !organizations.isEmpty || defaults.bool(forKey: "hasMemberships"))
     }
@@ -82,6 +90,7 @@ final class WorkspaceSession {
         let hasChosen = defaults.bool(forKey: "workspaceChosen")
         onboarding = !hasChosen
         restoring = hasChosen && defaults.string(forKey: "activeTeam") != nil
+        if signIn?.account != nil { defaults.set(false, forKey: "teamsWithoutAccount") }
     }
 
     func start() async {
@@ -99,6 +108,7 @@ final class WorkspaceSession {
 
     func startSignIn() async {
         guard await signIn?.start() == true else { return }
+        defaults.set(false, forKey: "teamsWithoutAccount")
         await findTeams()
     }
 
@@ -606,6 +616,7 @@ final class WorkspaceSession {
         state.resetForWorkspace(teamID: team?.id)
         activeTeam = team
         defaults.set(team?.id.uuidString, forKey: "activeTeam")
+        if team != nil, signIn == nil { defaults.set(true, forKey: "teamsWithoutAccount") }
         defaults.set(true, forKey: "workspaceChosen")
         onboarding = false
     }
