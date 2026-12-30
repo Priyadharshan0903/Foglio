@@ -44,21 +44,16 @@ FOGLIO_SERVER_URL=https://foglio.example.com
 
 Quit Foglio Dev and run `make dev-app`. It prints the provider and server it built in. **Sign in** then opens the browser, and new people can create an account there. The tokens are kept in your login keychain. Leave out `FOGLIO_SERVER_URL` to use the server on this Mac, which then needs [the same provider](../server/README.md#sign-in).
 
-To go back to working without an account, remove the client ID and server address and run `make dev-app` again.
+### Work without an account
 
-### Try the pages without a provider
+Leave `FOGLIO_SIGN_IN_CLIENT_ID` and `FOGLIO_SERVER_URL` empty in `.env`, or remove them if you tried a real account, and run `make dev-app` again. Foglio Dev then uses the server on this Mac, and a random device key in your login keychain decides which teams you see. There are no sign-in pages in this mode.
 
-Quit Foglio Dev and open it with an example account. No browser opens, and your Mac's device key still decides which teams you see.
-
-```sh
-./scripts/bundle.sh dev
-open --env FOGLIO_EXAMPLE_SIGN_IN=1 "build/Foglio Dev.app"
-```
+### Create a team
 
 1. Choose **Create organization**. Enter an organization name and first team name. **Team ID** is optional and becomes the prefix of ticket IDs, as in `PLAT-1`. Leave it blank and the server makes one from the team name that no other team in the organization uses. Your own ID must start with a letter and contain up to 12 letters or digits.
 2. Check the **top of the sidebar** for the team and organization. **Connected** means Foglio reached the local API. Team tasks and notes are shared, and the server gives each task its ticket number.
 3. Add a note and task. Use the sidebar switcher to return to Personal, then switch back. The team’s note and task should reappear. Calendar and agent access stay in Personal.
-4. Open **Settings → Organizations**. Owners and admins can create more teams and select **Invite** for a team they belong to. The single-use code grants member access to that organization and team for the person who redeems it. The code expires after seven days. **Members** lists who is in the organization. Owners can change or remove admins and members, and admins can do that for members. Nobody has a name until sign-in exists, so each person has a short code. Yours is beside **You**.
+4. Open **Settings → Organizations**. Owners and admins can create more teams and select **Invite** for a team they belong to. The single-use code grants member access to that organization and team for the person who redeems it. The code expires after seven days. **Members** lists who is in the organization. Owners can change or remove admins and members, and admins can do that for members. Without an account nobody has a name, so each person has a short code. Yours is beside **You**.
 5. To try joining on one Mac, run `make dev-invite` while the server is running. Paste the printed code into **Join organization**. You should see **Demo Studio → Design** as a member. Your other teams remain in the switcher.
 
 ![Organizations settings with the current team and organization, membership roles and available actions](images/dev-organizations.png)

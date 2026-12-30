@@ -26,8 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let personal = Store()
     #if FOGLIO_DEV
     private lazy var workspaces = {
-        var api = LocalWorkspaceAPI(), signIn = ExampleSignIn.ifRequested
-        if signIn == nil, let settings = SignInSettings.bundled {
+        var api = LocalWorkspaceAPI(), signIn: SignIn?
+        if let settings = SignInSettings.bundled {
             let service = WebSignIn(settings: settings)
             signIn = SignIn(service: service)
             api = LocalWorkspaceAPI(server: settings.server) { try await service.accessToken() }

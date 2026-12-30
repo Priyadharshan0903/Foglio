@@ -82,20 +82,4 @@ final class SignIn {
         account = nil
     }
 }
-
-/// Stands in for the real service (#138), to try the pages in Foglio Dev without a provider.
-/// It opens no browser and checks nothing.
-final class ExampleSignIn: SignInService {
-    static var ifRequested: SignIn? {
-        ProcessInfo.processInfo.environment["FOGLIO_EXAMPLE_SIGN_IN"] == "1" ? SignIn(service: ExampleSignIn()) : nil
-    }
-    let saved: Account? = nil
-
-    func signIn() async throws -> Account {
-        try await Task.sleep(for: .seconds(4))
-        return Account(name: "Maya Collins", email: "maya@example.com")
-    }
-
-    func signOut() {}
-}
 #endif
