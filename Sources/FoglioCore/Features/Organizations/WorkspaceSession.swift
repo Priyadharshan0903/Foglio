@@ -259,6 +259,7 @@ final class WorkspaceSession {
             }
         } catch { problem = await explainAccess(error) }
         directory[organization]?.version = UUID()
+        if role == nil, problem == nil { directory[organization]?.members?.removeAll { $0.id == member.id } }
         let reload = await loadMembers(of: organization)
         return problem ?? reload
     }
@@ -308,7 +309,7 @@ final class WorkspaceSession {
     /// because the history has only their IDs.
     func history(of task: UUID, before: Int? = nil) async -> Result<TaskHistory, WorkspaceError>? {
         guard let team = activeTeam?.id, let organization = activeOrganization?.id else { return nil }
-        if members(of: organization) == nil { _ = await loadMembers(of: organization) }
+        if before == nil || members(of: organization) == nil { _ = await loadMembers(of: organization) }
         do {
             let page = try await api.history(team: team, task: task, before: before)
             return team == activeTeam?.id ? .success(page) : nil

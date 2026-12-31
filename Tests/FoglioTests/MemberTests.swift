@@ -113,6 +113,15 @@ private func memberAvatarTests() async {
     _ = await slow.value
     Check.expect(session.members(of: first)?.contains(leaving) == false, "a slow answer from before that does not bring them back")
 
+    let listed = api.directory[first]!
+    api.directory[first] = nil
+    api.refusal = WorkspaceError(status: 409, message: "Membership changed.")
+    _ = await session.change(listed[2], in: first, to: nil)
+    Check.expect(session.members(of: first) == listed, "a refused removal keeps the person when the list cannot load again")
+    let unread = await session.change(listed[2], in: first, to: nil)
+    Check.expect(unread != nil && session.members(of: first) == Array(listed.prefix(2)), "a removed person is not counted when the list cannot load again")
+    api.directory[first] = Array(listed.prefix(2))
+
     api.holdsNext = true
     let late = Task { await session.loadMembers(of: first) }
     await until { api.holding }
