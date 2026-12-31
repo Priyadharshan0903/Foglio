@@ -87,12 +87,12 @@ These routes use the same credential and transaction as the rest of the workspac
 | Method and path | Access | Result |
 | --- | --- | --- |
 | `GET /v1/orgs/{org}/members` | Any member of that organization | `200` with `members` ordered by join time and user ID. Each item contains `userId`, `role`, `joinedAt` and `isCurrentUser`, plus `name` and `email` when they are known. |
-| `PATCH /v1/orgs/{org}/members/{user}` | Owners and admins can promote members. Only owners can demote admins. | Send `{"role":"admin"}` or `{"role":"member"}`. Success returns `204`. |
+| `PATCH /v1/orgs/{org}/members/{user}` | Owners and admins can promote members. Only owners can demote admins. Only the owner can make someone the owner. | Send `{"role":"admin"}`, `{"role":"member"}` or `{"role":"owner"}`. Success returns `204`. |
 | `DELETE /v1/orgs/{org}/members/{user}` | Owners can remove admins or members. Admins can remove members. | Send an empty body. Success returns `204` and revokes all team memberships in that organization. |
 
-Owners are protected. A caller cannot change their own role or remove themselves. A nonmember gets `403`. Only an authorized manager can learn that a target has no membership through a `404` response. Refresh the directory after a successful change.
+The owner is protected: nobody else can change their role or remove them. To hand over an organization, the owner sends `{"role":"owner"}` for another member and becomes an admin in the same transaction, so an organization always has exactly one owner. A caller cannot change their own role or remove themselves. A nonmember gets `403`. Only an authorized manager can learn that a target has no membership through a `404` response. Refresh the directory after a successful change.
 
-Migration 00003 adds `org_member_events`. The workspace API writes an event in the same transaction as each new organization grant, role change or removal. Existing grants are left in place without backfilling history. Repeating a grant or requesting the same role produces no extra event. SQL edits made outside the API bypass this history.
+Migration 00003 adds `org_member_events`. The workspace API writes an event in the same transaction as each new organization grant, role change or removal. Existing grants are left in place without backfilling history. Handing over an organization writes two events, one for the former owner and one for the new one. Repeating a grant or requesting the same role produces no extra event. SQL edits made outside the API bypass this history.
 
 ## GitHub webhooks
 

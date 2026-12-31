@@ -52,8 +52,11 @@ func (s *Service) TeamMembers(ctx context.Context, team, user pgtype.UUID) (memb
 	return members, err
 }
 
-// ChangeRole makes someone an admin or a member. An organization keeps its owner.
+// ChangeRole makes someone an admin or a member. Only the owner can make someone the owner.
 func (s *Service) ChangeRole(ctx context.Context, org, user, target pgtype.UUID, role string) error {
+	if role == "owner" {
+		return s.transferOwnership(ctx, org, user, target)
+	}
 	if role != "member" && role != "admin" {
 		return httpapi.BadInput
 	}
@@ -62,6 +65,22 @@ func (s *Service) ChangeRole(ctx context.Context, org, user, target pgtype.UUID,
 			return 1, nil
 		}
 		return q.ChangeOrgRole(ctx, db.ChangeOrgRoleParams{OrgID: org, ActorID: user, TargetID: target, PreviousRole: previous, NewRole: role})
+	})
+}
+
+// transferOwnership makes the owner an admin and the target the owner, or neither, so an
+// organization always has one owner. Both rows are locked first, so of two transfers at the
+// same time, the second finds that the caller is no longer the owner.
+func (s *Service) transferOwnership(ctx context.Context, org, user, target pgtype.UUID) error {
+	return s.editMember(ctx, org, user, target, func(ctx context.Context, q *db.Queries, previous string) (int64, error) {
+		stepped, err := q.StepDownAsOwner(ctx, db.StepDownAsOwnerParams{OrgID: org, UserID: user})
+		if err != nil {
+			return 0, err
+		}
+		if stepped == 0 {
+			return 0, httpapi.Forbidden
+		}
+		return q.ChangeOrgRole(ctx, db.ChangeOrgRoleParams{OrgID: org, ActorID: user, TargetID: target, PreviousRole: previous, NewRole: "owner"})
 	})
 }
 

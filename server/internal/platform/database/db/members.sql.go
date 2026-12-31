@@ -213,3 +213,28 @@ func (q *Queries) RemoveOrgMember(ctx context.Context, arg RemoveOrgMemberParams
 	}
 	return result.RowsAffected(), nil
 }
+
+const stepDownAsOwner = `-- name: StepDownAsOwner :execrows
+WITH changed AS (
+    UPDATE org_members AS m SET role = 'admin'
+    WHERE m.org_id = $1 AND m.user_id = $2 AND m.role = 'owner'
+    RETURNING m.org_id, m.user_id
+)
+INSERT INTO org_member_events (org_id, actor_id, user_id, previous_role, new_role)
+SELECT org_id, user_id, user_id, 'owner', 'admin' FROM changed
+`
+
+type StepDownAsOwnerParams struct {
+	OrgID  pgtype.UUID
+	UserID pgtype.UUID
+}
+
+// The first half of handing over an organization. Changes nothing unless the caller is its
+// owner, and their row is already locked.
+func (q *Queries) StepDownAsOwner(ctx context.Context, arg StepDownAsOwnerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, stepDownAsOwner, arg.OrgID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}

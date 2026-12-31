@@ -111,8 +111,10 @@ paths:
         schema: {type: string, format: uuid}
     patch:
       operationId: changeOrganizationRole
-      summary: Promote a member as owner or admin, or demote an admin as owner
-      description: Self-edits and changes to the owner are forbidden. Only owners can edit another admin.
+      summary: Promote a member as owner or admin, demote an admin as owner, or hand over the organization as owner
+      description: >-
+        Self-edits are forbidden, and only owners can edit another admin. Only the owner can send owner. They become an admin
+        in the same step, so an organization always has exactly one owner. Nobody else can change the owner's role.
       security: [{signIn: []}, {localDevice: []}]
       requestBody:
         required: true
@@ -123,7 +125,7 @@ paths:
               additionalProperties: false
               required: [role]
               properties:
-                role: {type: string, enum: [admin, member]}
+                role: {type: string, enum: [owner, admin, member]}
       responses:
         '204':
           description: The member has the requested role.
