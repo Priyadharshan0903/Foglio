@@ -40,8 +40,8 @@ final class WorkspaceSession {
     private(set) var repositories: [TeamRepository]?
     /// The active organization's GitHub accounts, or `nil` until the server has answered.
     private(set) var github: GitHubConnection?
-    /// The people in the organization that was opened last.
-    private var directory: (organization: UUID, members: [OrganizationMember]?)?
+    /// The people in each organization. A change starts a new `version`, so an answer from before it is ignored.
+    private var directory: [UUID: (version: UUID, members: [OrganizationMember]?)] = [:]
     /// The person is choosing repositories in the browser.
     var waitingForGitHub = false
     private(set) var changingRepository: Int?
@@ -163,7 +163,7 @@ final class WorkspaceSession {
         }
         signIn?.signOut()
         organizations = []
-        directory = nil
+        directory = [:]
         inbox.reset()
         if state.section == .inbox { state.section = .today }
         connection = .unknown
@@ -220,20 +220,29 @@ final class WorkspaceSession {
     }
 
     /// `nil` until the server has answered for this organization.
-    func members(of organization: UUID) -> [OrganizationMember]? {
-        directory?.organization == organization ? directory?.members : nil
+    func members(of organization: UUID) -> [OrganizationMember]? { directory[organization]?.members }
+
+    /// For the Organizations page. It leaves out what went wrong, because the members screen explains it.
+    func loadAllMembers() async {
+        guard !needsSignIn else { return }
+        await withTaskGroup(of: Void.self) { group in
+            for organization in organizations.map(\.id) {
+                group.addTask { _ = await self.loadMembers(of: organization) }
+            }
+        }
     }
 
     /// These return what went wrong, for the view to show. The last known list stays.
     func loadMembers(of organization: UUID) async -> String? {
-        if directory?.organization != organization { directory = (organization, nil) }
+        if directory[organization] == nil { directory[organization] = (UUID(), nil) }
+        let version = directory[organization]?.version
         do {
             let members = try await api.members(organization: organization)
-            guard directory?.organization == organization else { return nil }
-            directory = (organization, members)
+            guard directory[organization]?.version == version else { return nil }
+            directory[organization]?.members = members
             return nil
         } catch {
-            guard directory?.organization == organization else { return nil }
+            guard directory[organization]?.version == version else { return nil }
             return await explainAccess(error)
         }
     }
@@ -249,6 +258,7 @@ final class WorkspaceSession {
                 try await api.removeMember(organization: organization, member: member.id)
             }
         } catch { problem = await explainAccess(error) }
+        directory[organization]?.version = UUID()
         let reload = await loadMembers(of: organization)
         return problem ?? reload
     }

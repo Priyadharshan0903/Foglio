@@ -25,7 +25,7 @@ struct OrganizationsPage: View {
                     SettingsRow(session.signIn == nil ? "Local server" : "Foglio server", hint: "Keeps your teams. Personal notes, tasks and calendar stay separate.") {
                         HStack(spacing: 4) {
                             WorkspaceConnection(session: session)
-                            Button { session.message = nil; Task { await session.refresh() } } label: {
+                            Button { session.message = nil; Task { await session.refresh(); await session.loadAllMembers() } } label: {
                                 GlyphIcon(.rotateCw).foregroundStyle(theme.muted).iconButtonFrame().hoverHighlight(theme, cornerRadius: Theme.Radius.control)
                             }.buttonStyle(.flat).accessibilityLabel("Refresh memberships").help("Refresh memberships").disabled(session.refreshing)
                         }
@@ -41,6 +41,8 @@ struct OrganizationsPage: View {
                 ForEach(session.organizations) { organizationCard($0) }
             }
         }.disabled(session.busy).task { await session.refresh() }
+        // Not after every refresh, because the window refreshes memberships every 30 seconds.
+        .task(id: session.organizations.map(\.id)) { await session.loadAllMembers() }
     }
 
     private func show(_ mode: OrganizationForm.Mode?) {
@@ -69,9 +71,12 @@ struct OrganizationsPage: View {
                 }
                 if let invite, invite.team.id == team.id { inviteCode(invite.code) }
             }
-            SettingsRow("Members", hint: org.canManage ? "See who is in \(org.name), change roles or remove someone." : "See who is in \(org.name).") {
-                Button(org.canManage ? "Manage" : "View") { session.message = nil; invite = nil; openMembers = org.id }.buttonStyle(.secondaryAction)
-                    .accessibilityLabel("\(org.canManage ? "Manage" : "View") members of \(org.name)")
+            SettingsRow("Members", hint: org.canManage ? "Change roles or remove someone." : "See who is in \(org.name).") {
+                HStack(spacing: 12) {
+                    if let members = session.members(of: org.id) { MemberAvatars(members: members) { showMembers(of: org) } }
+                    Button(org.canManage ? "Manage" : "View") { showMembers(of: org) }.buttonStyle(.secondaryAction)
+                        .accessibilityLabel("\(org.canManage ? "Manage" : "View") members of \(org.name)")
+                }
             }
             if org.canManage {
                 SettingsBlock {
@@ -80,6 +85,12 @@ struct OrganizationsPage: View {
                 }
             }
         }
+    }
+
+    private func showMembers(of org: Organization) {
+        session.message = nil
+        invite = nil
+        openMembers = org.id
     }
 
     private func createInvite(for team: WorkspaceTeam) async {

@@ -40,9 +40,16 @@ final class FixtureWorkspaceAPI: WorkspaceAPI {
     var directory: [UUID: [OrganizationMember]] = [:]
     /// Answers the next change with this, as when someone else was faster.
     var refusal: WorkspaceError?
+    /// Holds the next answer with members until `holding` is false again, like a slow network.
+    var holdsNext = false
+    var holding = false
     func members(organization: UUID) async throws -> [OrganizationMember] {
         try check()
         guard let list = directory[organization] else { throw WorkspaceError(status: 403, message: "No access") }
+        if holdsNext {
+            (holdsNext, holding) = (false, true)
+            while holding { try? await Task.sleep(for: .milliseconds(2)) }
+        }
         return list
     }
     func changeRole(organization: UUID, member: UUID, to role: String) async throws {
