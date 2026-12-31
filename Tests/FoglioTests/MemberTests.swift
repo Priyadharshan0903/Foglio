@@ -68,5 +68,75 @@ func memberTests() async {
     _ = await session.loadMembers(of: first)
     await session.signOut()
     Check.expect(session.members(of: first) == nil, "signing out forgets the members")
+    await organizationChangeTests()
+}
+
+@MainActor
+private func organizationChangeTests() async {
+    Check.suite("Renaming and leaving organizations and teams") {}
+    let suite = "FoglioOrganizationChanges-\(UUID())"
+    let defaults = UserDefaults(suiteName: suite)!
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
+    let personal = Store(root: root); personal.load()
+    let api = FixtureWorkspaceAPI()
+    let session = WorkspaceSession(state: AppState(defaults: defaults), personal: personal, defaults: defaults, api: api)
+    let studio = api.organizations[0].id, journal = api.organizations[1].id, open = api.first.id
+    session.usePersonal()
+    await session.perform(.list, selecting: open)
+
+    await session.perform(.renameOrganization(studio, name: "North Works"))
+    Check.expect(session.organizations.first?.name == "North Works" && session.activeTeam?.id == open && session.message == nil,
+                 "a renamed organization shows its new name and keeps the open team")
+    let files = session.store.root
+    await session.perform(.renameTeam(open, name: "Core"))
+    Check.expect(session.activeTeam?.name == "Core" && session.activeTeam?.ticketKey == "PLAT" && session.store.root == files,
+                 "a renamed team stays open, with its ticket key and its files")
+    api.refusal = WorkspaceError(status: 403, message: "Only owners and admins can rename.")
+    await session.perform(.renameTeam(open, name: "Mine"))
+    Check.expect(session.message == "Only owners and admins can rename." && session.activeTeam?.name == "Core", "a refused rename says why and changes nothing")
+
+    let me = OrganizationMember(userId: UUID(), role: "owner", joinedAt: Date(), isCurrentUser: true)
+    let ben = OrganizationMember(userId: UUID(), role: "member", joinedAt: Date(), isCurrentUser: false, name: "Ben Ortiz")
+    api.directory[studio] = [me, ben]
+    try! api.server(open).people = [me]
+    let added = await session.put(ben, on: open, true), again = await session.put(ben, on: open, true)
+    let onTeam = try? await session.members(on: open).get()
+    Check.expect(added == nil && again == nil && onTeam == [me, ben], "someone from the organization is put on a team once")
+    api.refusal = WorkspaceError(status: 404, message: "This person is not on this team.")
+    let refused = await session.put(ben, on: open, false)
+    Check.equal(refused, "This person is not on this team.", "a refused change to a team says why")
+    let removed = await session.put(ben, on: open, false)
+    let rest = try? await session.members(on: open).get()
+    Check.expect(removed == nil && rest == [me], "and taken off it again")
+
+    await session.leave(.leaveTeam(api.second.id))
+    Check.expect(session.activeTeam?.id == open && session.organizations.first?.teams.map(\.id) == [open] && session.message == nil,
+                 "leaving another team keeps the open one")
+    api.offline = true
+    await session.leave(.leaveTeam(open))
+    Check.expect(session.activeTeam?.id == open && session.message != nil, "nobody leaves a team while the server cannot be reached")
+    api.offline = false
+    await session.leave(.leaveOrganization(studio))
+    Check.expect(session.message == "Make someone else the owner first." && session.activeTeam?.id == open, "the owner is told why they cannot leave")
+    _ = await session.loadMembers(of: studio)
+    let handed = await session.change(ben, in: studio, to: "owner")
+    Check.expect(handed == nil && session.members(of: studio)?.map(\.role) == ["admin", "owner"] && session.organizations.first?.role == "admin",
+                 "handing over the organization makes the reader an admin")
+
+    session.store.addTask(TaskItem(label: "Hand over"))
+    let waiting = session.store.tasks[0].id
+    await session.leave(.leaveTeam(open))
+    let sent = (try? await api.changes(team: open, after: 0))?.changes.contains {
+        if case .task(let id, _) = $0 { return id == waiting }
+        return false
+    }
+    Check.expect(sent == true, "an edit that was waiting is sent before the person leaves")
+    Check.expect(session.activeTeam == nil && session.store === personal && session.message == nil && personal.tasks.isEmpty,
+                 "leaving the open team returns to Personal without a warning, and brings nothing along")
+    await session.leave(.leaveOrganization(journal))
+    Check.expect(session.organizations.map(\.id) == [studio] && session.message == nil, "a member can leave an organization")
+    await session.leave(.leaveOrganization(studio))
+    Check.expect(session.organizations.isEmpty && session.message == nil, "and so can a former owner")
 }
 #endif

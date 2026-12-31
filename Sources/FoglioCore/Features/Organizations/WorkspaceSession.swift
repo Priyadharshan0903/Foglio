@@ -206,6 +206,19 @@ final class WorkspaceSession {
         } catch { failed(error) }
     }
 
+    /// Leaves a team or an organization. The waiting edits go first, because the server
+    /// refuses them from someone who has left. The person chose this, so going back to
+    /// Personal needs no explanation.
+    func leave(_ action: WorkspaceAction) async {
+        guard !busy else { return }
+        busy = true
+        await syncTasks()
+        busy = false
+        let wasOpen = activeTeam != nil
+        await perform(action)
+        if wasOpen, activeTeam == nil { message = nil }
+    }
+
     func invite(team: UUID) async -> String? {
         guard !busy else { return nil }
         busy = true
@@ -239,7 +252,8 @@ final class WorkspaceSession {
     }
 
     /// Without a role, the person is removed. The list is loaded again even after a
-    /// failure, because someone else may have made the change first.
+    /// failure, because someone else may have made the change first. Making someone the
+    /// owner makes the reader an admin, so their own role is read again too.
     func change(_ member: OrganizationMember, in organization: UUID, to role: String?) async -> String? {
         var problem: String?
         do {
@@ -250,7 +264,29 @@ final class WorkspaceSession {
             }
         } catch { problem = await explainAccess(error) }
         let reload = await loadMembers(of: organization)
+        if role == "owner", problem == nil { await refresh() }
         return problem ?? reload
+    }
+
+    /// Who is on a team, for someone who is on it too.
+    func members(on team: UUID) async -> Result<[OrganizationMember], WorkspaceError> {
+        do {
+            let members = try await api.members(team: team)
+            return .success(members)
+        } catch { return .failure(WorkspaceError(message: await explainAccess(error))) }
+    }
+
+    /// Puts someone from the organization on a team, or takes them off it. Returns what
+    /// went wrong, for the view to show.
+    func put(_ member: OrganizationMember, on team: UUID, _ on: Bool) async -> String? {
+        do {
+            if on {
+                try await api.addMember(team: team, member: member.id)
+            } else {
+                try await api.removeMember(team: team, member: member.id)
+            }
+        } catch { return await explainAccess(error) }
+        return nil
     }
 
     func explainAccess(_ error: Error) async -> String {

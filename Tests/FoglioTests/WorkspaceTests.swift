@@ -31,8 +31,35 @@ final class FixtureWorkspaceAPI: WorkspaceAPI {
         case .join(let code):
             guard code == "fixture" else { throw WorkspaceError(message: "Invalid invite") }
             id = third.id
+        case .renameOrganization, .renameTeam, .leaveOrganization, .leaveTeam:
+            try change(action)
+            id = nil
         }
         return Memberships(organizations: organizations, selectedTeamId: id)
+    }
+
+    /// What the server does to the caller's own memberships. Its owner cannot leave.
+    private func change(_ action: WorkspaceAction) throws {
+        try answer()
+        func with(_ teams: [WorkspaceTeam], _ organization: Organization) -> Organization {
+            Organization(id: organization.id, name: organization.name, role: organization.role, teams: teams)
+        }
+        switch action {
+        case let .renameOrganization(id, name):
+            organizations = organizations.map { $0.id == id ? Organization(id: id, name: name, role: $0.role, teams: $0.teams) : $0 }
+        case let .renameTeam(id, name):
+            organizations = organizations.map { organization in
+                with(organization.teams.map { $0.id == id ? WorkspaceTeam(id: id, name: name, ticketKey: $0.ticketKey) : $0 }, organization)
+            }
+        case let .leaveOrganization(id):
+            guard !organizations.contains(where: { $0.id == id && $0.role == "owner" }) else {
+                throw WorkspaceError(inputRejected: true, status: 409, message: "Make someone else the owner first.")
+            }
+            organizations.removeAll { $0.id == id }
+        case let .leaveTeam(id):
+            organizations = organizations.map { organization in with(organization.teams.filter { $0.id != id }, organization) }
+        case .list, .create, .addTeam, .join: break
+        }
     }
 
     func invite(team: UUID) async throws -> String { "fixture" }
@@ -45,15 +72,30 @@ final class FixtureWorkspaceAPI: WorkspaceAPI {
         guard let list = directory[organization] else { throw WorkspaceError(status: 403, message: "No access") }
         return list
     }
+    /// A new owner makes the caller an admin, as the server does.
     func changeRole(organization: UUID, member: UUID, to role: String) async throws {
         try answer()
         directory[organization] = directory[organization]?.map {
-            $0.id == member ? OrganizationMember(userId: $0.userId, role: role, joinedAt: $0.joinedAt, isCurrentUser: $0.isCurrentUser, name: $0.name, email: $0.email) : $0
+            let new = $0.id == member ? role : (role == "owner" && $0.isCurrentUser ? "admin" : $0.role)
+            return OrganizationMember(userId: $0.userId, role: new, joinedAt: $0.joinedAt, isCurrentUser: $0.isCurrentUser, name: $0.name, email: $0.email)
         }
+        guard role == "owner" else { return }
+        organizations = organizations.map { $0.id == organization ? Organization(id: $0.id, name: $0.name, role: "admin", teams: $0.teams) : $0 }
     }
     func removeMember(organization: UUID, member: UUID) async throws {
         try answer()
         directory[organization]?.removeAll { $0.id == member }
+    }
+    func addMember(team: UUID, member: UUID) async throws {
+        try answer()
+        let onTeam = try server(team)
+        guard !onTeam.people.contains(where: { $0.id == member }),
+              let person = directory.values.joined().first(where: { $0.id == member }) else { return }
+        onTeam.people.append(person)
+    }
+    func removeMember(team: UUID, member: UUID) async throws {
+        try answer()
+        try server(team).people.removeAll { $0.id == member }
     }
     private func answer() throws {
         try check()
@@ -374,6 +416,7 @@ private func checkDisposableAPIIfRequested() async {
         try await inboxScenario(team: added.organizations[0].teams.first { $0.id == id }!, owner: owner, guest: guest)
         await checkPullRequests(port: port, owner: owner, guest: guest, team: added.organizations[0].teams.first { $0.id == id }!)
         try await checkMembers(organization: organization.id, owner: owner, guest: guest)
+        try await checkLeaving(organization: added.organizations[0], team: id, owner: owner, guest: guest)
     } catch { Check.expect(false, "native client integration failed — \(error.localizedDescription)") }
 }
 
@@ -396,6 +439,40 @@ private func checkMembers(organization: UUID, owner: LocalWorkspaceAPI, guest: L
     let left = try await guest.memberships(.list).organizations, remaining = try await owner.members(organization: organization)
     Check.expect(left.isEmpty && remaining.map(\.id) == [me.id], "a removed person loses the organization")
     await refused("and can no longer see who is in it") { _ = try await guest.members(organization: organization) }
+}
+
+/// The guest was removed, so they come back with a new code first.
+private func checkLeaving(organization: Organization, team: UUID, owner: LocalWorkspaceAPI, guest: LocalWorkspaceAPI) async throws {
+    func refused(_ status: Int, _ message: String, _ change: () async throws -> Void) async {
+        do { try await change(); Check.expect(false, message) } catch { Check.equal((error as? WorkspaceError)?.status, status, message) }
+    }
+    _ = try await guest.memberships(.join(code: try await owner.invite(team: team)))
+    guard let other = organization.teams.first(where: { $0.id != team }),
+          let person = try await owner.members(organization: organization.id).first(where: { !$0.isCurrentUser }) else {
+        Check.expect(false, "the organization has another team and a guest")
+        return
+    }
+    let renamed = try await owner.memberships(.renameTeam(team, name: "Studio Design"))
+    Check.expect(renamed.organizations.first?.teams.contains { $0.id == team && $0.name == "Studio Design" && $0.ticketKey == "DSN" } == true,
+                 "the client renames a team, and its ticket key stays")
+    await refused(403, "a member cannot rename the organization") { _ = try await guest.memberships(.renameOrganization(organization.id, name: "Mine")) }
+    let works = try await owner.memberships(.renameOrganization(organization.id, name: "Test Works"))
+    Check.equal(works.organizations.first?.name, "Test Works", "the client renames an organization")
+    try await owner.addMember(team: other.id, member: person.id)
+    let both = try await guest.memberships(.list).organizations.first?.teams.count
+    Check.equal(both, 2, "someone added to a team can open it")
+    try await owner.removeMember(team: other.id, member: person.id)
+    let one = try await guest.memberships(.list).organizations.first?.teams.map(\.id)
+    Check.equal(one, [team], "and no longer once they are taken off it")
+    try await owner.addMember(team: other.id, member: person.id)
+    let left = try await guest.memberships(.leaveTeam(other.id))
+    Check.expect(left.organizations.first?.teams.map(\.id) == [team], "the client leaves one team and keeps the other")
+    await refused(409, "the owner cannot leave the organization") { _ = try await owner.memberships(.leaveOrganization(organization.id)) }
+    try await owner.changeRole(organization: organization.id, member: person.id, to: "owner")
+    let roles = try await owner.memberships(.list).organizations.first?.role
+    Check.equal(roles, "admin", "the owner hands the organization over and becomes an admin")
+    let gone = try await owner.memberships(.leaveOrganization(organization.id))
+    Check.expect(gone.organizations.isEmpty, "and can then leave it")
 }
 
 /// Signs events the way GitHub does. The test server must use this secret, and its
