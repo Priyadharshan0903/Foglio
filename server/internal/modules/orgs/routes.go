@@ -15,7 +15,11 @@ func Register(router *httpapi.Router, service *Service) {
 	router.Handle("GET /v1/orgs/{org}/members", httpapi.SmallBody, h.members)
 	router.Handle("PATCH /v1/orgs/{org}/members/{user}", httpapi.SmallBody, h.changeRole)
 	router.Handle("DELETE /v1/orgs/{org}/members/{user}", httpapi.SmallBody, h.removeMember)
+	router.Handle("DELETE /v1/orgs/{org}/membership", httpapi.SmallBody, h.leaveOrganization)
 	router.Handle("GET /v1/teams/{team}/members", httpapi.SmallBody, h.teamMembers)
+	router.Handle("PUT /v1/teams/{team}/members/{user}", httpapi.SmallBody, h.addTeamMember)
+	router.Handle("DELETE /v1/teams/{team}/members/{user}", httpapi.SmallBody, h.removeTeamMember)
+	router.Handle("DELETE /v1/teams/{team}/membership", httpapi.SmallBody, h.leaveTeam)
 	router.Handle("POST /v1/teams/{team}/invites", httpapi.SmallBody, h.invite)
 	router.HandlePerson("POST /v1/invites/accept", httpapi.SmallBody, h.accept)
 }

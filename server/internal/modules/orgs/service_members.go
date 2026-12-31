@@ -2,17 +2,20 @@ package orgs
 
 import (
 	"context"
+	"errors"
 
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/changefeed"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/database/db"
 	"github.com/Priyadharshan0903/Foglio/server/internal/platform/httpapi"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
 var (
 	errNotMember     = httpapi.NewError(404, "This person is not a member of this organization.")
 	errMemberChanged = httpapi.NewError(409, "Membership changed. Refresh and try again.")
+	errOwnerLeaves   = httpapi.NewError(409, "You own this organization. Make someone else the owner before you leave.")
 )
 
 // Members is refused to anyone outside the organization, who would see an empty list.
@@ -90,30 +93,43 @@ func (s *Service) RemoveMember(ctx context.Context, org, user, target pgtype.UUI
 	})
 }
 
-// editMember locks both memberships in UUID order and checks the locked roles before edit
-// runs. Owners can edit anyone else, and admins only members.
+// LeaveOrganization also takes the person off every team in it. The owner hands the
+// organization to someone else first, so it always has one. The query refuses an owner too,
+// in case the person became one after their role was read.
+func (s *Service) LeaveOrganization(ctx context.Context, org, user pgtype.UUID) (result Memberships, err error) {
+	err = database.Transaction(ctx, s.pool, func(ctx context.Context, q *db.Queries) error {
+		role, err := q.OrgRole(ctx, db.OrgRoleParams{OrgID: org, UserID: user})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return httpapi.Forbidden
+		}
+		if err != nil {
+			return err
+		}
+		if role == "owner" {
+			return errOwnerLeaves
+		}
+		left, err := q.RemoveOrgMember(ctx, db.RemoveOrgMemberParams{OrgID: org, ActorID: user, TargetID: user})
+		if err != nil {
+			return err
+		}
+		if left != 1 {
+			return errMemberChanged
+		}
+		result, err = list(ctx, q, user, nil)
+		return err
+	})
+	return result, err
+}
+
+// editMember runs edit once lockMembers has allowed the caller to change the target.
 func (s *Service) editMember(ctx context.Context, org, user, target pgtype.UUID, edit func(ctx context.Context, q *db.Queries, previous string) (int64, error)) error {
 	if user == target {
 		return httpapi.Forbidden
 	}
 	return database.Transaction(ctx, s.pool, func(ctx context.Context, q *db.Queries) error {
-		rows, err := q.LockOrgMembers(ctx, db.LockOrgMembersParams{OrgID: org, ActorID: user, TargetID: target})
+		previous, err := lockMembers(ctx, q, org, user, target)
 		if err != nil {
 			return err
-		}
-		roles := map[pgtype.UUID]string{}
-		for _, row := range rows {
-			roles[row.UserID] = row.Role
-		}
-		caller, previous := roles[user], roles[target]
-		if caller != "owner" && caller != "admin" {
-			return httpapi.Forbidden
-		}
-		if previous == "" {
-			return errNotMember
-		}
-		if previous == "owner" || (caller == "admin" && previous == "admin") {
-			return httpapi.Forbidden
 		}
 		changed, err := edit(ctx, q, previous)
 		if err == nil && changed != 1 {
@@ -121,4 +137,28 @@ func (s *Service) editMember(ctx context.Context, org, user, target pgtype.UUID,
 		}
 		return err
 	})
+}
+
+// lockMembers locks both memberships in UUID order, checks the locked roles and returns the
+// target's. Owners can edit anyone else, and admins only members.
+func lockMembers(ctx context.Context, q *db.Queries, org, user, target pgtype.UUID) (previous string, err error) {
+	rows, err := q.LockOrgMembers(ctx, db.LockOrgMembersParams{OrgID: org, ActorID: user, TargetID: target})
+	if err != nil {
+		return "", err
+	}
+	roles := map[pgtype.UUID]string{}
+	for _, row := range rows {
+		roles[row.UserID] = row.Role
+	}
+	caller, previous := roles[user], roles[target]
+	if caller != "owner" && caller != "admin" {
+		return "", httpapi.Forbidden
+	}
+	if previous == "" {
+		return "", errNotMember
+	}
+	if previous == "owner" || (caller == "admin" && previous == "admin") {
+		return "", httpapi.Forbidden
+	}
+	return previous, nil
 }

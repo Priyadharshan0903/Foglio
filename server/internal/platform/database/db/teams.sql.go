@@ -328,3 +328,14 @@ func (q *Queries) RenameTeam(ctx context.Context, arg RenameTeamParams) (int64, 
 	}
 	return result.RowsAffected(), nil
 }
+
+const teamOrganization = `-- name: TeamOrganization :one
+SELECT org_id FROM teams WHERE id = $1
+`
+
+func (q *Queries) TeamOrganization(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, teamOrganization, id)
+	var org_id pgtype.UUID
+	err := row.Scan(&org_id)
+	return org_id, err
+}

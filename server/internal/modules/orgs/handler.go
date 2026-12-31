@@ -102,6 +102,38 @@ func (h handler) removeMember(r *http.Request, user pgtype.UUID) (any, error) {
 	return nil, h.service.RemoveMember(r.Context(), org, user, target)
 }
 
+func (h handler) leaveOrganization(r *http.Request, user pgtype.UUID) (any, error) {
+	var org pgtype.UUID
+	if org.Scan(r.PathValue("org")) != nil || r.ContentLength != 0 {
+		return nil, httpapi.BadInput
+	}
+	return h.service.LeaveOrganization(r.Context(), org, user)
+}
+
+func (h handler) leaveTeam(r *http.Request, user pgtype.UUID) (any, error) {
+	var team pgtype.UUID
+	if team.Scan(r.PathValue("team")) != nil || r.ContentLength != 0 {
+		return nil, httpapi.BadInput
+	}
+	return h.service.LeaveTeam(r.Context(), team, user)
+}
+
+func (h handler) addTeamMember(r *http.Request, user pgtype.UUID) (any, error) {
+	var team, target pgtype.UUID
+	if team.Scan(r.PathValue("team")) != nil || target.Scan(r.PathValue("user")) != nil || r.ContentLength != 0 {
+		return nil, httpapi.BadInput
+	}
+	return nil, h.service.AddTeamMember(r.Context(), team, user, target)
+}
+
+func (h handler) removeTeamMember(r *http.Request, user pgtype.UUID) (any, error) {
+	var team, target pgtype.UUID
+	if team.Scan(r.PathValue("team")) != nil || target.Scan(r.PathValue("user")) != nil || r.ContentLength != 0 {
+		return nil, httpapi.BadInput
+	}
+	return nil, h.service.RemoveTeamMember(r.Context(), team, user, target)
+}
+
 func (h handler) invite(r *http.Request, user pgtype.UUID) (any, error) {
 	var team pgtype.UUID
 	if team.Scan(r.PathValue("team")) != nil {

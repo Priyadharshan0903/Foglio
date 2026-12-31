@@ -103,3 +103,6 @@ WHERE t.id = sqlc.arg(team_id) AND EXISTS (
     SELECT 1 FROM team_members tm JOIN org_members m ON (m.org_id, m.user_id) = (tm.org_id, tm.user_id)
     WHERE tm.team_id = t.id AND tm.user_id = sqlc.arg(user_id) AND m.role IN ('owner', 'admin')
 );
+
+-- name: TeamOrganization :one
+SELECT org_id FROM teams WHERE id = $1;
