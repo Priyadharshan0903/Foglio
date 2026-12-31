@@ -281,3 +281,50 @@ func (q *Queries) RedeemInvite(ctx context.Context, tokenHash []byte) (RedeemInv
 	err := row.Scan(&i.OrgID, &i.TeamID)
 	return i, err
 }
+
+const renameOrganization = `-- name: RenameOrganization :execrows
+UPDATE organizations o SET name = $1
+WHERE o.id = $2 AND EXISTS (
+    SELECT 1 FROM org_members m
+    WHERE m.org_id = o.id AND m.user_id = $3 AND m.role IN ('owner', 'admin')
+)
+`
+
+type RenameOrganizationParams struct {
+	Name   string
+	OrgID  pgtype.UUID
+	UserID pgtype.UUID
+}
+
+// Changes nothing unless the caller is an owner or admin.
+func (q *Queries) RenameOrganization(ctx context.Context, arg RenameOrganizationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renameOrganization, arg.Name, arg.OrgID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const renameTeam = `-- name: RenameTeam :execrows
+UPDATE teams t SET name = $1
+WHERE t.id = $2 AND EXISTS (
+    SELECT 1 FROM team_members tm JOIN org_members m ON (m.org_id, m.user_id) = (tm.org_id, tm.user_id)
+    WHERE tm.team_id = t.id AND tm.user_id = $3 AND m.role IN ('owner', 'admin')
+)
+`
+
+type RenameTeamParams struct {
+	Name   string
+	TeamID pgtype.UUID
+	UserID pgtype.UUID
+}
+
+// Changes nothing unless the caller is an owner or admin who is on the team. The ticket key
+// stays, because branch names and pull requests use it.
+func (q *Queries) RenameTeam(ctx context.Context, arg RenameTeamParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renameTeam, arg.Name, arg.TeamID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}

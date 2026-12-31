@@ -78,6 +78,8 @@ To try a provider with the local stack, set both values and an empty `FOGLIO_LOC
 
 Creating an organization also creates its first team. Owners and admins can create teams and issue single-use codes for teams they belong to. The server stores SHA-256 digests of random 32-byte invite codes. Accepting a code within seven days grants organization membership and access to that team in a single transaction. Existing roles are preserved. Email delivery and public invite links are pending.
 
+Owners and admins can rename an organization with `PATCH /v1/orgs/{org}`, and a team they belong to with `PATCH /v1/teams/{team}`. Both take `{"name":"New name"}` and return the caller's memberships. A team's ticket key never changes, because branch names and pull requests use it.
+
 ## Organization member API
 
 These routes use the same credential and transaction as the rest of the workspace API. The URL identifies the target. The caller always comes from the bearer credential.
