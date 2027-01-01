@@ -75,6 +75,10 @@ func renderSettingsPreviewsIfRequested() {
         session.manageOrganizations()
         render("memberships-" + mode.rawValue, width: 900, height: 700,
                content: MainWindowView(state: state, store: session.store, calendar: calendar).environment(session))
+        let renaming = OrganizationForm.Mode.renameTeam(api.first)
+        render("rename-team-" + mode.rawValue, width: 760, height: 280,
+               content: SettingsCard(renaming.title, hint: renaming.hint) { SettingsBlock { OrganizationForm(session: session, mode: renaming) {} } }
+                .padding(24).background(state.theme.page).environment(\.theme, state.theme))
         state.section = .notes
         render("team-" + mode.rawValue, width: 900, height: 700,
                content: MainWindowView(state: state, store: session.store, calendar: calendar).environment(session))
