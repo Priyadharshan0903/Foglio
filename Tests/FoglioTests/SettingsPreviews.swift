@@ -70,6 +70,14 @@ func renderSettingsPreviewsIfRequested() {
                content: MainWindowView(state: state, store: session.store, calendar: calendar).environment(session))
     }
     open(api.first)
+    // The history below shows the same people, because the session keeps this list.
+    let maya = UUID(), ben = UUID()
+    func member(_ name: String, _ role: String = "member", id: UUID = UUID()) -> OrganizationMember {
+        OrganizationMember(userId: id, role: role, joinedAt: Date(), isCurrentUser: id == maya, name: name)
+    }
+    api.directory[api.organizations[0].id] = [member("Maya Collins", "owner", id: maya), member("Theo Park", "admin"), member("Ben Ortiz", id: ben),
+                                              member("Ines Duarte"), member("Noor Haddad"), member("Lena Fischer"), member("Sam Okafor")]
+    api.directory[api.organizations[1].id] = [member("Lena Fischer", "owner"), member("Maya Collins", id: maya)]
     for mode in [ThemeMode.dark, .light] {
         state.themeMode = mode
         session.manageOrganizations()
@@ -103,10 +111,6 @@ func renderSettingsPreviewsIfRequested() {
         named["Refresh the download page"]!.id: [pull(135, "Rewrite the download page", "open", "none")],
         named["Join a team from a link"]!.id: [pull(119, "Accept invite links", "merged", "approved")]
     ]
-    let maya = UUID(), ben = UUID()
-    api.directory[api.organizations[0].id] = [("Maya", maya), ("Ben", ben)].map {
-        OrganizationMember(userId: $1, role: "member", joinedAt: Date(), isCurrentUser: $0 == "Maya", name: $0)
-    }
     let edits = [
         (maya, 0.5, #"{"field":"dueAt","old":null,"new":"2027-01-15T11:00:00Z"},{"field":"dueOn","old":null,"new":"2027-01-15"}"#),
         (maya, 0.7, #"{"field":"trashed","old":true,"new":false}"#), (ben, 0.8, #"{"field":"trashed","old":false,"new":true}"#),
@@ -404,5 +408,24 @@ private func renderSignInPreviews(state: AppState, store: Store, defaults: UserD
         }
     }
     page("server-down", saved: FixtureSignIn.maya) { session, _, api in api.offline = true; load(session) }
+    for (name, list, width, scale) in [("named", members(named, you: 0), CGFloat(720), 1.0), ("unnamed", members(unnamed, you: 0), 720, 1),
+                                       ("narrow", members(named, you: 0), 400, 1), ("large", members(named, you: 0), 720, 1.3)] {
+        let api = FixtureWorkspaceAPI()
+        api.organizations = [Organization(id: UUID(), name: "North Studio", role: "owner", teams: [api.first]),
+                             Organization(id: UUID(), name: "Field Journal", role: "member", teams: [api.third])]
+        api.directory = [api.organizations[0].id: list, api.organizations[1].id: Array(list.prefix(2))]
+        let session = WorkspaceSession(state: state, personal: store, defaults: defaults, api: api)
+        var done = false
+        Task { await session.perform(.list); await session.loadAllMembers(); done = true }
+        wait { done }
+        state.appearance.textScale = scale
+        for mode in [ThemeMode.dark, .light] {
+            state.themeMode = mode
+            render("member-avatars-\(name)-\(mode.rawValue)", width, AnyView(ScrollView {
+                OrganizationsPage(session: session).frame(maxWidth: 720).padding(24)
+            }.background(state.theme.page).environment(\.theme, state.theme)))
+        }
+    }
+    state.appearance.textScale = 1
 }
 #endif

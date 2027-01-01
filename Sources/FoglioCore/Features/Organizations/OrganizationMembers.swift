@@ -24,6 +24,40 @@ extension Organization {
     }
 }
 
+/// The first people to join, and how many more. Not a Tab stop, because the button beside it opens the same list.
+struct MemberAvatars: View {
+    let members: [OrganizationMember]
+    let open: () -> Void
+    @Environment(\.theme) private var theme
+
+    var shown: ArraySlice<OrganizationMember> { members.prefix(3) }
+    var more: Int { members.count - shown.count }
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 4) {
+                HStack(spacing: -6) {
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { index, member in
+                        avatar(member).padding(2).background(theme.card, in: Circle()).zIndex(Double(shown.count - index))
+                    }
+                }
+                if more > 0 { Text("+\(more)").font(Theme.font(.label, .medium)).monospacedDigit().foregroundStyle(theme.text) }
+            }.accessibilityHidden(true)
+        }
+        .buttonStyle(.flat).focusable(false).accessibilityLabel(members.count == 1 ? "1 member" : "\(members.count) members")
+    }
+
+    @ViewBuilder private func avatar(_ member: OrganizationMember) -> some View {
+        let size = Theme.scaled(22)
+        if let name = member.name {
+            AssigneeMark(name: name, size: size)
+        } else {
+            GlyphIcon(.user, .small).foregroundStyle(theme.muted).frame(width: size, height: size).background(theme.selected, in: Circle())
+                .help(member.label)
+        }
+    }
+}
+
 /// Everyone in one organization, with what the reader may change about them.
 struct OrganizationMembers: View {
     let session: WorkspaceSession

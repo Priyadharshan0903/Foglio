@@ -50,6 +50,11 @@ func taskHistoryTests() async {
     Check.equal([maya, ben, UUID(), nil].map(text.person), ["Maya", "Person \(ben.uuidString.prefix(4))", "Former member", "Deleted account"], "people are named, also after they left")
     Check.equal(TaskHistoryText(ticketKey: "", members: nil).person(maya), "Someone", "nobody is called a former member before the members load")
 
+    let cleo = UUID()
+    api.directory[api.organizations[0].id]?.append(OrganizationMember(userId: cleo, role: "member", joinedAt: Date(), isCurrentUser: false, name: "Cleo"))
+    _ = await session.history(of: task)
+    Check.equal(TaskHistoryText(ticketKey: "PLAT", members: session.members(of: api.organizations[0].id)).person(cleo), "Cleo", "someone who joined after the members loaded is named when a history opens")
+
     let now = Clock.now(), yesterday = Calendar.current.date(byAdding: .day, value: -1, to: now)!
     Check.equal([now, yesterday].map(TaskHistoryText.time), ["Today, \(Clock.hhmm(now))", "Yesterday, \(Clock.hhmm(yesterday))"], "recent edits show the day in words")
 

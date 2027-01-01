@@ -54,7 +54,7 @@ func memberTests() async {
     Check.expect(offline != nil && session.members(of: first) == [me] && !session.needsSignIn, "being offline keeps the last list")
     api.offline = false
     _ = await session.loadMembers(of: second)
-    Check.expect(session.members(of: first) == nil && session.members(of: second)?.count == 2, "opening another organization replaces the list")
+    Check.expect(session.members(of: first) == [me] && session.members(of: second)?.count == 2, "each organization keeps its own list")
 
     api.directory[second] = nil
     api.organizations.remove(at: 1)
@@ -68,5 +68,66 @@ func memberTests() async {
     _ = await session.loadMembers(of: first)
     await session.signOut()
     Check.expect(session.members(of: first) == nil, "signing out forgets the members")
+    await memberAvatarTests()
+}
+
+@MainActor
+private func memberAvatarTests() async {
+    let suite = "FoglioMemberAvatars-\(UUID())"
+    let defaults = UserDefaults(suiteName: suite)!
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+    defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
+    let personal = Store(root: root); personal.load()
+    let api = FixtureWorkspaceAPI(), service = FixtureSignIn(saved: FixtureSignIn.maya)
+    let session = WorkspaceSession(state: AppState(defaults: defaults), personal: personal, defaults: defaults, api: api, signIn: SignIn(service: service))
+    func people(_ count: Int) -> [OrganizationMember] {
+        (0..<count).map { OrganizationMember(userId: UUID(), role: $0 == 0 ? "owner" : "member", joinedAt: Date(), isCurrentUser: $0 == 0) }
+    }
+    func until(_ done: () -> Bool) async { for _ in 0..<400 where !done() { try? await Task.sleep(for: .milliseconds(5)) } }
+
+    for (count, avatars, more) in [(1, 1, 0), (2, 2, 0), (3, 3, 0), (4, 3, 1), (7, 3, 4)] {
+        let list = people(count), row = MemberAvatars(members: list) {}
+        Check.expect(row.shown.map(\.id) == list.prefix(avatars).map(\.id) && row.more == more, "\(count) people show the first \(avatars) and +\(more)")
+    }
+
+    let first = api.organizations[0].id, second = api.organizations[1].id
+    await session.findTeams()
+    api.directory = [first: people(4)]
+    await session.loadAllMembers()
+    Check.expect(session.members(of: first)?.count == 4 && session.members(of: second) == nil, "an organization that fails to load leaves the others alone")
+    api.directory[second] = people(2)
+    await session.loadAllMembers()
+    Check.expect(session.members(of: first) == api.directory[first] && session.members(of: second) == api.directory[second], "every organization shows its own people")
+    api.offline = true
+    await session.loadAllMembers()
+    Check.expect(session.members(of: first)?.count == 4 && session.members(of: second)?.count == 2, "being offline keeps the last people")
+    api.offline = false
+
+    let leaving = api.directory[first]![3]
+    api.holdsNext = true
+    let slow = Task { await session.loadMembers(of: first) }
+    await until { api.holding }
+    _ = await session.change(leaving, in: first, to: nil)
+    Check.expect(session.members(of: first)?.count == 3, "a removed person is no longer counted")
+    api.holding = false
+    _ = await slow.value
+    Check.expect(session.members(of: first)?.contains(leaving) == false, "a slow answer from before that does not bring them back")
+
+    let listed = api.directory[first]!
+    api.directory[first] = nil
+    api.refusal = WorkspaceError(status: 409, message: "Membership changed.")
+    _ = await session.change(listed[2], in: first, to: nil)
+    Check.expect(session.members(of: first) == listed, "a refused removal keeps the person when the list cannot load again")
+    let unread = await session.change(listed[2], in: first, to: nil)
+    Check.expect(unread != nil && session.members(of: first) == Array(listed.prefix(2)), "a removed person is not counted when the list cannot load again")
+    api.directory[first] = Array(listed.prefix(2))
+
+    api.holdsNext = true
+    let late = Task { await session.loadMembers(of: first) }
+    await until { api.holding }
+    await session.signOut()
+    api.holding = false
+    _ = await late.value
+    Check.expect(session.members(of: first) == nil && session.members(of: second) == nil, "signing out forgets every list, also one that arrives later")
 }
 #endif
