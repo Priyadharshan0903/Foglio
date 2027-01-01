@@ -126,13 +126,7 @@ func TestTransferOwnership(t *testing.T) {
 func TestOwnershipTogether(t *testing.T) {
 	s := testkit.NewTeam(t)
 	for round := range 8 {
-		created := s.Send(t, "a", "POST", "/v1/orgs", `{"organizationName":"Round","teamName":"Team"}`, 200)
-		team, org := created["selectedTeamId"].(string), ""
-		for _, o := range created["organizations"].([]any) {
-			if o := o.(testkit.Object); teams(o)[team] != nil {
-				org = o["id"].(string)
-			}
-		}
+		org, team := newOrganization(t, s)
 		members := "/v1/orgs/" + org + "/members/"
 		d, e, f := join(t, s, "d", org, team), join(t, s, "e", org, team), join(t, s, "f", org, team)
 		together := []struct{ method, path, body string }{

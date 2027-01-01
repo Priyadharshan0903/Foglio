@@ -139,6 +139,22 @@ paths:
         '204':
           description: Membership removed.
         default: {$ref: '#/components/responses/Error'}
+  /v1/orgs/{org}/membership:
+    parameters:
+      - $ref: '#/components/parameters/Org'
+    delete:
+      operationId: leaveOrganization
+      summary: Leave an organization and every team in it
+      description: >-
+        Any member can leave except the owner, who hands the organization to someone else first. The work the person
+        created stays with the teams. Coming back takes a new invite code.
+      security: [{signIn: []}, {localDevice: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Memberships'}
+        '409':
+          description: The caller owns the organization.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        default: {$ref: '#/components/responses/Error'}
   /v1/orgs/{org}/github:
     parameters:
       - $ref: '#/components/parameters/Org'
@@ -291,6 +307,55 @@ paths:
                   members:
                     type: array
                     items: {$ref: '#/components/schemas/Member'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/members/{user}:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+      - name: user
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    put:
+      operationId: addTeamMember
+      summary: Add someone from the organization to a team as an owner or admin who is on it
+      description: No invite code is needed. Adding someone who is already on the team changes nothing. Send an empty body.
+      security: [{signIn: []}, {localDevice: []}]
+      responses:
+        '204':
+          description: The person is on the team.
+        '404':
+          description: The person is not a member of the team's organization.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: removeTeamMember
+      summary: Take someone off one team as an owner or admin who is on it
+      description: >-
+        The person stays in the organization and on their other teams. Owners can remove admins and members, and admins
+        only members. Removing yourself or the owner is forbidden. Use leaveTeam to leave.
+      security: [{signIn: []}, {localDevice: []}]
+      responses:
+        '204':
+          description: The person is off the team.
+        '404':
+          description: The person is not in the organization, or not on this team.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}/membership:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+    delete:
+      operationId: leaveTeam
+      summary: Leave one team and stay in its organization
+      description: >-
+        Any member of the team can leave, the owner included. The last person on a team cannot, because nobody could
+        open it afterwards. The work the person created stays with the team.
+      security: [{signIn: []}, {localDevice: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Memberships'}
+        '409':
+          description: The caller is the only person on the team.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
         default: {$ref: '#/components/responses/Error'}
   /v1/teams/{team}/statuses:
     parameters:

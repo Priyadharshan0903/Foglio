@@ -322,7 +322,7 @@ The API writes the membership change and its event in one transaction. The event
 | Admin | Member | Demoted |
 | Owner | Admin | Handed the organization to someone else |
 | Member or admin | Owner | Became the owner, in the same transaction |
-| Any removable role | Empty | Removed from the organization |
+| Any removable role | Empty | Removed from the organization, or left it |
 
 Removing a membership keeps its history. Deleting a user account clears that user's references on events. Deleting an organization removes its events. Direct SQL edits bypass API validation and history recording.
 

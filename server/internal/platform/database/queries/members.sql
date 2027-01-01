@@ -57,3 +57,10 @@ WITH changed AS (
 )
 INSERT INTO org_member_events (org_id, actor_id, user_id, previous_role, new_role)
 SELECT org_id, user_id, user_id, 'owner', 'admin' FROM changed;
+
+-- name: RemoveTeamMember :execrows
+-- Nobody can open a team that has no members, not even the owner, so its last one stays.
+-- The caller holds the team's lock.
+DELETE FROM team_members tm
+WHERE tm.team_id = sqlc.arg(team_id) AND tm.user_id = sqlc.arg(user_id)
+  AND EXISTS (SELECT 1 FROM team_members o WHERE o.team_id = tm.team_id AND o.user_id <> tm.user_id);

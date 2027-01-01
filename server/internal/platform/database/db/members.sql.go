@@ -214,6 +214,27 @@ func (q *Queries) RemoveOrgMember(ctx context.Context, arg RemoveOrgMemberParams
 	return result.RowsAffected(), nil
 }
 
+const removeTeamMember = `-- name: RemoveTeamMember :execrows
+DELETE FROM team_members tm
+WHERE tm.team_id = $1 AND tm.user_id = $2
+  AND EXISTS (SELECT 1 FROM team_members o WHERE o.team_id = tm.team_id AND o.user_id <> tm.user_id)
+`
+
+type RemoveTeamMemberParams struct {
+	TeamID pgtype.UUID
+	UserID pgtype.UUID
+}
+
+// Nobody can open a team that has no members, not even the owner, so its last one stays.
+// The caller holds the team's lock.
+func (q *Queries) RemoveTeamMember(ctx context.Context, arg RemoveTeamMemberParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeTeamMember, arg.TeamID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const stepDownAsOwner = `-- name: StepDownAsOwner :execrows
 WITH changed AS (
     UPDATE org_members AS m SET role = 'admin'
