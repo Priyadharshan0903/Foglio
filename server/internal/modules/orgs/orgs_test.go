@@ -263,7 +263,7 @@ func TestOrganizationMembers(t *testing.T) {
 	send("a", "DELETE", path+"/"+owner, "", 403)
 	send("b", "PATCH", path+"/"+c, promote, 403)
 	send("b", "DELETE", path+"/"+c, "", 403)
-	for _, body := range []string{`{}`, `{"role":"owner"}`, `{"role":"ADMIN"}`, `{"role":"admin","orgId":"other"}`, promote + demote} {
+	for _, body := range []string{`{}`, `{"role":"guest"}`, `{"role":"ADMIN"}`, `{"role":"admin","orgId":"other"}`, promote + demote} {
 		send("a", "PATCH", path+"/"+b, body, 400)
 	}
 	send("a", "DELETE", path+"/"+b, promote, 400)

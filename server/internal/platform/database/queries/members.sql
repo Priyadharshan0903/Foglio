@@ -46,3 +46,14 @@ WITH removed AS (
 )
 INSERT INTO org_member_events (org_id, actor_id, user_id, previous_role)
 SELECT org_id, sqlc.arg(actor_id)::uuid, user_id, role FROM removed;
+
+-- name: StepDownAsOwner :execrows
+-- The first half of handing over an organization. Changes nothing unless the caller is its
+-- owner, and their row is already locked.
+WITH changed AS (
+    UPDATE org_members AS m SET role = 'admin'
+    WHERE m.org_id = sqlc.arg(org_id) AND m.user_id = sqlc.arg(user_id) AND m.role = 'owner'
+    RETURNING m.org_id, m.user_id
+)
+INSERT INTO org_member_events (org_id, actor_id, user_id, previous_role, new_role)
+SELECT org_id, user_id, user_id, 'owner', 'admin' FROM changed;
