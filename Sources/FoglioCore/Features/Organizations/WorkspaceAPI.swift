@@ -26,6 +26,10 @@ enum WorkspaceAction {
     case create(organization: String, team: String, key: String)
     case addTeam(organization: UUID, team: String, key: String)
     case join(code: String)
+    case renameOrganization(UUID, name: String)
+    case renameTeam(UUID, name: String)
+    case leaveOrganization(UUID)
+    case leaveTeam(UUID)
 }
 
 protocol WorkspaceAPI: TeamTaskAPI, TeamStatusAPI, TeamPlanAPI, TeamNoteAPI, TaskCommentAPI, InboxAPI {
@@ -34,6 +38,8 @@ protocol WorkspaceAPI: TeamTaskAPI, TeamStatusAPI, TeamPlanAPI, TeamNoteAPI, Tas
     func members(organization: UUID) async throws -> [OrganizationMember]
     func changeRole(organization: UUID, member: UUID, to role: String) async throws
     func removeMember(organization: UUID, member: UUID) async throws
+    func addMember(team: UUID, member: UUID) async throws
+    func removeMember(team: UUID, member: UUID) async throws
     func history(team: UUID, task: UUID, before: Int?) async throws -> TaskHistory
     func repositories(team: UUID) async throws -> [TeamRepository]
     func connect(team: UUID, repository: Int) async throws -> [TeamRepository]
@@ -142,6 +148,14 @@ final class LocalWorkspaceAPI: NSObject, WorkspaceAPI, URLSessionTaskDelegate {
             return try await request("orgs/\(id)/teams", teamFields(team, key))
         case let .join(code):
             return try await request("invites/accept", ["code": code])
+        case let .renameOrganization(id, name):
+            return try await request("orgs/\(id)", ["name": name], method: "PATCH")
+        case let .renameTeam(id, name):
+            return try await request("teams/\(id)", ["name": name], method: "PATCH")
+        case let .leaveOrganization(id):
+            return try await request("orgs/\(id)/membership", method: "DELETE")
+        case let .leaveTeam(id):
+            return try await request("teams/\(id)/membership", method: "DELETE")
         }
     }
 
@@ -175,6 +189,14 @@ final class LocalWorkspaceAPI: NSObject, WorkspaceAPI, URLSessionTaskDelegate {
 
     func removeMember(organization: UUID, member: UUID) async throws {
         _ = try await send("DELETE", "orgs/\(organization)/members/\(member)")
+    }
+
+    func addMember(team: UUID, member: UUID) async throws {
+        _ = try await send("PUT", "teams/\(team)/members/\(member)")
+    }
+
+    func removeMember(team: UUID, member: UUID) async throws {
+        _ = try await send("DELETE", "teams/\(team)/members/\(member)")
     }
 
     // Authorization headers and invitation bodies go only to the server they are meant for.
@@ -257,8 +279,8 @@ final class LocalWorkspaceAPI: NSObject, WorkspaceAPI, URLSessionTaskDelegate {
         try await send(method, path, body: body, headers: ["Idempotency-Key": UUID().uuidString])
     }
 
-    private func request<T: Decodable>(_ path: String, _ fields: [String: String]? = nil) async throws -> T {
-        let data = try await send(fields == nil ? "GET" : "POST", path, body: fields.map { try JSONEncoder().encode($0) })
+    private func request<T: Decodable>(_ path: String, _ fields: [String: String]? = nil, method: String? = nil) async throws -> T {
+        let data = try await send(method ?? (fields == nil ? "GET" : "POST"), path, body: fields.map { try JSONEncoder().encode($0) })
         return try JSONDecoder().decode(T.self, from: data)
     }
 
