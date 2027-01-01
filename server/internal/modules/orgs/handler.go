@@ -17,6 +17,11 @@ type createInput struct {
 	TicketKey        string `json:"ticketKey"`
 }
 
+// renameInput has no ticket key, so a request that sends one is refused.
+type renameInput struct {
+	Name string `json:"name"`
+}
+
 func (h handler) profile(r *http.Request, user pgtype.UUID) (any, error) {
 	return h.service.Profile(r.Context(), user)
 }
@@ -40,6 +45,24 @@ func (h handler) createTeam(r *http.Request, user pgtype.UUID) (any, error) {
 		return nil, httpapi.BadInput
 	}
 	return h.service.CreateTeam(r.Context(), user, org, NewTeam{input.TeamName, input.TicketKey})
+}
+
+func (h handler) renameOrganization(r *http.Request, user pgtype.UUID) (any, error) {
+	var org pgtype.UUID
+	var input renameInput
+	if org.Scan(r.PathValue("org")) != nil || !httpapi.Read(r, &input) {
+		return nil, httpapi.BadInput
+	}
+	return h.service.RenameOrganization(r.Context(), org, user, input.Name)
+}
+
+func (h handler) renameTeam(r *http.Request, user pgtype.UUID) (any, error) {
+	var team pgtype.UUID
+	var input renameInput
+	if team.Scan(r.PathValue("team")) != nil || !httpapi.Read(r, &input) {
+		return nil, httpapi.BadInput
+	}
+	return h.service.RenameTeam(r.Context(), team, user, input.Name)
 }
 
 func (h handler) members(r *http.Request, user pgtype.UUID) (any, error) {

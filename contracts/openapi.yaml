@@ -67,6 +67,21 @@ paths:
       responses:
         '200': {$ref: '#/components/responses/Memberships'}
         default: {$ref: '#/components/responses/Error'}
+  /v1/orgs/{org}:
+    parameters:
+      - $ref: '#/components/parameters/Org'
+    patch:
+      operationId: renameOrganization
+      summary: Rename an organization as an owner or admin
+      security: [{signIn: []}, {localDevice: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Rename'}
+      responses:
+        '200': {$ref: '#/components/responses/Memberships'}
+        default: {$ref: '#/components/responses/Error'}
   /v1/orgs/{org}/members:
     parameters:
       - $ref: '#/components/parameters/Org'
@@ -205,6 +220,22 @@ paths:
               properties:
                 teamName: {$ref: '#/components/schemas/Name'}
                 ticketKey: {$ref: '#/components/schemas/NewKey'}
+      responses:
+        '200': {$ref: '#/components/responses/Memberships'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/teams/{team}:
+    parameters:
+      - $ref: '#/components/parameters/Team'
+    patch:
+      operationId: renameTeam
+      summary: Rename a team as an owner or admin who is on it
+      description: The ticket key cannot change, because branch names and pull requests use it. Sending one returns 400.
+      security: [{signIn: []}, {localDevice: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Rename'}
       responses:
         '200': {$ref: '#/components/responses/Memberships'}
         default: {$ref: '#/components/responses/Error'}
@@ -1639,6 +1670,14 @@ components:
       type: string
       minLength: 1
       maxLength: 120
+    Rename:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          allOf: [{$ref: '#/components/schemas/Name'}]
+          description: One line. Spaces around it are removed.
     Key:
       type: string
       pattern: '^[A-Za-z][A-Za-z0-9]{0,11}$'

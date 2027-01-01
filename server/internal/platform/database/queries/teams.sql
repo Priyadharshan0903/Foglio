@@ -86,3 +86,20 @@ FROM org_members m
 WHERE i.token_hash = $1 AND i.accepted_at IS NULL AND i.expires_at > now()
 AND m.org_id = i.org_id AND m.user_id = i.created_by AND m.role IN ('owner','admin')
 RETURNING i.org_id, i.team_id;
+
+-- name: RenameOrganization :execrows
+-- Changes nothing unless the caller is an owner or admin.
+UPDATE organizations o SET name = sqlc.arg(name)
+WHERE o.id = sqlc.arg(org_id) AND EXISTS (
+    SELECT 1 FROM org_members m
+    WHERE m.org_id = o.id AND m.user_id = sqlc.arg(user_id) AND m.role IN ('owner', 'admin')
+);
+
+-- name: RenameTeam :execrows
+-- Changes nothing unless the caller is an owner or admin who is on the team. The ticket key
+-- stays, because branch names and pull requests use it.
+UPDATE teams t SET name = sqlc.arg(name)
+WHERE t.id = sqlc.arg(team_id) AND EXISTS (
+    SELECT 1 FROM team_members tm JOIN org_members m ON (m.org_id, m.user_id) = (tm.org_id, tm.user_id)
+    WHERE tm.team_id = t.id AND tm.user_id = sqlc.arg(user_id) AND m.role IN ('owner', 'admin')
+);

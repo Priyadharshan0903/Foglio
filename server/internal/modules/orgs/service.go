@@ -144,6 +144,39 @@ func baseTicketKey(name string) string {
 	return key
 }
 
+func (s *Service) RenameOrganization(ctx context.Context, org, user pgtype.UUID, name string) (Memberships, error) {
+	return s.rename(ctx, user, name, func(ctx context.Context, q *db.Queries, name string) (int64, error) {
+		return q.RenameOrganization(ctx, db.RenameOrganizationParams{Name: name, OrgID: org, UserID: user})
+	})
+}
+
+func (s *Service) RenameTeam(ctx context.Context, team, user pgtype.UUID, name string) (Memberships, error) {
+	return s.rename(ctx, user, name, func(ctx context.Context, q *db.Queries, name string) (int64, error) {
+		return q.RenameTeam(ctx, db.RenameTeamParams{Name: name, TeamID: team, UserID: user})
+	})
+}
+
+// rename relies on the query to refuse anyone who may not rename. It answers with the
+// caller's memberships, which carry the new name.
+func (s *Service) rename(ctx context.Context, user pgtype.UUID, name string, change func(ctx context.Context, q *db.Queries, name string) (int64, error)) (result Memberships, err error) {
+	name = strings.TrimSpace(name)
+	if !validName(name) {
+		return result, httpapi.BadInput
+	}
+	err = database.Transaction(ctx, s.pool, func(ctx context.Context, q *db.Queries) error {
+		renamed, err := change(ctx, q, name)
+		if err != nil {
+			return err
+		}
+		if renamed == 0 {
+			return httpapi.Forbidden
+		}
+		result, err = list(ctx, q, user, nil)
+		return err
+	})
+	return result, err
+}
+
 // Invite returns a code that works once. Only its hash is stored.
 func (s *Service) Invite(ctx context.Context, team, user pgtype.UUID) (code string, err error) {
 	var secret [32]byte
